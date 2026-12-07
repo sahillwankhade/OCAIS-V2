@@ -1,0 +1,46 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "preserve",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "baseUrl": ".",
+    "paths": {
+      "@ocaise/shared/*": ["packages/shared/src/*"],
+      "@ocaise/database/*": ["packages/database/src/*"],
+      "@ocaise/auth/*": ["packages/auth/src/*"],
+      "@ocaise/ui/*": ["packages/ui/src/*"],
+      "@ocaise/api/*": ["packages/api/src/*"],
+      "@ocaise/notifications/*": ["packages/notifications/src/*"],
+      "@ocaise/payments/*": ["packages/payments/src/*"],
+      "@ocaise/realtime/*": ["packages/realtime/src/*"]
+    }
+  },
+  "exclude": ["node_modules", ".next", "dist", "build", "**/*.test.ts", "**/*.spec.ts"],
+  "references": [
+    { "path": "./packages/shared" },
+    { "path": "./packages/database" },
+    { "path": "./packages/auth" },
+    { "path": "./packages/ui" },
+    { "path": "./packages/api" },
+    { "path": "./packages/notifications" },
+    { "path": "./packages/payments" },
+    { "path": "./packages/realtime" },
+    { "path": "./apps/patient" },
+    { "path": "./apps/hospital" },
+    { "path": "./apps/admin" },
+    { "path": "./apps/display" },
+    { "path": "./apps/scan" },
+    { "path": "./apps/shared" }
+  ]
+}

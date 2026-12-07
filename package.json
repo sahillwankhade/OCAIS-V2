@@ -1,0 +1,41 @@
+{
+  "name": "ocais-v2",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OCAIS V2 - Healthcare Management Platform",
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "build:patient": "turbo run build --filter=@ocaise/patient",
+    "build:hospital": "turbo run build --filter=@ocaise/hospital",
+    "build:admin": "turbo run build --filter=@ocaise/admin",
+    "build:display": "turbo run build --filter=@ocaise/display",
+    "build:scan": "turbo run build --filter=@ocaise/scan",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:unit": "turbo run test:unit",
+    "test:e2e": "turbo run test:e2e",
+    "format": "prettier --write \"**/*.{ts,tsx,json,md}\"",
+    "db:generate": "pnpm --filter @ocaise/database db:generate",
+    "db:push": "pnpm --filter @ocaise/database db:push",
+    "db:reset": "pnpm --filter @ocaise/database db:reset",
+    "db:migrate": "pnpm --filter @ocaise/database db:migrate",
+    "validate:env": "tsx tools/validate-env.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "eslint": "^9.0.0",
+    "prettier": "^3.0.0",
+    "turbo": "^2.0.0",
+    "typescript": "^5.5.0",
+    "vitest": "^2.0.0",
+    "tsx": "^4.0.0",
+    "@playwright/test": "^1.45.0"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "packageManager": "pnpm@9.0.0"
+}
