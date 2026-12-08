@@ -337,52 +337,69 @@ describe('Transaction and Concurrency Tests', () => {
     const testHospitalId = 'a1b2c3d4-e5f6-7890-1234-567890abcdef';
     const testDate = new Date().toISOString().split('T')[0];
 
-    // First concurrent insert: should succeed (new slot/time not in seed data,
-    // using token 99 which is not in seed data)
-    const insertPromise1 = supabase
-      .from('appointments')
-      .insert({
-        id: randomUUID(),
-        hospital_id: testHospitalId,
-        doctor_id: testDoctorId,
-        patient_id: testPatientId,
-        token_number: 99,  // Use a new token not in seed data
-        slot_date: testDate,
-        slot_start_time: '14:00',
-        slot_end_time: '14:15',
-        state: 'BOOKED'
-      });
+    const firstId = randomUUID();
+    const secondId = randomUUID();
 
-    // Second concurrent insert: should fail due to slot uniqueness constraint
-    // (same doctor, same date, same slot time - triggers uq_appointments_active_slot;
-    // token 100 is a different token but same exclusive slot makes both inserts
-    // compete for the same slot, and the constraint prevents double-booking)
-    const insertPromise2 = supabase
-      .from('appointments')
-      .insert({
-        id: randomUUID(),
-        hospital_id: testHospitalId,
-        doctor_id: testDoctorId,
-        patient_id: testPatientId,
-        token_number: 100,  // Distinct token number - same exclusive slot
-        slot_date: testDate,
-        slot_start_time: '14:00',
-        slot_end_time: '14:15',
-        state: 'BOOKED'
-      });
+    try {
+      // Distinct tokens make the slot index the only competing uniqueness constraint.
+      const insertPromise1 = supabase
+        .from('appointments')
+        .insert({
+          id: firstId,
+          hospital_id: testHospitalId,
+          doctor_id: testDoctorId,
+          patient_id: testPatientId,
+          token_number: 99,  // Use a new token not in seed data
+          slot_date: testDate,
+          slot_start_time: '14:00',
+          slot_end_time: '14:15',
+          state: 'BOOKED'
+        });
 
-    // Execute both inserts concurrently
-    const results = await Promise.all([insertPromise1, insertPromise2]);
+      const insertPromise2 = supabase
+        .from('appointments')
+        .insert({
+          id: secondId,
+          hospital_id: testHospitalId,
+          doctor_id: testDoctorId,
+          patient_id: testPatientId,
+          token_number: 100,
+          slot_date: testDate,
+          slot_start_time: '14:00',
+          slot_end_time: '14:15',
+          state: 'BOOKED'
+        });
 
-    // Filter results: successes have no error, failures have an error
-    const successes = results.filter(r => r.error === null);
-    const failures = results.filter(r => r.error !== null);
+      // Execute both inserts concurrently
+      const results = await Promise.all([insertPromise1, insertPromise2]);
 
-    // Exactly one should succeed and one should fail with unique constraint violation
-    // The slot uniqueness constraint uq_appointments_active_slot prevents double-booking
-    expect(successes).toHaveLength(1);
-    expect(failures).toHaveLength(1);
-    expect(failures[0].error?.code).toBe('23505'); // unique_violation
+      // Filter results: successes have no error, failures have an error
+      const successes = results.filter(r => r.error === null);
+      const failures = results.filter(r => r.error !== null);
+
+      // Exactly one should succeed and one should fail with unique constraint violation
+      expect(successes).toHaveLength(1);
+      expect(failures).toHaveLength(1);
+      expect(failures[0].error?.code).toBe('23505'); // unique_violation
+      expect(failures[0].error?.message).toContain('uq_appointments_active_slot');
+
+      const { data, error } = await supabase
+        .from('appointments')
+        .select('id, token_number')
+        .eq('doctor_id', testDoctorId)
+        .eq('slot_date', testDate)
+        .eq('slot_start_time', '14:00')
+        .eq('slot_end_time', '14:15')
+        .is('deleted_at', null)
+        .not('state', 'in', '(COMPLETED,CANCELLED,NO_SHOW,SKIPPED)');
+      expect(error).toBeNull();
+      expect(data).toEqual([successes[0] === results[0]
+        ? { id: firstId, token_number: 99 }
+        : { id: secondId, token_number: 100 }]);
+    } finally {
+      const { error } = await supabase.from('appointments').delete().in('id', [firstId, secondId]);
+      expect(error).toBeNull();
+    }
   });
 
   it('should maintain queue token uniqueness under concurrent allocation', async () => {
@@ -486,98 +503,6 @@ describe('Clinical Record Protection Tests', () => {
 
     // expect(data).toBeDefined();
     expect(staff!.length).toBeGreaterThan(0);
-  });
-
-  // Cross-hospital authorization tests
-  it('should verify cross-hospital appointment restrictions with restricted identities', async () => {
-    // Test that Hospital A appointments cannot reference Hospital B doctors
-    // when using restricted (anon) identity - RLS should enforce this
-    const { data: hospAAppointments } = await supabase
-      .from('appointments')
-      .select('id, doctor_id, hospital_id')
-      .eq('hospital_id', HOSPITAL_A_ID);
-
-    expect(hospAAppointments).toBeDefined();
-
-    for (const appt of hospAAppointments!) {
-      if (appt.doctor_id) {
-        // Attempt to query doctor with restricted identity
-        const { data: doctor } = await supabase
-          .from('doctors')
-          .select('hospital_id')
-          .eq('id', appt.doctor_id)
-          .single();
-
-        // Hospital A appointments should only reference Hospital A doctors
-        // RLS blocks cross-hospital doctor references for anon identity
-        if (doctor?.hospital_id !== HOSPITAL_A_ID) {
-          // For cross-hospital patients, this is allowed - but we verify the logic
-          expect(doctor?.hospital_id).toBe(HOSPITAL_A_ID);
-        }
-      }
-    }
-  });
-
-  it('should verify Hospital B appointments isolated from Hospital A doctors', async () => {
-    const { data: hospBAppointments } = await supabase
-      .from('appointments')
-      .select('id, doctor_id, hospital_id')
-      .eq('hospital_id', HOSPITAL_B_ID);
-
-    expect(hospBAppointments).toBeDefined();
-
-    for (const appt of hospBAppointments!) {
-      if (appt.doctor_id) {
-        const { data: doctor } = await supabase
-          .from('doctors')
-          .select('hospital_id')
-          .eq('id', appt.doctor_id)
-          .single();
-
-        expect(doctor?.hospital_id).toBe(HOSPITAL_B_ID);
-      }
-    }
-  });
-
-  // Financial constraint tests
-  it('should enforce financial amount constraints', async () => {
-    // Test that payment amounts are constrained properly
-    // This verifies financial constraints in the database
-    const { data: payments } = await supabase
-      .from('payments')
-      .select('*');
-
-    expect(payments).toBeDefined();
-    expect(payments!.length).toBeGreaterThan(0);
-
-    // Verify all payments have valid amounts
-    for (const payment of payments!) {
-      expect(payment.amount).toBeGreaterThan(0);
-      expect(typeof payment.amount).toBe('number');
-    }
-  });
-
-  // QR signature and replay prevention tests
-  it('should verify QR signature verification', async () => {
-    // Test QR signature verification logic
-    // This is a placeholder for QR replay protection verification
-    const { data: qrOperations } = await supabase
-      .from('payments')
-      .select('razorpay_signature')
-      .not('razorpay_signature', 'is', null);
-
-    expect(qrOperations).toBeDefined();
-  });
-
-  it('should verify expired/revoked session rejection', async () => {
-    // Test that expired sessions are rejected
-    // This verifies session validation logic
-    const { data: sessions } = await supabase
-      .from('staff_accounts')
-      .select('*')
-      .eq('role', 'admin');
-
-    expect(data).toBeDefined();
   });
 });
 

@@ -1,0 +1,179 @@
+import { execFile } from 'node:child_process';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { promisify } from 'node:util';
+import { describe, expect, it } from 'vitest';
+
+const execFileAsync = promisify(execFile);
+const hospitalA = {
+  id: 'a1b2c3d4-e5f6-7890-1234-567890abcdef',
+  adminId: 'b2c3d4e5-f6a7-8901-2345-678901bcdef0',
+  appointmentId: '99999999-9999-9999-9999-999999999999',
+};
+const hospitalB = {
+  id: 'b2c3d4e5-f6a7-8901-2345-678901abcdef',
+  adminId: 'b2c3d4e5-f6a7-8901-2345-678901bcdef2',
+  appointmentId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+};
+
+async function query(sql: string) {
+  const { stdout } = await execFileAsync(
+    process.env.OCAIS_TEST_PSQL ?? 'psql',
+    [
+      '-XqAtw', '-h', '127.0.0.1', '-p', '54322', '-U', 'postgres', '-d', 'postgres',
+      '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose', '-c', sql,
+    ],
+    {
+      env: { ...process.env, PGPASSWORD: 'postgres', PGCLIENTENCODING: 'UTF8' },
+      timeout: 4000,
+    },
+  );
+  return stdout.trim();
+}
+
+function literal(value: string) {
+  return "'" + value.replaceAll("'", "''") + "'";
+}
+
+describe('Authenticated hospital isolation', () => {
+  it.each([
+    { label: 'Hospital A', own: hospitalA, other: hospitalB },
+    { label: 'Hospital B', own: hospitalB, other: hospitalA },
+  ])('limits the $label administrator to their own appointments', async ({ own, other }) => {
+    // Both appointments belong to the same patient and must exist before applying RLS.
+    const ids = `'${own.appointmentId}', '${other.appointmentId}'`;
+    expect(await query(`
+      SELECT count(DISTINCT hospital_id) FROM public.appointments
+      WHERE id IN (${ids}) AND patient_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
+    `)).toBe('2');
+    expect(await query(`
+      SELECT count(*) FROM public.staff_accounts
+      WHERE id = '${own.adminId}' AND hospital_id = '${own.id}' AND role = 'admin'
+        AND deleted_at IS NULL AND disabled_at IS NULL;
+    `)).toBe('1');
+
+    // Supply the seeded staff identity in the claim context consumed by the SQL policies.
+    // SET LOCAL ROLE runs the assertions with PostgreSQL's restricted authenticated role.
+    const visible = await query(`
+      BEGIN;
+      SET LOCAL ROLE authenticated;
+      SET LOCAL request.jwt.claim.role = 'admin';
+      SET LOCAL request.jwt.claim.hospital_id = '${own.id}';
+      SET LOCAL request.jwt.claim.staff_id = '${own.adminId}';
+      SELECT current_user, row_security_active('public.appointments'::regclass);
+      SELECT id, hospital_id FROM public.appointments WHERE id IN (${ids});
+      ROLLBACK;
+    `);
+    expect(visible.split(/\r?\n/)).toEqual([
+      'authenticated|t', `${own.appointmentId}|${own.id}`,
+    ]);
+  });
+});
+
+describe('Financial constraints', () => {
+  it.each([
+    ['payments', 'amount', 'chk_payments_amount_nonnegative'],
+    ['appointments', 'amount_paid', 'chk_appointments_amount_paid_nonnegative'],
+    ['doctors', 'consultation_fee', 'chk_doctors_consultation_fee_positive'],
+  ])('rejects a negative %s.%s', async (table, column, constraint) => {
+    await expect(query(`
+      BEGIN;
+      UPDATE public.${table} SET ${column} = -1
+      WHERE id = (SELECT id FROM public.${table} ORDER BY id LIMIT 1);
+      ROLLBACK;
+    `)).rejects.toMatchObject({
+      stderr: expect.stringMatching(new RegExp(`23514:.*"${constraint}"`)),
+    });
+  });
+});
+
+describe('Signed QR payloads', () => {
+  it.each(['tampered', 'expired', 'concurrent replay'] as const)(
+    'handles %s payloads',
+    async (scenario) => {
+      const key = randomBytes(32).toString('hex');
+      const nonce = randomUUID();
+      const nonceHash = createHash('sha256').update(nonce).digest('hex');
+      const nonceFilter = `nonce_hash = '${nonceHash}' AND appointment_id = '${hospitalA.appointmentId}'`;
+      // Each psql invocation opens an independent connection with a transaction-local key.
+      const signedQuery = (sql: string) => query(`
+        BEGIN;
+        SET LOCAL search_path TO public, extensions;
+        SET LOCAL app.qr_signing_key = '${key}';
+        ${sql}
+        COMMIT;
+      `);
+      const verify = (payload: string) =>
+        signedQuery(`SELECT public.verify_qr_payload(${literal(payload)});`);
+      const replayError = expect.stringMatching(/P0001: QR payload already used, expired, or invalid/);
+      const nonceState = () => query(`
+        SELECT consumed, consumed_at IS NOT NULL FROM public.qr_nonces WHERE ${nonceFilter};
+      `);
+
+      try {
+        const payload = await signedQuery(`
+          SELECT public.generate_qr_payload('${hospitalA.appointmentId}', '${nonce}');
+        `);
+        expect(payload.split(':')).toEqual([
+          hospitalA.appointmentId, expect.stringMatching(/^\d+(\.\d+)?$/), nonce,
+          expect.stringMatching(/^[a-f0-9]{64}$/),
+        ]);
+        expect(await nonceState()).toBe('f|f');
+
+        if (scenario === 'tampered') {
+          const tampered = payload.slice(0, -1) + (payload.endsWith('0') ? '1' : '0');
+          await expect(verify(tampered)).rejects.toMatchObject({
+            stderr: expect.stringMatching(/P0001: Invalid QR signature/),
+          });
+          expect(await nonceState()).toBe('f|f');
+          await expect(verify(payload)).resolves.toBe(hospitalA.appointmentId);
+        } else if (scenario === 'expired') {
+          expect(await query(`
+            UPDATE public.qr_nonces SET expires_at = now() - interval '1 minute'
+            WHERE ${nonceFilter} RETURNING expires_at < now();
+          `)).toBe('t');
+          await expect(verify(payload)).rejects.toMatchObject({ stderr: replayError });
+          expect(await nonceState()).toBe('f|f');
+        } else {
+          const results = await Promise.allSettled([verify(payload), verify(payload)]);
+          expect(results).toEqual(expect.arrayContaining([
+            { status: 'fulfilled', value: hospitalA.appointmentId },
+            { status: 'rejected', reason: expect.objectContaining({ stderr: replayError }) },
+          ]));
+          expect(await nonceState()).toBe('t|t');
+          await expect(verify(payload)).rejects.toMatchObject({ stderr: replayError });
+        }
+      } finally {
+        await query(`DELETE FROM public.qr_nonces WHERE ${nonceFilter};`);
+      }
+    },
+  );
+});
+
+describe('Staff session validation', () => {
+  it.each([
+    ['valid', '1 hour', false, 't'],
+    ['expired', '-1 hour', false, 'f'],
+    ['revoked by credential rotation', '1 hour', true, 'f'],
+  ] as const)('checks a %s session', async (_scenario, lifetime, rotateCredentials, expected) => {
+    const staffId = randomUUID();
+    const tokenHash = randomBytes(32).toString('hex');
+    const result = await query(`
+      BEGIN;
+      INSERT INTO public.staff_accounts (id, hospital_id, full_name, role, pin_hash)
+      VALUES ('${staffId}', '${hospitalA.id}', 'Session integration fixture', 'admin', 'fixture');
+      INSERT INTO public.app_sessions (token_hash, identity, expires_at, staff_id, staff_version)
+      SELECT '${tokenHash}', jsonb_build_object('staff_id', id, 'hospital_id', hospital_id, 'role', role),
+             now() + interval '${lifetime}', id, credential_version
+      FROM public.staff_accounts WHERE id = '${staffId}';
+      SELECT count(*) FROM public.app_sessions WHERE token_hash = '${tokenHash}';
+      SELECT public.validate_staff_session('${staffId}');
+      UPDATE public.staff_accounts SET credential_version = gen_random_uuid()
+      WHERE id = '${staffId}' AND ${rotateCredentials};
+      SELECT public.validate_staff_session('${staffId}');
+      ROLLBACK;
+    `);
+    expect(result.split(/\r?\n/)).toEqual([
+      '1', lifetime === '1 hour' ? 't' : 'f', expected,
+    ]);
+  });
+});
