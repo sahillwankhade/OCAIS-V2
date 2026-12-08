@@ -1,0 +1,23 @@
+import { expect, test } from '@playwright/test';
+
+test('serves the portal, health endpoint, compiled tokens and local fonts', async ({ page, request }, info) => {
+  const health = await request.get('/api/health');
+  expect(health.status()).toBe(200);
+  expect(await health.json()).toMatchObject({ status: 'ok', portal: info.project.name });
+  const response = await page.goto('/');
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole('heading', { name: 'OCAIS V2' })).toBeVisible();
+  await expect(page.locator('.text-slate-600')).toContainText(new RegExp(info.project.name, 'i'));
+  await expect(page.locator('main')).toHaveCSS('display', 'flex');
+  await expect(page.locator('.text-slate-600')).toHaveCSS('color', 'rgb(71, 85, 105)');
+  const fonts = await page.evaluate(async () => {
+    const body = getComputedStyle(document.body);
+    const loaded = await Promise.all([
+      document.fonts.load('16px ' + body.getPropertyValue('--font-geist')),
+      document.fonts.load('italic 16px ' + body.getPropertyValue('--font-display')),
+    ]);
+    return { family: body.fontFamily, counts: loaded.map(faces => faces.length) };
+  });
+  expect(fonts.family).toContain('Geist Variable');
+  for (const count of fonts.counts) expect(count).toBeGreaterThan(0);
+});

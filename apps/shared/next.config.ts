@@ -1,10 +1,14 @@
 import type { NextConfig } from 'next';
+import { resolve } from 'node:path';
+import { existsSync } from 'node:fs';
 
-const nextConfig = {
+const workspace = resolve(__dirname, '../..');
+const localEnv = resolve(workspace, '.env.local');
+if (existsSync(localEnv)) process.loadEnvFile(localEnv);
+
+const nextConfig: NextConfig = {
+  outputFileTracingRoot: workspace,
   reactStrictMode: true,
-  images: {
-    domains: ['localhost'],
-  },
   async headers() {
     return [
       {
@@ -15,7 +19,7 @@ const nextConfig = {
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
         ],
       },
-    ],
+    ];
   },
   env: {
     NEXT_PUBLIC_APP_PORTAL: 'shared',
