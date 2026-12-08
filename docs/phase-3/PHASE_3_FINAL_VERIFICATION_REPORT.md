@@ -25,3 +25,7 @@ Turbo completed all five Next.js production builds. Playwright ran against five 
 ## GitHub CI
 
 The workflow now installs from the tracked frozen lockfile and runs lint, type checking, unit tests, dependency checks, a pinned secret scanner, production builds, and Chromium smoke tests. Consult the pull request checks for the hosted run outcome.
+
+GitHub's native dependency-review service reported that this private repository does not support the feature. The replacement job verifies a frozen install and fails on high or critical registry advisories across the dependency tree. The secret scan remains a separate required workflow job. The first hosted run passed lint/type checking, unit tests, and secret scanning. [Draft PR and current check results](https://github.com/sahillwankhade/OCAIS-V2/pull/1/checks)
+
+Windows reported that WSL is not installed. Docker Desktop requires host setup before the local Linux engine can be verified. Across all five production builds, 125 public static files were checked for the configured private key and two signing secrets. The scan found zero matches.
