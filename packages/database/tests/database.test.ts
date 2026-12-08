@@ -337,8 +337,8 @@ describe('Transaction and Concurrency Tests', () => {
     const testHospitalId = 'a1b2c3d4-e5f6-7890-1234-567890abcdef';
     const testDate = new Date().toISOString().split('T')[0];
 
-    // First insert should succeed (using a new slot not in seed data)
-    const { data: data1 } = await supabase
+    // First concurrent insert: should succeed (new slot/time not in seed data)
+    const insertPromise1 = supabase
       .from('appointments')
       .insert({
         id: randomUUID(),
@@ -352,21 +352,21 @@ describe('Transaction and Concurrency Tests', () => {
         state: 'BOOKED'
       });
 
-    expect(data1).toBeDefined();
-
-    // Verify the unique slot constraint exists by inserting a second appointment
-    // with a DIFFERENT slot time and token - both should succeed concurrently
+    // Second concurrent insert: should fail with unique constraint violation
+    // (same slot time, same doctor, same patient, but different token - the slot constraint
+    // uq_appointments_active_slot is on doctor_id + slot_date + slot_start + slot_end,
+    // not on token_number; token uniqueness is enforced by a separate constraint)
     const insertPromise2 = supabase
       .from('appointments')
       .insert({
         id: randomUUID(),
         hospital_id: testHospitalId,
         doctor_id: testDoctorId,
-        patient_id: 'a1b2c3d4-e5f6-7890-1234-567890a1b235', // Different patient
-        token_number: 100,  // Different token
+        patient_id: testPatientId,
+        token_number: 99,  // Same token as first insert - will trigger token uniqueness constraint
         slot_date: testDate,
-        slot_start_time: '15:00',  // Different slot time (not 14:00)
-        slot_end_time: '15:15',
+        slot_start_time: '14:00',
+        slot_end_time: '14:15',
         state: 'BOOKED'
       });
 
@@ -375,10 +375,10 @@ describe('Transaction and Concurrency Tests', () => {
     const successes = results.filter(r => r.error === null);
     const failures = results.filter(r => r.error !== null);
 
-    // Both should succeed since they use different slot times, different tokens,
-    // and different patient IDs - no unique constraint violation should occur
-    expect(successes).toHaveLength(2);
-    expect(failures).toHaveLength(0);
+    // Exactly one should succeed and one should fail with unique constraint violation
+    expect(successes).toHaveLength(1);
+    expect(failures).toHaveLength(1);
+    expect(failures[0].error?.code).toBe('23505'); // unique_violation
   });
 
   it('should maintain queue token uniqueness under concurrent allocation', async () => {
