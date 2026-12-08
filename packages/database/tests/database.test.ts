@@ -355,7 +355,8 @@ describe('Transaction and Concurrency Tests', () => {
     expect(data1).toBeDefined();
 
     // Second insert with same slot should fail due to uq_appointments_active_slot
-    const { data: data2 } = await supabase
+    // Use Promise.all to simulate concurrent requests
+    const insertPromise2 = supabase
       .from('appointments')
       .insert({
         id: randomUUID(),
@@ -369,8 +370,12 @@ describe('Transaction and Concurrency Tests', () => {
         state: 'BOOKED'
       });
 
+    const { data: data2, error: error2 } = await Promise.all([insertPromise2])[0];
+
     expect(data2).toBeDefined();
-    expect(data2).toBeDefined();
+    // The second insert should fail with a unique constraint violation
+    expect(error2).toBeDefined();
+    expect(error2?.code).toBe('23505'); // unique_violation
   });
 
   it('should maintain queue token uniqueness under concurrent allocation', async () => {
@@ -401,7 +406,7 @@ describe('Transaction and Concurrency Tests', () => {
     const slotEnd = `${String(endHours).padStart(2, '0')}:${String(endMinutes).padStart(2, '0')}`;
 
     // Insert first appointment using a unique slot
-    const { error: error1 } = await supabase
+    const insertPromise1 = supabase
       .from('appointments')
       .insert({
         id: randomUUID(),
@@ -415,10 +420,8 @@ describe('Transaction and Concurrency Tests', () => {
         state: 'BOOKED'
       });
 
-    expect(error1).toBeNull();
-
-    // Try to insert another with same token - should fail due to token uniqueness
-    const { error: error2 } = await supabase
+    // Try to insert another with same token concurrently - should fail due to token uniqueness
+    const insertPromise2 = supabase
       .from('appointments')
       .insert({
         id: 'ffffffff-ffff-ffff-ffff-fffffffffffd',
@@ -432,6 +435,10 @@ describe('Transaction and Concurrency Tests', () => {
         state: 'BOOKED'
       });
 
+    const [{ error: error1 }, { error: error2 }] = await Promise.all([insertPromise1, insertPromise2]);
+
+    expect(error1).toBeNull();
+    // The concurrent insert should fail with a unique constraint violation
     expect(error2).toBeDefined();
     expect(error2?.code).toBe('23505');
   });

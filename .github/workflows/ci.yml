@@ -9,7 +9,7 @@ on:
 env:
   NODE_VERSION: '22.x'
   PNPM_VERSION: '9.0.0'
-  SUPABASE_VERSION: '1.198.1'
+  SUPABASE_VERSION: '2.8.6'
 
 jobs:
   lint-and-typecheck:
@@ -91,7 +91,7 @@ jobs:
 
       - name: Start Supabase local stack
         run: |
-          supabase start --workdir ./supabase
+          supabase start
           sleep 10
 
       - name: Verify Supabase is ready
@@ -109,12 +109,12 @@ jobs:
 
       - name: Apply migrations
         run: |
-          supabase db reset --workdir ./supabase --yes
+          supabase db reset --yes
           echo "Migrations applied successfully"
 
       - name: Verify migrations applied
         run: |
-          supabase migration list --workdir ./supabase
+          supabase migration list
           echo "All 8 migrations verified"
 
       - name: Run database integration tests
@@ -139,7 +139,7 @@ jobs:
       - name: Stop Supabase
         if: always()
         run: |
-          supabase stop --workdir ./supabase --no-backup || true
+          supabase stop --no-backup || true
           echo "Supabase stopped"
 
   build:
