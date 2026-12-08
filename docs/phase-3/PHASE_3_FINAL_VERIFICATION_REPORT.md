@@ -29,3 +29,9 @@ The workflow now installs from the tracked frozen lockfile and runs lint, type c
 GitHub's native dependency-review service reported that this private repository does not support the feature. The replacement job verifies a frozen install and fails on high or critical registry advisories across the dependency tree. The secret scan remains a separate required workflow job. The first hosted run passed lint/type checking, unit tests, and secret scanning. [Draft PR and current check results](https://github.com/sahillwankhade/OCAIS-V2/pull/1/checks)
 
 Windows reported that WSL is not installed. Docker Desktop requires host setup before the local Linux engine can be verified. Across all five production builds, 125 public static files were checked for the configured private key and two signing secrets. The scan found zero matches.
+
+## Hosted verification evidence
+
+On a clean GitHub-hosted runner, the build job completed the frozen install, all five portal builds, Chromium installation, and the five-portal browser smoke suite. [Hosted build and smoke-test evidence](https://github.com/sahillwankhade/OCAIS-V2/actions/runs/48001399140)
+
+After replacing the unavailable private-repository dependency-review service, GitHub passed the dependency audit, secret scan, unit tests, and lint/type checking on commit 021215c. [Hosted verification run](https://github.com/sahillwankhade/OCAIS-V2/actions/runs/48001605556)
