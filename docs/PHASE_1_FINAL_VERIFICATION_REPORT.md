@@ -31,7 +31,13 @@ This report documents the final verification pass of the Phase 1 reverse-enginee
 
 ---
 
-## 2. Corrections Made
+## Current review and approval status
+
+All eight expected reports are present and populated. The current source review corrects the earlier classifications below. The doctor PIN and missing await are static code findings. The login-list response omits the PIN hash. The production mock proxy throws, and the known-issues report records a potential availability failure. The directory RPC returns doctors and hospitals, and caller permissions remain unverified. The staff seed references an email column absent from the available table definition. The initial appointment schema mixes CASCADE and SET NULL. No runtime disclosure, deletion, booking failure, or live schema was verified in this pass. Typecheck, tests, build, and rendered UI were outside this review.
+
+**Approval is pending the project owner's decision.** Sections 2–10 below preserve the earlier auditor's assessment for provenance. Where classifications differ, use this review and the updated V1_KNOWN_ISSUES.md.
+
+## 2. Corrections Made (historical)
 
 ### 2.1 V1_KNOWN_ISSUES.md - Critical Corrections
 
