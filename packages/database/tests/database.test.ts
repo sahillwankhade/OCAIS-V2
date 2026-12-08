@@ -337,7 +337,7 @@ describe('Transaction and Concurrency Tests', () => {
     const testHospitalId = 'a1b2c3d4-e5f6-7890-1234-567890abcdef';
     const testDate = new Date().toISOString().split('T')[0];
 
-    // First concurrent insert: should succeed (new slot/time not in seed data)
+    // First concurrent insert declaration (will succeed - new slot/time not in seed data)
     const insertPromise1 = supabase
       .from('appointments')
       .insert({
@@ -352,10 +352,8 @@ describe('Transaction and Concurrency Tests', () => {
         state: 'BOOKED'
       });
 
-    // Second concurrent insert: should fail with unique constraint violation
-    // (same slot time, same doctor, same patient, but different token - the slot constraint
-    // uq_appointments_active_slot is on doctor_id + slot_date + slot_start + slot_end,
-    // not on token_number; token uniqueness is enforced by a separate constraint)
+    // Second concurrent insert declaration: should fail due to token uniqueness constraint
+    // (same token_number with same doctor/date/slot triggers uq_appointments_active_token)
     const insertPromise2 = supabase
       .from('appointments')
       .insert({
@@ -363,15 +361,17 @@ describe('Transaction and Concurrency Tests', () => {
         hospital_id: testHospitalId,
         doctor_id: testDoctorId,
         patient_id: testPatientId,
-        token_number: 99,  // Same token as first insert - will trigger token uniqueness constraint
+        token_number: 99,  // Same token as first insert - will trigger uniqueness constraint
         slot_date: testDate,
         slot_start_time: '14:00',
         slot_end_time: '14:15',
         state: 'BOOKED'
       });
 
+    // Execute both inserts concurrently
     const results = await Promise.all([insertPromise1, insertPromise2]);
 
+    // Filter results: successes have no error, failures have an error
     const successes = results.filter(r => r.error === null);
     const failures = results.filter(r => r.error !== null);
 
