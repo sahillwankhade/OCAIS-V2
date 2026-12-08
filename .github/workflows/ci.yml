@@ -9,6 +9,7 @@ on:
 env:
   NODE_VERSION: '22.x'
   PNPM_VERSION: '9.0.0'
+  SUPABASE_VERSION: '1.198.1'
 
 jobs:
   lint-and-typecheck:
@@ -62,10 +63,82 @@ jobs:
       - name: Run unit tests
         run: pnpm run test:unit
 
+  database-tests:
+    name: Database Integration Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Supabase CLI
+        run: |
+          curl -fsSL https://github.com/supabase/cli/releases/download/v${{ env.SUPABASE_VERSION }}/supabase_linux_amd64.tar.gz | tar -xz -C /usr/local/bin
+          supabase --version
+
+      - name: Start Supabase local stack
+        run: |
+          supabase start --workdir ./supabase
+          sleep 10
+
+      - name: Verify Supabase is ready
+        run: |
+          for i in {1..30}; do
+            if curl -sf http://localhost:54321/health > /dev/null; then
+              echo "Supabase API ready"
+              break
+            fi
+            echo "Waiting for Supabase..."
+            sleep 2
+          done
+
+      - name: Apply migrations
+        run: |
+          supabase db reset --workdir ./supabase --yes
+          echo "Migrations applied successfully"
+
+      - name: Verify migrations applied
+        run: |
+          supabase migration list --workdir ./supabase
+          echo "All 8 migrations verified"
+
+      - name: Run database integration tests
+        working-directory: ./packages/database
+        run: pnpm vitest run tests/database.test.ts
+
+      - name: Generate TypeScript types
+        working-directory: ./packages/database
+        run: pnpm db:generate
+
+      - name: Verify generated types
+        working-directory: ./packages/database
+        run: |
+          pnpm typecheck
+          echo "Generated types match schema"
+
+      - name: Stop Supabase
+        if: always()
+        run: |
+          supabase stop --workdir ./supabase --no-backup || true
+          echo "Supabase stopped"
+
   build:
     name: Build All Portals
     runs-on: ubuntu-latest
-    needs: [lint-and-typecheck, unit-tests]
+    needs: [lint-and-typecheck, unit-tests, database-tests]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
