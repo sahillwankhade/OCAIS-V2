@@ -75,16 +75,6 @@ Phase 3 foundation stabilization is **COMPLETE**. All mandatory infrastructure, 
 - CI workflow with lint, typecheck, unit tests, build, security, dependency review
 - PR/merge workflow with proper checks
 
-### Font Fixes (5 files)
-- All 5 portal `globals.css` updated to use `var(--font-geist)` per design system
-
-### GitHub Actions
-- CI workflow with lint, typecheck, unit tests, build, security, dependency review
-- PR/merge workflow with proper checks
-
-### Font Fixes (5 files)
-- All 5 portal `globals.css` updated to use `var(--font-geist)` per design system
-
 ## GitHub Repository
 - **URL**: https://github.com/sahillwankhade/OCAIS-V2
 - **Visibility**: Private

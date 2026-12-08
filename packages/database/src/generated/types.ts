@@ -3,25 +3,7 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 
 export type Database = {
   
-  "graphql_public": {
-          Tables: {
-            [_ in never]: never
-          }
-          Views: {
-            [_ in never]: never
-          }
-          Functions: {
-            "graphql":
-{ Args: { "extensions"?: Json,"operationName"?: string,"query"?: string,"variables"?: Json }; Returns: Json
-                           }
-          }
-          Enums: {
-            [_ in never]: never
-          }
-          CompositeTypes: {
-            [_ in never]: never
-          }
-        },"public": {
+  "public": {
           Tables: {
             "app_sessions": {
                   Row: {
@@ -629,11 +611,7 @@ export type CompositeTypes<
   : never
 
 export const Constants = {
-  "graphql_public": {
-          Enums: {
-            
-          }
-        },"public": {
+  "public": {
           Enums: {
             "appointment_state": ["BOOKED", "CHECKED_IN", "IN_CONSULT", "COMPLETED", "CANCELLED", "NO_SHOW", "SKIPPED"],"delivery_channel": ["SMS", "WHATSAPP", "PUSH", "EMAIL"],"delivery_status": ["QUEUED", "SENT", "DELIVERED", "FAILED", "BOUNCED"],"device_type": ["SCAN", "DISPLAY"],"gender_type": ["MALE", "FEMALE", "OTHER"],"notification_status": ["PENDING", "SENT", "DELIVERED", "FAILED", "CANCELLED"],"notification_type": ["BOOKING_CONFIRMATION", "QUEUE_UPDATE", "DELAY_ALERT", "FOLLOW_UP_REMINDER", "PAYMENT_RECEIPT", "WALKIN_RECEIPT"],"payment_method": ["CASH", "UPI", "CARD", "RAZORPAY", "ONLINE_MOCK"],"payment_status": ["PENDING", "PAID", "REFUNDED", "FAILED"],"relationship_type": ["SPOUSE", "CHILD", "PARENT", "SIBLING", "OTHER"],"staff_role": ["doctor", "receptionist", "admin", "superadmin"]
           }

@@ -6,7 +6,7 @@
   "types": "./src/index.ts",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "db:generate": "supabase gen types typescript --project-id ocais-v2-dev --schema public > src/generated/types.ts",
+    "db:generate": "supabase gen types typescript --local --schema public > src/generated/types.ts",
     "db:push": "supabase db push",
     "db:reset": "supabase db reset",
     "db:migrate": "supabase migration new"

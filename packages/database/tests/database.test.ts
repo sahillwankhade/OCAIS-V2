@@ -58,7 +58,7 @@ describe('Constraint Tests', () => {
   });
 
   it('should reject invalid foreign keys', async () => {
-    const { } = await supabase
+    const { error } = await supabase
       .from('appointments')
       .insert({
         id: 'ffffffff-ffff-ffff-ffff-ffffffffffff',
@@ -78,7 +78,7 @@ describe('Constraint Tests', () => {
 
   it('should reject cross-hospital doctor references', async () => {
     // Hospital B doctor with Hospital A appointment
-    const { } = await supabase
+    const { error } = await supabase
       .from('appointments')
       .insert({
         id: 'ffffffff-ffff-ffff-ffff-fffffffffffe',
@@ -96,7 +96,7 @@ describe('Constraint Tests', () => {
   });
 
   it('should reject invalid state values', async () => {
-    const { } = await supabase
+    const { error } = await supabase
       .from('appointments')
       .insert({
         id: 'ffffffff-ffff-ffff-ffff-fffffffffffd',
@@ -392,7 +392,15 @@ describe('Transaction and Concurrency Tests', () => {
 
     const nextToken = (existing?.[0]?.token_number || 0) + 1;
 
-    // Insert first appointment using an unused slot
+    // Use a unique slot time that won't conflict with seed data or other tests
+    const uniqueSlotTime = `21:${String(Math.floor(Math.random() * 60)).padStart(2, '0')}`;
+    const [hours, minutes] = uniqueSlotTime.split(':').map(Number);
+    const endHours = minutes >= 45 ? hours + 1 : hours;
+    const endMinutes = (minutes + 15) % 60;
+    const slotStart = uniqueSlotTime;
+    const slotEnd = `${String(endHours).padStart(2, '0')}:${String(endMinutes).padStart(2, '0')}`;
+
+    // Insert first appointment using a unique slot
     const { error: error1 } = await supabase
       .from('appointments')
       .insert({
@@ -402,8 +410,8 @@ describe('Transaction and Concurrency Tests', () => {
         patient_id: 'a1b2c3d4-e5f6-7890-1234-567890a1b234',
         token_number: nextToken,
         slot_date: testDate,
-        slot_start_time: '16:00',
-        slot_end_time: '16:15',
+        slot_start_time: slotStart,
+        slot_end_time: slotEnd,
         state: 'BOOKED'
       });
 
@@ -419,8 +427,8 @@ describe('Transaction and Concurrency Tests', () => {
         patient_id: 'a1b2c3d4-e5f6-7890-1234-567890a1b235',
         token_number: nextToken,
         slot_date: testDate,
-        slot_start_time: '16:30',
-        slot_end_time: '16:45',
+        slot_start_time: '22:00',
+        slot_end_time: '22:15',
         state: 'BOOKED'
       });
 
