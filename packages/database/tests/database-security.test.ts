@@ -36,6 +36,67 @@ function literal(value: string) {
   return "'" + value.replaceAll("'", "''") + "'";
 }
 
+describe('Privileged function execution', () => {
+  const serverFunctions = [
+    'allow_auth_attempt', 'cleanup_expired_auth_attempts', 'validate_staff_session',
+    'get_session_identity', 'get_current_session_hospital_id', 'get_current_session_staff_id',
+    'get_current_session_role', 'generate_qr_payload', 'verify_qr_payload', 'validate_qr_signing_key',
+    'claim_walk_in', 'register_hospital', 'transition_appointment_state', 'deactivate_staff',
+  ];
+
+  it('grants server RPCs to service_role and excludes PUBLIC and client roles', async () => {
+    const rows = await query(`
+      SELECT p.proname,
+             has_function_privilege('anon', p.oid, 'EXECUTE'),
+             has_function_privilege('authenticated', p.oid, 'EXECUTE'),
+             has_function_privilege('service_role', p.oid, 'EXECUTE'),
+             EXISTS (
+               SELECT 1 FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner)))
+               WHERE grantee = 0 AND privilege_type = 'EXECUTE'
+             )
+      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname = 'public' AND p.proname IN (${serverFunctions.map(literal).join(', ')})
+      ORDER BY p.proname;
+    `);
+    expect(rows.split(/\r?\n/)).toEqual(
+      [...serverFunctions].sort().map(name => `${name}|f|f|t|f`),
+    );
+  });
+
+  it.each(['anon', 'authenticated'])('denies calls to the rate-limit functions as %s', async role => {
+    for (const call of ["allow_auth_attempt('denied', 5, 60)", 'cleanup_expired_auth_attempts()']) {
+      await expect(query(`
+        BEGIN;
+        SET LOCAL ROLE ${role};
+        SELECT public.${call};
+        ROLLBACK;
+      `)).rejects.toMatchObject({
+        stderr: expect.stringMatching(/42501: permission denied for function/),
+      });
+    }
+  });
+
+  it('allows service_role to enforce the limit and clean up expired attempts', async () => {
+    const bucket = randomUUID();
+    const expired = randomUUID();
+    const rows = await query(`
+      BEGIN;
+      INSERT INTO public.auth_attempts (bucket, attempts, expires_at)
+      VALUES ('${expired}', 1, now() - interval '1 minute');
+      SET LOCAL ROLE service_role;
+      SET LOCAL search_path = '';
+      SELECT public.cleanup_expired_auth_attempts() >= 1;
+      SELECT public.allow_auth_attempt('${bucket}', 1, 60);
+      SELECT public.allow_auth_attempt('${bucket}', 1, 60);
+      RESET ROLE;
+      SELECT count(*) FROM public.auth_attempts WHERE bucket = '${expired}';
+      SELECT attempts FROM public.auth_attempts WHERE bucket = '${bucket}';
+      ROLLBACK;
+    `);
+    expect(rows.split(/\r?\n/)).toEqual(['t', 't', 'f', '0', '2']);
+  });
+});
+
 describe('Authenticated hospital isolation', () => {
   it.each([
     { label: 'Hospital A', own: hospitalA, other: hospitalB },
