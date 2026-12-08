@@ -356,6 +356,20 @@ describe('Transaction and Concurrency Tests', () => {
 
     // Second insert with same slot should fail due to uq_appointments_active_slot
     // Use Promise.all to simulate concurrent requests
+    const insertPromise1 = supabase
+      .from('appointments')
+      .insert({
+        id: randomUUID(),
+        hospital_id: testHospitalId,
+        doctor_id: testDoctorId,
+        patient_id: testPatientId,
+        token_number: 12,  // Use a new token not in seed data
+        slot_date: testDate,
+        slot_start_time: '14:00',
+        slot_end_time: '14:15',
+        state: 'BOOKED'
+      });
+
     const insertPromise2 = supabase
       .from('appointments')
       .insert({
