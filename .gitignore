@@ -107,7 +107,3 @@ test-results/
 
 # TypeScript
 *.tsbuildinfo
-
-# pnpm
-pnpm-lock.yaml
-pnpm-workspace.yaml

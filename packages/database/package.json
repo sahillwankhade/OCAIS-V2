@@ -5,23 +5,18 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "scripts": {
-    "lint": "eslint src --ext .ts,.tsx",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
     "db:generate": "supabase gen types typescript --project-id ocais-v2-dev --schema public > src/generated/types.ts",
     "db:push": "supabase db push",
     "db:reset": "supabase db reset",
     "db:migrate": "supabase migration new"
   },
-  "dependencies": {
-    "@supabase/supabase-js": "^2.39.0",
-    "zod": "^3.22.0"
-  },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "typescript": "^5.5.0",
-    "vitest": "^2.0.0",
-    "eslint": "^9.0.0",
-    "@supabase/cli": "^1.0.0"
+    "eslint": "^9.0.0"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.39.0"
   }
 }

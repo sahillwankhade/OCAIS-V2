@@ -16,7 +16,7 @@ OCAIS V2 is a modular monolith healthcare management platform with five portal b
 - **Auth**: Custom session cookies + PIN/TOTP MFA for staff
 
 ## Prerequisites
-- Node.js >= 20.0.0
+- Node.js >= 22.12.0
 - pnpm >= 9.0.0
 - Docker Desktop (for Supabase local development)
 - Supabase CLI

@@ -6,19 +6,14 @@
     "dev": "next dev -p 3004",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "next": "^15.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "@ocaise/shared": "workspace:*",
-    "@ocaise/ui": "workspace:*",
-    "clsx": "^2.1.1",
-    "tailwind-merge": "^2.2.0",
-    "lucide-react": "^0.300.0"
+    "@fontsource-variable/geist": "^5.2.0",
+    "@fontsource/instrument-serif": "^5.2.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
@@ -26,7 +21,6 @@
     "@types/react-dom": "^19.0.0",
     "typescript": "^5.5.0",
     "eslint": "^9.0.0",
-    "eslint-config-next": "^15.0.0",
-    "vitest": "^2.0.0"
+    "eslint-config-next": "^15.0.0"
   }
 }

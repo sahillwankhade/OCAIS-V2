@@ -2,11 +2,11 @@ import type { Config } from 'tailwindcss';
 import designTokens from './packages/shared/src/constants/design-tokens';
 
 const config: Config = {
-  content: [
-    './apps/**/*.{ts,tsx}',
-    './packages/ui/**/*.{ts,tsx}',
-    './packages/shared/**/*.{ts,tsx}'
-  ],
+  content: { relative: true, files: [
+    './apps/*/src/**/*.{ts,tsx}',
+    './packages/ui/src/**/*.{ts,tsx}',
+    './packages/shared/src/**/*.{ts,tsx}'
+  ] },
   theme: {
     extend: {
       colors: {

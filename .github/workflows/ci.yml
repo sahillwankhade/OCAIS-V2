@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 env:
-  NODE_VERSION: '20.x'
+  NODE_VERSION: '22.x'
   PNPM_VERSION: '9.0.0'
 
 jobs:
@@ -19,7 +19,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v2
+        uses: pnpm/action-setup@v4
         with:
           version: ${{ env.PNPM_VERSION }}
 
@@ -46,7 +46,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v2
+        uses: pnpm/action-setup@v4
         with:
           version: ${{ env.PNPM_VERSION }}
 
@@ -71,7 +71,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v2
+        uses: pnpm/action-setup@v4
         with:
           version: ${{ env.PNPM_VERSION }}
 
@@ -87,20 +87,11 @@ jobs:
       - name: Build all portals
         run: pnpm run build
 
-      - name: Build patient portal
-        run: pnpm run build:patient
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
 
-      - name: Build hospital portal
-        run: pnpm run build:hospital
-
-      - name: Build admin portal
-        run: pnpm run build:admin
-
-      - name: Build display portal
-        run: pnpm run build:display
-
-      - name: Build scan portal
-        run: pnpm run build:scan
+      - name: Smoke-test the five portals
+        run: pnpm run test:smoke
 
   security:
     name: Security Checks
@@ -108,9 +99,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v2
+        uses: pnpm/action-setup@v4
         with:
           version: ${{ env.PNPM_VERSION }}
 
@@ -127,11 +120,11 @@ jobs:
         run: pnpm audit --audit-level=high
 
       - name: Run secret scan
-        uses: trufflesecurity/trufflehog@v3
+        uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1
         with:
           path: .
-          base: main
-          head: HEAD
+          base: ${{ github.event.pull_request.base.sha || github.event.before }}
+          head: ${{ github.event.pull_request.head.sha || github.sha }}
 
   dependency-review:
     name: Dependency Review
@@ -142,6 +135,6 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Review dependencies
-        uses: actions/dependency-review-action@v3
+        uses: actions/dependency-review-action@v4
         with:
-          config-file: '.github/dependency-review-config.yml'
+          fail-on-severity: high
