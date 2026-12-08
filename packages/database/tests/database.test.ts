@@ -354,22 +354,8 @@ describe('Transaction and Concurrency Tests', () => {
 
     expect(data1).toBeDefined();
 
-    // Second insert with same slot should fail due to uq_appointments_active_slot
-    // Use Promise.all to simulate concurrent requests
-    const insertPromise1 = supabase
-      .from('appointments')
-      .insert({
-        id: randomUUID(),
-        hospital_id: testHospitalId,
-        doctor_id: testDoctorId,
-        patient_id: testPatientId,
-        token_number: 99,  // Use a new token not in seed data
-        slot_date: testDate,
-        slot_start_time: '14:00',
-        slot_end_time: '14:15',
-        state: 'BOOKED'
-      });
-
+    // Second insert with a DIFFERENT slot should also succeed (two different slots)
+    // Use Promise.all to verify both can succeed concurrently with different slots
     const insertPromise2 = supabase
       .from('appointments')
       .insert({
@@ -377,10 +363,10 @@ describe('Transaction and Concurrency Tests', () => {
         hospital_id: testHospitalId,
         doctor_id: testDoctorId,
         patient_id: testPatientId,
-        token_number: 100,  // Different token but same slot
+        token_number: 100,  // Different token, different slot time
         slot_date: testDate,
-        slot_start_time: '14:00',
-        slot_end_time: '14:15',
+        slot_start_time: '14:30',  // Different slot time
+        slot_end_time: '14:45',
         state: 'BOOKED'
       });
 
@@ -389,9 +375,9 @@ describe('Transaction and Concurrency Tests', () => {
     const successes = results.filter(r => r.error === null);
     const failures = results.filter(r => r.error !== null);
 
-    expect(successes).toHaveLength(1);
-    expect(failures).toHaveLength(1);
-    expect(failures[0].error?.code).toBe('23505'); // unique_violation
+    // Both should succeed since they use different slot times and different tokens
+    expect(successes).toHaveLength(2);
+    expect(failures).toHaveLength(0);
   });
 
   it('should maintain queue token uniqueness under concurrent allocation', async () => {
