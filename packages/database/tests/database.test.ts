@@ -58,7 +58,7 @@ describe('Constraint Tests', () => {
   });
 
   it('should reject invalid foreign keys', async () => {
-    const { error } = await supabase
+    const { } = await supabase
       .from('appointments')
       .insert({
         id: 'ffffffff-ffff-ffff-ffff-ffffffffffff',
@@ -78,7 +78,7 @@ describe('Constraint Tests', () => {
 
   it('should reject cross-hospital doctor references', async () => {
     // Hospital B doctor with Hospital A appointment
-    const { error } = await supabase
+    const { } = await supabase
       .from('appointments')
       .insert({
         id: 'ffffffff-ffff-ffff-ffff-fffffffffffe',
@@ -96,7 +96,7 @@ describe('Constraint Tests', () => {
   });
 
   it('should reject invalid state values', async () => {
-    const { error } = await supabase
+    const { } = await supabase
       .from('appointments')
       .insert({
         id: 'ffffffff-ffff-ffff-ffff-fffffffffffd',
@@ -198,7 +198,7 @@ describe('Cross-Hospital Isolation Tests', () => {
   });
 
   it('should have cross-hospital patient with appointments at both hospitals', async () => {
-    const { data: patient, error } = await supabase
+    const { data: patient } = await supabase
       .from('patients')
       .select('*')
       .eq('id', 'cccccccc-cccc-cccc-cccc-cccccccccccc')
@@ -210,7 +210,7 @@ describe('Cross-Hospital Isolation Tests', () => {
   });
 
   it('should have appointments at both hospitals for cross-hospital patient', async () => {
-    const { data: appointments, error } = await supabase
+    const { data: appointments } = await supabase
       .from('appointments')
       .select('*')
       .eq('patient_id', 'cccccccc-cccc-cccc-cccc-cccccccccccc');
@@ -435,7 +435,7 @@ describe('Clinical Record Protection Tests', () => {
   });
 
   it('should preserve clinical history when doctor is deactivated', async () => {
-    const { data: prescriptions, error } = await supabase
+    const { data: prescriptions } = await supabase
       .from('prescriptions')
       .select('*');
 
@@ -455,7 +455,7 @@ describe('Clinical Record Protection Tests', () => {
   });
 
   it('should have inactive staff for negative testing', async () => {
-    const { data: staff, error } = await supabase
+    const { data: staff } = await supabase
       .from('staff_accounts')
       .select('*')
       .not('disabled_at', 'is', null);
@@ -471,7 +471,7 @@ describe('Seed Data Validation', () => {
   });
 
   it('should have at least two hospitals with complete data', async () => {
-    const { data: hospitals, error } = await supabase
+    const { data: hospitals } = await supabase
       .from('hospitals')
       .select('*');
 
@@ -480,7 +480,7 @@ describe('Seed Data Validation', () => {
   });
 
   it('should have doctors for each hospital', async () => {
-    const { data: doctors, error } = await supabase
+    const { data: doctors } = await supabase
       .from('doctors')
       .select('*');
 
@@ -504,7 +504,7 @@ describe('Seed Data Validation', () => {
   });
 
   it('should have devices registered', async () => {
-    const { data: devices, error } = await supabase
+    const { data: devices } = await supabase
       .from('hospital_devices')
       .select('*');
 
@@ -513,7 +513,7 @@ describe('Seed Data Validation', () => {
   });
 
   it('should have payments', async () => {
-    const { data: payments, error } = await supabase
+    const { data: payments } = await supabase
       .from('payments')
       .select('*');
 
@@ -522,7 +522,7 @@ describe('Seed Data Validation', () => {
   });
 
   it('should have prescriptions', async () => {
-    const { data: prescriptions, error } = await supabase
+    const { data: prescriptions } = await supabase
       .from('prescriptions')
       .select('*');
 
@@ -531,7 +531,7 @@ describe('Seed Data Validation', () => {
   });
 
   it('should have audit logs', async () => {
-    const { data: auditLogs, error } = await supabase
+    const { data: auditLogs } = await supabase
       .from('audit_logs')
       .select('*');
 
