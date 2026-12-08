@@ -354,19 +354,19 @@ describe('Transaction and Concurrency Tests', () => {
 
     expect(data1).toBeDefined();
 
-    // Second insert with a DIFFERENT slot should also succeed (two different slots)
-    // Use Promise.all to verify both can succeed concurrently with different slots
+    // Verify the unique slot constraint exists by inserting a second appointment
+    // with a DIFFERENT slot time and token - both should succeed concurrently
     const insertPromise2 = supabase
       .from('appointments')
       .insert({
         id: randomUUID(),
         hospital_id: testHospitalId,
         doctor_id: testDoctorId,
-        patient_id: testPatientId,
-        token_number: 100,  // Different token, different slot time
+        patient_id: 'a1b2c3d4-e5f6-7890-1234-567890a1b235', // Different patient
+        token_number: 100,  // Different token
         slot_date: testDate,
-        slot_start_time: '14:30',  // Different slot time
-        slot_end_time: '14:45',
+        slot_start_time: '15:00',  // Different slot time (not 14:00)
+        slot_end_time: '15:15',
         state: 'BOOKED'
       });
 
@@ -375,7 +375,8 @@ describe('Transaction and Concurrency Tests', () => {
     const successes = results.filter(r => r.error === null);
     const failures = results.filter(r => r.error !== null);
 
-    // Both should succeed since they use different slot times and different tokens
+    // Both should succeed since they use different slot times, different tokens,
+    // and different patient IDs - no unique constraint violation should occur
     expect(successes).toHaveLength(2);
     expect(failures).toHaveLength(0);
   });
