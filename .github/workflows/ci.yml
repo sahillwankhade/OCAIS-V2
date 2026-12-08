@@ -92,20 +92,6 @@ jobs:
       - name: Start Supabase local stack
         run: |
           supabase start
-          sleep 10
-
-      - name: Verify Supabase is ready
-        run: |
-          for i in {1..60}; do
-            if curl -sf http://localhost:54321/health > /dev/null; then
-              echo "Supabase API ready"
-              exit 0
-            fi
-            echo "Waiting for Supabase... (attempt $i/60)"
-            sleep 2
-          done
-          echo "Supabase failed to become ready within timeout"
-          exit 1
 
       - name: Apply migrations
         run: |

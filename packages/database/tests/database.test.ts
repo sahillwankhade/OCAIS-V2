@@ -370,12 +370,14 @@ describe('Transaction and Concurrency Tests', () => {
         state: 'BOOKED'
       });
 
-    const { data: data2, error: error2 } = await Promise.all([insertPromise2])[0];
+    const results = await Promise.all([insertPromise1, insertPromise2]);
 
-    expect(data2).toBeDefined();
-    // The second insert should fail with a unique constraint violation
-    expect(error2).toBeDefined();
-    expect(error2?.code).toBe('23505'); // unique_violation
+    const successes = results.filter(r => r.error === null);
+    const failures = results.filter(r => r.error !== null);
+
+    expect(successes).toHaveLength(1);
+    expect(failures).toHaveLength(1);
+    expect(failures[0].error?.code).toBe('23505'); // unique_violation
   });
 
   it('should maintain queue token uniqueness under concurrent allocation', async () => {
@@ -435,12 +437,14 @@ describe('Transaction and Concurrency Tests', () => {
         state: 'BOOKED'
       });
 
-    const [{ error: error1 }, { error: error2 }] = await Promise.all([insertPromise1, insertPromise2]);
+    const results = await Promise.all([insertPromise1, insertPromise2]);
 
-    expect(error1).toBeNull();
-    // The concurrent insert should fail with a unique constraint violation
-    expect(error2).toBeDefined();
-    expect(error2?.code).toBe('23505');
+    const successes = results.filter(r => r.error === null);
+    const failures = results.filter(r => r.error !== null);
+
+    expect(successes).toHaveLength(1);
+    expect(failures).toHaveLength(1);
+    expect(failures[0].error?.code).toBe('23505');
   });
 });
 
