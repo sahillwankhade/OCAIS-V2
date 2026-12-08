@@ -345,7 +345,7 @@ describe('Transaction and Concurrency Tests', () => {
         hospital_id: testHospitalId,
         doctor_id: testDoctorId,
         patient_id: testPatientId,
-        token_number: 12,  // Use a new token not in seed data
+        token_number: 99,  // Use a new token not in seed data
         slot_date: testDate,
         slot_start_time: '14:00',
         slot_end_time: '14:15',
@@ -363,7 +363,7 @@ describe('Transaction and Concurrency Tests', () => {
         hospital_id: testHospitalId,
         doctor_id: testDoctorId,
         patient_id: testPatientId,
-        token_number: 12,  // Use a new token not in seed data
+        token_number: 99,  // Use a new token not in seed data
         slot_date: testDate,
         slot_start_time: '14:00',
         slot_end_time: '14:15',
@@ -377,7 +377,7 @@ describe('Transaction and Concurrency Tests', () => {
         hospital_id: testHospitalId,
         doctor_id: testDoctorId,
         patient_id: testPatientId,
-        token_number: 13,  // Different token but same slot
+        token_number: 100,  // Different token but same slot
         slot_date: testDate,
         slot_start_time: '14:00',
         slot_end_time: '14:15',
