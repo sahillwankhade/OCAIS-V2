@@ -8,11 +8,13 @@ const hospitalA = {
   id: 'a1b2c3d4-e5f6-7890-1234-567890abcdef',
   adminId: 'b2c3d4e5-f6a7-8901-2345-678901bcdef0',
   appointmentId: '99999999-9999-9999-9999-999999999999',
+  patientId: 'a1b2c3d4-e5f6-7890-1234-567890a1b234',
 };
 const hospitalB = {
   id: 'b2c3d4e5-f6a7-8901-2345-678901abcdef',
   adminId: 'b2c3d4e5-f6a7-8901-2345-678901bcdef2',
   appointmentId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+  patientId: 'b2c3d4e5-f6a7-8901-2345-678901b2c345',
 };
 
 async function query(sql: string) {
@@ -38,7 +40,7 @@ describe('Authenticated hospital isolation', () => {
   it.each([
     { label: 'Hospital A', own: hospitalA, other: hospitalB },
     { label: 'Hospital B', own: hospitalB, other: hospitalA },
-  ])('limits the $label administrator to their own appointments', async ({ own, other }) => {
+  ])('limits $label staff access to their own hospital records', async ({ own, other }) => {
     // Both appointments belong to the same patient and must exist before applying RLS.
     const ids = `'${own.appointmentId}', '${other.appointmentId}'`;
     expect(await query(`
@@ -61,10 +63,11 @@ describe('Authenticated hospital isolation', () => {
       SET LOCAL request.jwt.claim.staff_id = '${own.adminId}';
       SELECT current_user, row_security_active('public.appointments'::regclass);
       SELECT id, hospital_id FROM public.appointments WHERE id IN (${ids});
+      SELECT id FROM public.patients WHERE id IN ('${own.patientId}', '${other.patientId}');
       ROLLBACK;
     `);
     expect(visible.split(/\r?\n/)).toEqual([
-      'authenticated|t', `${own.appointmentId}|${own.id}`,
+      'authenticated|t', `${own.appointmentId}|${own.id}`, own.patientId,
     ]);
   });
 });

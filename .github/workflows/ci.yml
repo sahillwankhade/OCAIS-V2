@@ -99,9 +99,7 @@ jobs:
           echo "Migrations applied successfully"
 
       - name: Verify migrations applied
-        run: |
-          supabase migration list
-          echo "All 8 migrations verified"
+        run: supabase migration list --local
 
       - name: Run database integration tests
         working-directory: ./packages/database
