@@ -1,0 +1,176 @@
+import type { SupabaseClient } from '@ocaise/database';
+import { isId, parseIdentity, portalFor, type AuthSession, type Portal } from './index';
+import { authAuditRecord, type AuthAuditEvent } from './audit';
+import { verifyPassword, verifyPin } from './credentials';
+import { allowAuthAttempt } from './rate-limit';
+import { hashToken, issueOpaqueToken } from './sessions';
+import { decryptTotp, verifyTotp } from './totp';
+
+type OperatorPortal = 'hospital' | 'admin';
+
+interface AuthOptions {
+  service: SupabaseClient;
+  /** Each call must create an isolated client with session persistence and auto refresh disabled. */
+  createAuthClient: () => SupabaseClient;
+  issuer: string;
+  rateLimitKey: Buffer;
+  totpKeys: Readonly<Record<string, Buffer>>;
+}
+
+async function verifiedSession(client: SupabaseClient, accessToken: string, issuer: string) {
+  if (typeof accessToken !== 'string' || accessToken.length > 16_384) return null;
+  const result = await client.auth.getUser(accessToken);
+  if (result.error || !result.data.user) return null;
+  try {
+    // getUser verified this exact bearer with the configured Auth instance.
+    const payload = accessToken.split('.')[1];
+    if (!payload) return null;
+    const claims: Record<string, unknown> = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (claims.iss !== issuer || claims.aud !== 'authenticated' || claims.role !== 'authenticated' ||
+        claims.sub !== result.data.user.id || !isId(claims.sub) || !isId(claims.session_id) ||
+        typeof claims.exp !== 'number' || !Number.isFinite(claims.exp) || claims.exp * 1000 <= Date.now()) return null;
+    return { userId: claims.sub, sessionId: claims.session_id };
+  } catch {
+    return null;
+  }
+}
+
+export function createAuthService(options: AuthOptions) {
+  const { service, createAuthClient, issuer, rateLimitKey, totpKeys } = options;
+  return {
+    async beginOperatorChallenge(portal: OperatorPortal, accountId: string, credential: string, trustedIp: string) {
+      if (!isId(accountId) || (portal !== 'hospital' && portal !== 'admin')) return null;
+      const id = accountId.toLowerCase();
+      const isStaff = portal === 'hospital';
+      if (!await allowAuthAttempt(service, rateLimitKey, isStaff ? 'pin' : 'password', id, trustedIp)) return null;
+
+      const accountQuery = isStaff
+        ? service.from('staff_accounts').select('pin_hash, credential_version, auth_user_id')
+            .eq('id', id).is('disabled_at', null).is('deleted_at', null)
+        : service.from('platform_operators').select('password_hash, epoch, auth_user_id')
+            .eq('id', id).is('disabled_at', null);
+      const { data: account, error } = await accountQuery.maybeSingle();
+      if (error || !account || !isId(account.auth_user_id)) return null;
+      const version = 'credential_version' in account ? account.credential_version : account.epoch;
+      const valid = 'pin_hash' in account
+        ? await verifyPin(credential, account.pin_hash)
+        : await verifyPassword(credential, account.password_hash);
+      if (!valid || !isId(version)) return null;
+
+      const token = issueOpaqueToken();
+      const { error: insertError } = await service.from('auth_challenges').insert({
+        token_hash: token.hash, portal, account_id: id, account_version: version, purpose: 'verify_mfa',
+      });
+      return insertError ? null : token.value;
+    },
+
+    async completeOperatorChallenge(portal: OperatorPortal, challenge: string, code: string, trustedIp: string) {
+      const challengeHash = hashToken(challenge);
+      if (!challengeHash || (portal !== 'hospital' && portal !== 'admin')) return null;
+      const { data: pending, error } = await service.from('auth_challenges').select('account_id')
+        .eq('token_hash', challengeHash).eq('portal', portal).eq('purpose', 'verify_mfa')
+        .gt('expires_at', new Date().toISOString()).maybeSingle();
+      if (error || !isId(pending?.account_id) ||
+          !await allowAuthAttempt(service, rateLimitKey, 'mfa', pending.account_id, trustedIp)) return null;
+
+      const { data: factor, error: factorError } = await service.from('auth_factors').select('id, encrypted_secret')
+        .eq('account_id', pending.account_id).eq('portal', portal).maybeSingle();
+      if (factorError || !isId(factor?.id) || typeof factor.encrypted_secret !== 'string') return null;
+      const secret = decryptTotp(factor.encrypted_secret, factor.id, totpKeys);
+      if (!secret) return null;
+
+      const token = issueOpaqueToken();
+      let completed: { token: string; expires: Date; accessToken: string; refreshToken: string } | null = null;
+      await verifyTotp(secret, factor.id, code, async (factorId, step) => {
+        const { data: account, error: accountError } = await service
+          .from(portal === 'hospital' ? 'staff_accounts' : 'platform_operators')
+          .select('auth_user_id').eq('id', pending.account_id).maybeSingle();
+        if (accountError || !isId(account?.auth_user_id)) return false;
+        const { data: owner, error: ownerError } = await service.auth.admin.getUserById(account.auth_user_id);
+        const email = owner.user?.email;
+        if (ownerError || owner.user?.id !== account.auth_user_id || email !== portal + '-' + pending.account_id + '@staff.ocais.invalid') return false;
+
+        // The server consumes the link itself. It is never mailed or sent to a client.
+        const { data: link, error: linkError } = await service.auth.admin.generateLink({ type: 'magiclink', email });
+        if (linkError || link.user.id !== account.auth_user_id || !link.properties.hashed_token) return false;
+        const client = createAuthClient();
+        const { data, error: exchangeError } = await client.auth.verifyOtp({
+          token_hash: link.properties.hashed_token, type: 'magiclink',
+        });
+        if (exchangeError || !data.session) return false;
+        let bound = false;
+        try {
+          const proof = await verifiedSession(client, data.session.access_token, issuer);
+          if (proof?.userId !== account.auth_user_id) return false;
+          const { data: expires, error: bindError } = await service.rpc('finish_operator_login', {
+            p_challenge_hash: challengeHash, p_factor_id: factorId, p_step: step,
+            p_auth_session_id: proof.sessionId, p_token_hash: token.hash, p_portal: portal,
+          });
+          if (bindError || typeof expires !== 'string' || !Number.isFinite(Date.parse(expires))) return false;
+          completed = { token: token.value, expires: new Date(expires),
+            accessToken: data.session.access_token, refreshToken: data.session.refresh_token };
+          bound = true;
+          return true;
+        } finally {
+          if (!bound) await client.auth.signOut({ scope: 'local' });
+        }
+      });
+      return completed;
+    },
+
+    async openPatientSession(accessToken: string, remember: boolean) {
+      const proof = await verifiedSession(createAuthClient(), accessToken, issuer);
+      if (!proof || typeof remember !== 'boolean') return null;
+      const token = issueOpaqueToken();
+      const { data, error } = await service.rpc('open_patient_session', {
+        p_auth_session_id: proof.sessionId, p_auth_user_id: proof.userId,
+        p_token_hash: token.hash, p_remember: remember,
+      });
+      return !error && typeof data === 'string' && Number.isFinite(Date.parse(data))
+        ? { token: token.value, expires: new Date(data) }
+        : null;
+    },
+
+    async getSession(token: string, portal: Portal): Promise<AuthSession | null> {
+      const digest = hashToken(token);
+      if (!digest) return null;
+      try {
+        const { data, error } = await service.rpc('touch_auth_session', { p_token_hash: digest, p_portal: portal });
+        if (error || !data) return null;
+        const identity = parseIdentity(data.identity);
+        if (!identity || portalFor(identity) !== portal || data.portal !== portal ||
+            !Number.isFinite(data.expiresAt) || data.expiresAt <= Date.now() ||
+            !Number.isFinite(data.authenticatedAt) || data.authenticatedAt > Date.now()) return null;
+        return { identity, portal, authenticatedAt: data.authenticatedAt, expiresAt: data.expiresAt };
+      } catch {
+        return null;
+      }
+    },
+
+    async revokeSession(token: string, portal: Portal) {
+      const digest = hashToken(token);
+      if (!digest) return false;
+      const { data, error } = await service.rpc('revoke_auth_session', { p_token_hash: digest, p_portal: portal });
+      return !error && data === true;
+    },
+
+    async revokeOperatorSessions(accountId: string, portal: OperatorPortal, resetMfa = false) {
+      if (!isId(accountId) || (portal !== 'hospital' && portal !== 'admin') || typeof resetMfa !== 'boolean') return false;
+      const { data, error } = await service.rpc('invalidate_operator_sessions', {
+        p_account_id: accountId, p_portal: portal, p_reset_mfa: resetMfa,
+      });
+      return !error && data === true;
+    },
+
+    async cleanupExpiredSessions() {
+      const { data, error } = await service.rpc('cleanup_expired_auth_sessions');
+      if (error || typeof data !== 'number') throw new Error('Authentication session cleanup failed');
+      return data;
+    },
+
+    async recordAudit(event: AuthAuditEvent) {
+      const { error } = await service.from('audit_logs').insert(authAuditRecord(event));
+      if (error) throw new Error('Authentication audit write failed');
+    },
+  };
+}

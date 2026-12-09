@@ -21,7 +21,6 @@
     "paths": {
       "@ocaise/shared/*": ["../../packages/shared/src/*"],
       "@ocaise/ui/*": ["../../packages/ui/src/*"],
-      "@ocaise/auth/*": ["../../packages/auth/src/*"],
       "@ocaise/database/*": ["../../packages/database/src/*"],
       "@ocaise/api/*": ["../../packages/api/src/*"]
     }

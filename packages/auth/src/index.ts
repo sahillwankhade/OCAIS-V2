@@ -1,46 +1,62 @@
-/**
- * @ocaise/auth - Authentication utilities
- * Phase 3: Minimal foundation - full implementation deferred to Phase 5
- */
+export type Portal = 'hospital' | 'patient' | 'admin' | 'scan' | 'display';
+export type Identity =
+  | { role: 'patient'; patientId: string; authUserId: string }
+  | { role: 'doctor'; staffId: string; hospitalId: string; doctorId: string }
+  | { role: 'receptionist' | 'admin'; staffId: string; hospitalId: string }
+  | { role: 'superadmin'; operatorId: string }
+  | { role: 'station'; deviceId: string; hospitalId: string; doctorId: string; stationType: 'SCAN' | 'DISPLAY' };
 
-// Types for session and auth
 export interface AuthSession {
-  subjectId: string;
-  role: 'patient' | 'doctor' | 'receptionist' | 'admin' | 'superadmin' | 'station';
-  hospitalId?: string;
-  staffId?: string;
-  doctorId?: string;
-  stationType?: 'SCAN' | 'DISPLAY';
+  identity: Identity;
+  portal: Portal;
+  authenticatedAt: number;
   expiresAt: number;
 }
 
-export const SESSION_COOKIE = 'ocais_session';
-export const PENDING_PATIENT_COOKIE = 'ocais_pending_patient';
-
-/**
- * Phase 5: Implement PIN hashing with scrypt
- * Phase 5: Implement TOTP verification
- * Phase 5: Implement session management
- * Phase 5: Implement rate limiting
- */
-
-// Placeholder exports - Phase 5 implementation
-export async function hashPin(_pin: string): Promise<string> {
-  // Phase 5: Implement with scrypt
-  throw new Error('Not implemented in Phase 3');
+export function isId(value: unknown): value is string {
+  return typeof value === 'string' && value.length === 36 &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu.test(value);
 }
 
-export async function verifyPin(_pin: string, _hash: string): Promise<boolean> {
-  // Phase 5: Implement verification
-  throw new Error('Not implemented in Phase 3');
+export function parseIdentity(input: unknown): Identity | null {
+  if (!input || typeof input !== 'object') return null;
+  const { role, patientId, authUserId, staffId, hospitalId, doctorId, operatorId, deviceId, stationType } =
+    input as Record<string, unknown>;
+  let identity: Identity | undefined;
+  switch (role) {
+    case 'patient':
+      if (isId(patientId) && isId(authUserId)) identity = { role, patientId, authUserId };
+      break;
+    case 'doctor':
+      if (isId(staffId) && isId(hospitalId) && isId(doctorId)) identity = { role, staffId, hospitalId, doctorId };
+      break;
+    case 'receptionist':
+    case 'admin':
+      if (isId(staffId) && isId(hospitalId)) identity = { role, staffId, hospitalId };
+      break;
+    case 'superadmin':
+      if (isId(operatorId)) identity = { role, operatorId };
+      break;
+    case 'station':
+      if (isId(deviceId) && isId(hospitalId) && isId(doctorId) && (stationType === 'SCAN' || stationType === 'DISPLAY')) {
+        identity = { role, deviceId, hospitalId, doctorId, stationType };
+      }
+      break;
+  }
+  return identity && Object.keys(input).length === Object.keys(identity).length &&
+    Object.keys(identity).every((key) => Object.hasOwn(input, key)) ? identity : null;
 }
 
-export async function createSessionCookie(_identity: unknown): Promise<string> {
-  // Phase 5: Implement session creation
-  throw new Error('Not implemented in Phase 3');
+export function portalFor(identity: Identity): Portal {
+  switch (identity.role) {
+    case 'patient': return 'patient';
+    case 'superadmin': return 'admin';
+    case 'station': return identity.stationType === 'SCAN' ? 'scan' : 'display';
+    default: return 'hospital';
+  }
 }
 
-export async function getSession(_request: Request): Promise<AuthSession | null> {
-  // Phase 5: Implement session retrieval
-  throw new Error('Not implemented in Phase 3');
+export function requireHospitalAccess(identity: Identity | null, hospitalId: string) {
+  if (!identity || !('hospitalId' in identity) || identity.hospitalId !== hospitalId) throw new Error('Access denied');
+  return identity;
 }

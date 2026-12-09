@@ -7,14 +7,14 @@ export type Database = {
           Tables: {
             "app_sessions": {
                   Row: {
-                    "created_at": string,"expires_at": string,"identity": NonNullable<Json>,"operator_epoch": string | null,"staff_id": string | null,"staff_version": string | null,"token_hash": string
+                    "assurance": string | null,"auth_session_id": string | null,"created_at": string,"expires_at": string,"identity": NonNullable<Json>,"last_active_at": string,"operator_epoch": string | null,"portal": string | null,"staff_id": string | null,"staff_version": string | null,"token_hash": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"expires_at": string,"identity": NonNullable<Json>,"operator_epoch"?: string | null,"staff_id"?: string | null,"staff_version"?: string | null,"token_hash": string
+                    "assurance"?: string | null,"auth_session_id"?: string | null,"created_at"?: string,"expires_at": string,"identity": NonNullable<Json>,"last_active_at"?: string,"operator_epoch"?: string | null,"portal"?: string | null,"staff_id"?: string | null,"staff_version"?: string | null,"token_hash": string
                   }
                   Update: {
-                    "created_at"?: string,"expires_at"?: string,"identity"?: NonNullable<Json>,"operator_epoch"?: string | null,"staff_id"?: string | null,"staff_version"?: string | null,"token_hash"?: string
+                    "assurance"?: string | null,"auth_session_id"?: string | null,"created_at"?: string,"expires_at"?: string,"identity"?: NonNullable<Json>,"last_active_at"?: string,"operator_epoch"?: string | null,"portal"?: string | null,"staff_id"?: string | null,"staff_version"?: string | null,"token_hash"?: string
                   }
                   Relationships: [
                     {
@@ -93,6 +93,34 @@ isOneToOne: false
                   }
                   Update: {
                     "attempts"?: number,"bucket"?: string,"expires_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"auth_challenges": {
+                  Row: {
+                    "account_id": string,"account_version": string,"expires_at": string,"portal": string,"purpose": string,"token_hash": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_id": string,"account_version": string,"expires_at"?: string,"portal": string,"purpose": string,"token_hash": string
+                  }
+                  Update: {
+                    "account_id"?: string,"account_version"?: string,"expires_at"?: string,"portal"?: string,"purpose"?: string,"token_hash"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"auth_factors": {
+                  Row: {
+                    "account_id": string,"encrypted_secret": string,"id": string,"last_step": number,"portal": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_id": string,"encrypted_secret": string,"id"?: string,"last_step"?: number,"portal": string
+                  }
+                  Update: {
+                    "account_id"?: string,"encrypted_secret"?: string,"id"?: string,"last_step"?: number,"portal"?: string
                   }
                   Relationships: [
                     
@@ -323,6 +351,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"platform_operators": {
+                  Row: {
+                    "auth_user_id": string,"disabled_at": string | null,"epoch": string,"id": string,"password_hash": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "auth_user_id": string,"disabled_at"?: string | null,"epoch"?: string,"id"?: string,"password_hash": string
+                  }
+                  Update: {
+                    "auth_user_id"?: string,"disabled_at"?: string | null,"epoch"?: string,"id"?: string,"password_hash"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"prescriptions": {
                   Row: {
                     "advice": string | null,"appointment_id": string,"created_at": string,"diagnosis": (string)[],"id": string,"medications": NonNullable<Json>,"next_follow_up_date": string | null,"updated_at": string
@@ -385,14 +427,14 @@ isOneToOne: false
                   ]
                 },"staff_accounts": {
                   Row: {
-                    "created_at": string,"credential_version": string,"deleted_at": string | null,"disabled_at": string | null,"doctor_id": string | null,"email": string | null,"full_name": string,"hospital_id": string,"id": string,"last_attendance_at": string | null,"pin_hash": string,"present_today": boolean,"role": Database["public"]['Enums']["staff_role"],"updated_at": string
+                    "auth_user_id": string | null,"created_at": string,"credential_version": string,"deleted_at": string | null,"disabled_at": string | null,"doctor_id": string | null,"email": string | null,"full_name": string,"hospital_id": string,"id": string,"last_attendance_at": string | null,"pin_hash": string,"present_today": boolean,"role": Database["public"]['Enums']["staff_role"],"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"credential_version"?: string,"deleted_at"?: string | null,"disabled_at"?: string | null,"doctor_id"?: string | null,"email"?: string | null,"full_name": string,"hospital_id": string,"id"?: string,"last_attendance_at"?: string | null,"pin_hash": string,"present_today"?: boolean,"role": Database["public"]['Enums']["staff_role"],"updated_at"?: string
+                    "auth_user_id"?: string | null,"created_at"?: string,"credential_version"?: string,"deleted_at"?: string | null,"disabled_at"?: string | null,"doctor_id"?: string | null,"email"?: string | null,"full_name": string,"hospital_id": string,"id"?: string,"last_attendance_at"?: string | null,"pin_hash": string,"present_today"?: boolean,"role": Database["public"]['Enums']["staff_role"],"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"credential_version"?: string,"deleted_at"?: string | null,"disabled_at"?: string | null,"doctor_id"?: string | null,"email"?: string | null,"full_name"?: string,"hospital_id"?: string,"id"?: string,"last_attendance_at"?: string | null,"pin_hash"?: string,"present_today"?: boolean,"role"?: Database["public"]['Enums']["staff_role"],"updated_at"?: string
+                    "auth_user_id"?: string | null,"created_at"?: string,"credential_version"?: string,"deleted_at"?: string | null,"disabled_at"?: string | null,"doctor_id"?: string | null,"email"?: string | null,"full_name"?: string,"hospital_id"?: string,"id"?: string,"last_attendance_at"?: string | null,"pin_hash"?: string,"present_today"?: boolean,"role"?: Database["public"]['Enums']["staff_role"],"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -446,6 +488,9 @@ isOneToOne: false
 "cleanup_expired_auth_attempts":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
+"cleanup_expired_auth_sessions":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
 "current_user_hospital_id":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
@@ -460,6 +505,9 @@ isOneToOne: false
                            },
 "deactivate_staff":
 { Args: { "p_staff_id": string }; Returns: boolean
+                           },
+"finish_operator_login":
+{ Args: { "p_auth_session_id": string,"p_challenge_hash": string,"p_factor_id": string,"p_portal": string,"p_step": number,"p_token_hash": string }; Returns: string
                            },
 "generate_qr_payload":
 { Args: { "p_appointment_id": string,"p_nonce"?: string }; Returns: string
@@ -476,10 +524,22 @@ isOneToOne: false
 "get_session_identity":
 { Args: { "p_token_hash": string }; Returns: Json
                            },
+"invalidate_operator_sessions":
+{ Args: { "p_account_id": string,"p_portal": string,"p_reset_mfa"?: boolean }; Returns: boolean
+                           },
+"open_patient_session":
+{ Args: { "p_auth_session_id": string,"p_auth_user_id": string,"p_remember": boolean,"p_token_hash": string }; Returns: string
+                           },
 "register_hospital":
 { Args: { "p_address": string,"p_admin_email": string,"p_admin_name": string,"p_city": string,"p_departments"?: (string)[],"p_email": string,"p_name": string,"p_phone": string,"p_pincode": string,"p_state": string }; Returns: {
               "admin_staff_id": string,"hospital_id": string
             }[]
+                           },
+"revoke_auth_session":
+{ Args: { "p_portal": string,"p_token_hash": string }; Returns: boolean
+                           },
+"touch_auth_session":
+{ Args: { "p_portal": string,"p_token_hash": string }; Returns: Json
                            },
 "transition_appointment_state":
 { Args: { "p_appointment_id": string,"p_expected_state": Database["public"]['Enums']["appointment_state"],"p_new_state": Database["public"]['Enums']["appointment_state"],"p_notes"?: string }; Returns: {

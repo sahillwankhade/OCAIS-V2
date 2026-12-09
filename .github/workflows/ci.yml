@@ -89,6 +89,19 @@ jobs:
           curl -fsSL https://github.com/supabase/cli/releases/download/v${{ env.SUPABASE_VERSION }}/supabase_linux_amd64.tar.gz | tar -xz -C /usr/local/bin
           supabase --version
 
+      - name: Configure synthetic local SMS OTP
+        run: |
+          node --input-type=module -e '
+            import { readFileSync, writeFileSync } from "node:fs";
+            const path = "supabase/config.jsonc";
+            const config = readFileSync(path, "utf8");
+            const fixture = config.replace(/("sms"\s*:\s*\{\s*(?:\/\/[^\r\n]*\r?\n\s*)*)"enabled": false,/, "$1\"enabled\": true, \"test_otp\": {\"15550100123\": \"709214\"},");
+            if (config === fixture) throw new Error("Could not configure synthetic SMS OTP");
+            const provider = fixture.replace(/"twilio"\s*:\s*\{[^}]*\}/, "\"twilio\": {\"enabled\": true, \"account_sid\": \"placeholder\", \"message_service_sid\": \"placeholder\", \"auth_token\": \"placeholder\"}");
+            if (provider === fixture) throw new Error("Could not enable the local-only test provider");
+            writeFileSync(path, provider);
+          '
+
       - name: Start Supabase local stack
         run: |
           supabase start
@@ -103,7 +116,7 @@ jobs:
 
       - name: Run database integration tests
         working-directory: ./packages/database
-        run: pnpm vitest run tests/database.test.ts tests/database-security.test.ts
+        run: pnpm vitest run tests/database.test.ts tests/database-security.test.ts tests/auth-integration.test.ts
 
       - name: Generate TypeScript types
         working-directory: ./packages/database

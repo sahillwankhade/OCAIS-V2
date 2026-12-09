@@ -18,12 +18,11 @@ const hospitalB = {
 };
 
 async function query(sql: string) {
+  const container = process.env.OCAIS_TEST_PSQL_CONTAINER;
+  const args = ['-XqAtw', '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose', '-c', sql];
   const { stdout } = await execFileAsync(
-    process.env.OCAIS_TEST_PSQL ?? 'psql',
-    [
-      '-XqAtw', '-h', '127.0.0.1', '-p', '54322', '-U', 'postgres', '-d', 'postgres',
-      '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose', '-c', sql,
-    ],
+    container ? 'docker' : (process.env.OCAIS_TEST_PSQL ?? 'psql'),
+    container ? ['exec', container, 'psql', ...args] : ['-h', '127.0.0.1', '-p', '54322', ...args],
     {
       env: { ...process.env, PGPASSWORD: 'postgres', PGCLIENTENCODING: 'UTF8' },
       timeout: 4000,
@@ -104,7 +103,9 @@ describe('Function search path and rate-limit table protection', () => {
       FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
       WHERE n.nspname IN ('public', 'ocais_private') AND p.prokind = 'f';
     `);
-    expect(result).toBe('20|20');
+    const [total, pinned] = result.split('|').map(Number);
+    expect(total).toBeGreaterThanOrEqual(20);
+    expect(pinned).toBe(total);
   });
 
   it.each(['anon', 'authenticated'])('denies direct rate-limit table access as %s', async role => {
@@ -154,14 +155,20 @@ describe('Authenticated hospital isolation', () => {
         AND deleted_at IS NULL AND disabled_at IS NULL;
     `)).toBe('1');
 
-    // Supply the seeded staff identity in the claim context consumed by the SQL policies.
-    // SET LOCAL ROLE runs the assertions with PostgreSQL's restricted authenticated role.
+    // This policy-level regression complements the signed native bearer integration test.
+    const authUser = randomUUID();
+    const authSession = randomUUID();
+    const tokenHash = randomBytes(32).toString('hex');
     const visible = await query(`
       BEGIN;
+      INSERT INTO auth.users(id, email) VALUES ('${authUser}', 'hospital-${own.adminId}@staff.ocais.invalid');
+      INSERT INTO auth.sessions(id, user_id) VALUES ('${authSession}', '${authUser}');
+      UPDATE public.staff_accounts SET auth_user_id = '${authUser}' WHERE id = '${own.adminId}';
+      INSERT INTO public.app_sessions (token_hash, identity, expires_at, staff_id, staff_version, auth_session_id, assurance, portal)
+      SELECT '${tokenHash}', '{}', now() + interval '5 minutes', id, credential_version, '${authSession}', 'mfa', 'hospital'
+      FROM public.staff_accounts WHERE id = '${own.adminId}';
       SET LOCAL ROLE authenticated;
-      SET LOCAL request.jwt.claim.role = 'admin';
-      SET LOCAL request.jwt.claim.hospital_id = '${own.id}';
-      SET LOCAL request.jwt.claim.staff_id = '${own.adminId}';
+      SET LOCAL request.jwt.claims = '{"sub":"${authUser}","session_id":"${authSession}","role":"authenticated","aud":"authenticated"}';
       SELECT current_user, row_security_active('public.appointments'::regclass);
       SELECT id, hospital_id FROM public.appointments WHERE id IN (${ids});
       SELECT id FROM public.patients WHERE id IN ('${own.patientId}', '${other.patientId}');
@@ -279,5 +286,45 @@ describe('Staff session validation', () => {
     expect(result.split(/\r?\n/)).toEqual([
       '1', lifetime === '1 hour' ? 't' : 'f', expected,
     ]);
+  });
+});
+describe('Application session state', () => {
+  it.each(['expired', 'idle', 'disabled', 'rotated'] as const)('rejects %s staff state', async (state) => {
+    const user = randomUUID();
+    const nativeSession = randomUUID();
+    const digest = randomBytes(32).toString('hex');
+    const created = state === 'idle' ? "now() - interval '16 minutes'" : 'now()';
+    const expiry = state === 'expired' ? "now() - interval '1 minute'" : "now() + interval '1 minute'";
+    const mutate = {
+      expired: '',
+      idle: '',
+      disabled: `UPDATE public.staff_accounts SET disabled_at = now() WHERE id = '${hospitalA.adminId}';`,
+      rotated: `UPDATE public.staff_accounts SET credential_version = gen_random_uuid() WHERE id = '${hospitalA.adminId}';`,
+    }[state];
+    const result = await query(`
+      BEGIN;
+      INSERT INTO auth.users(id, email) VALUES ('${user}', 'hospital-${hospitalA.adminId}@staff.ocais.invalid');
+      INSERT INTO auth.sessions(id, user_id) VALUES ('${nativeSession}', '${user}');
+      UPDATE public.staff_accounts SET auth_user_id = '${user}' WHERE id = '${hospitalA.adminId}';
+      INSERT INTO public.app_sessions
+        (token_hash, identity, expires_at, staff_id, staff_version, auth_session_id, assurance, portal, last_active_at)
+      SELECT '${digest}', '{}', ${expiry}, id, credential_version, '${nativeSession}', 'mfa', 'hospital', ${created}
+      FROM public.staff_accounts WHERE id = '${hospitalA.adminId}';
+      ${mutate}
+      SET LOCAL ROLE service_role;
+      SELECT public.touch_auth_session('${digest}', 'hospital') IS NULL;
+      ROLLBACK;
+    `);
+    expect(result).toBe('t');
+  });
+
+  it('excludes authenticated clients from writing authentication audit records', async () => {
+    await expect(query(`
+      BEGIN;
+      SET LOCAL ROLE authenticated;
+      INSERT INTO public.audit_logs(role, action, entity_type, entity_id)
+      VALUES ('unknown', 'auth_success', 'authentication', gen_random_uuid());
+      ROLLBACK;
+    `)).rejects.toMatchObject({ stderr: expect.stringContaining('42501') });
   });
 });

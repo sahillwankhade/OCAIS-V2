@@ -9,7 +9,19 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "typescript": "^5.5.0",
-    "eslint": "^9.0.0"
+    "eslint": "^9.0.0",
+    "typescript": "^5.5.0"
+  },
+  "dependencies": {
+    "@ocaise/database": "workspace:^",
+    "otpauth": "9.6.0",
+    "server-only": "0.0.1"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": {
+      "browser": null,
+      "default": "./src/server.ts"
+    }
   }
 }

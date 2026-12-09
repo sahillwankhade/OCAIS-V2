@@ -21,7 +21,6 @@
     "paths": {
       "@ocaise/shared/*": ["../../packages/shared/src/*"],
       "@ocaise/ui/*": ["../../packages/ui/src/*"],
-      "@ocaise/auth/*": ["../../packages/auth/src/*"]
     }
   },
   "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],
