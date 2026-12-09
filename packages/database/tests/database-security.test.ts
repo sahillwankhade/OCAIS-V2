@@ -97,6 +97,46 @@ describe('Privileged function execution', () => {
   });
 });
 
+describe('Function search path and rate-limit table protection', () => {
+  it('pins the search path for every application function', async () => {
+    const result = await query(`
+      SELECT count(*), count(*) FILTER (WHERE 'search_path=""' = ANY(p.proconfig))
+      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname IN ('public', 'ocais_private') AND p.prokind = 'f';
+    `);
+    expect(result).toBe('20|20');
+  });
+
+  it.each(['anon', 'authenticated'])('denies direct rate-limit table access as %s', async role => {
+    await expect(query(`
+      BEGIN;
+      SET LOCAL ROLE ${role};
+      SELECT count(*) FROM public.auth_attempts;
+      ROLLBACK;
+    `)).rejects.toMatchObject({
+      stderr: expect.stringMatching(/42501: permission denied for table auth_attempts/),
+    });
+  });
+
+  it('resolves a valid server session with an empty caller search path', async () => {
+    const tokenHash = randomBytes(32).toString('hex');
+    const result = await query(`
+      BEGIN;
+      INSERT INTO public.app_sessions (token_hash, identity, expires_at, staff_id, staff_version)
+      SELECT '${tokenHash}', jsonb_build_object('hospital_id', hospital_id, 'staff_id', id, 'role', role),
+             now() + interval '1 minute', id, credential_version
+      FROM public.staff_accounts WHERE id = '${hospitalA.adminId}';
+      SET LOCAL ROLE service_role;
+      SET LOCAL search_path = '';
+      SET LOCAL request.jwt.claim.token_hash = '${tokenHash}';
+      SELECT public.get_current_session_hospital_id(), public.get_current_session_staff_id(),
+             public.get_current_session_role(), public.validate_staff_session('${hospitalA.adminId}');
+      ROLLBACK;
+    `);
+    expect(result).toBe(`${hospitalA.id}|${hospitalA.adminId}|admin|t`);
+  });
+});
+
 describe('Authenticated hospital isolation', () => {
   it.each([
     { label: 'Hospital A', own: hospitalA, other: hospitalB },
