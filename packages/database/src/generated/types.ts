@@ -99,14 +99,14 @@ isOneToOne: false
                   ]
                 },"auth_challenges": {
                   Row: {
-                    "account_id": string | null,"account_version": string | null,"auth_session_id": string | null,"encrypted_factor": string | null,"expires_at": string,"factor_id": string | null,"patient_id": string | null,"portal": string,"purpose": string,"token_hash": string
+                    "account_id": string | null,"account_version": string | null,"auth_session_id": string | null,"encrypted_factor": string | null,"expires_at": string,"factor_id": string | null,"patient_id": string | null,"portal": string,"purpose": string,"staff_grant_id": string | null,"staff_scope_versions": (string)[] | null,"token_hash": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_id"?: string | null,"account_version"?: string | null,"auth_session_id"?: string | null,"encrypted_factor"?: string | null,"expires_at"?: string,"factor_id"?: string | null,"patient_id"?: string | null,"portal": string,"purpose": string,"token_hash": string
+                    "account_id"?: string | null,"account_version"?: string | null,"auth_session_id"?: string | null,"encrypted_factor"?: string | null,"expires_at"?: string,"factor_id"?: string | null,"patient_id"?: string | null,"portal": string,"purpose": string,"staff_grant_id"?: string | null,"staff_scope_versions"?: (string)[] | null,"token_hash": string
                   }
                   Update: {
-                    "account_id"?: string | null,"account_version"?: string | null,"auth_session_id"?: string | null,"encrypted_factor"?: string | null,"expires_at"?: string,"factor_id"?: string | null,"patient_id"?: string | null,"portal"?: string,"purpose"?: string,"token_hash"?: string
+                    "account_id"?: string | null,"account_version"?: string | null,"auth_session_id"?: string | null,"encrypted_factor"?: string | null,"expires_at"?: string,"factor_id"?: string | null,"patient_id"?: string | null,"portal"?: string,"purpose"?: string,"staff_grant_id"?: string | null,"staff_scope_versions"?: (string)[] | null,"token_hash"?: string
                   }
                   Relationships: [
                     {
@@ -114,6 +114,12 @@ isOneToOne: false
       columns: ["patient_id"]
 isOneToOne: false
       referencedRelation: "patients"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "auth_challenges_staff_grant_id_fkey"
+      columns: ["staff_grant_id"]
+isOneToOne: false
+      referencedRelation: "staff_role_grants"
       referencedColumns: ["id"]
     }
                   ]
@@ -511,6 +517,102 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"staff_identities": {
+                  Row: {
+                    "created_at": string,"revoked_at": string | null,"scope_version": string,"staff_id": string,"verified_audit_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"revoked_at"?: string | null,"scope_version"?: string,"staff_id": string,"verified_audit_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"revoked_at"?: string | null,"scope_version"?: string,"staff_id"?: string,"verified_audit_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "staff_identities_staff_id_fkey"
+      columns: ["staff_id"]
+isOneToOne: true
+      referencedRelation: "staff_accounts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "staff_identities_verified_audit_id_fkey"
+      columns: ["verified_audit_id"]
+isOneToOne: false
+      referencedRelation: "audit_logs"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"staff_memberships": {
+                  Row: {
+                    "approval_audit_id": string | null,"created_at": string,"employee_id": string,"hospital_id": string,"id": string,"revoked_at": string | null,"scope_version": string,"staff_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approval_audit_id"?: string | null,"created_at"?: string,"employee_id": string,"hospital_id": string,"id"?: string,"revoked_at"?: string | null,"scope_version"?: string,"staff_id": string
+                  }
+                  Update: {
+                    "approval_audit_id"?: string | null,"created_at"?: string,"employee_id"?: string,"hospital_id"?: string,"id"?: string,"revoked_at"?: string | null,"scope_version"?: string,"staff_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "staff_memberships_approval_audit_id_fkey"
+      columns: ["approval_audit_id"]
+isOneToOne: false
+      referencedRelation: "audit_logs"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "staff_memberships_hospital_id_fkey"
+      columns: ["hospital_id"]
+isOneToOne: false
+      referencedRelation: "hospitals"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "staff_memberships_staff_id_fkey"
+      columns: ["staff_id"]
+isOneToOne: false
+      referencedRelation: "staff_identities"
+      referencedColumns: ["staff_id"]
+    }
+                  ]
+                },"staff_role_grants": {
+                  Row: {
+                    "approval_audit_id": string | null,"created_at": string,"doctor_id": string | null,"hospital_id": string,"id": string,"membership_id": string,"revocation_audit_id": string | null,"revoked_at": string | null,"role": Database["public"]['Enums']["staff_role"],"scope_version": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approval_audit_id"?: string | null,"created_at"?: string,"doctor_id"?: string | null,"hospital_id": string,"id"?: string,"membership_id": string,"revocation_audit_id"?: string | null,"revoked_at"?: string | null,"role": Database["public"]['Enums']["staff_role"],"scope_version"?: string
+                  }
+                  Update: {
+                    "approval_audit_id"?: string | null,"created_at"?: string,"doctor_id"?: string | null,"hospital_id"?: string,"id"?: string,"membership_id"?: string,"revocation_audit_id"?: string | null,"revoked_at"?: string | null,"role"?: Database["public"]['Enums']["staff_role"],"scope_version"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "staff_role_grants_approval_audit_id_fkey"
+      columns: ["approval_audit_id"]
+isOneToOne: false
+      referencedRelation: "audit_logs"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "staff_role_grants_doctor_id_hospital_id_fkey"
+      columns: ["doctor_id","hospital_id"]
+isOneToOne: false
+      referencedRelation: "doctors"
+      referencedColumns: ["id","hospital_id"]
+    },{
+      foreignKeyName: "staff_role_grants_membership_id_hospital_id_fkey"
+      columns: ["membership_id","hospital_id"]
+isOneToOne: false
+      referencedRelation: "staff_memberships"
+      referencedColumns: ["id","hospital_id"]
+    },{
+      foreignKeyName: "staff_role_grants_revocation_audit_id_fkey"
+      columns: ["revocation_audit_id"]
+isOneToOne: false
+      referencedRelation: "audit_logs"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"webhook_events": {
                   Row: {
                     "error_message": string | null,"event_type": string,"id": string,"payload": NonNullable<Json>,"payment_id": string | null,"processed": boolean,"processed_at": string | null,"provider": string,"received_at": string
@@ -539,6 +641,9 @@ isOneToOne: false
           Functions: {
             "allow_auth_attempt":
 { Args: { "p_bucket": string,"p_max_attempts"?: number,"p_window_seconds"?: number }; Returns: boolean
+                           },
+"begin_scoped_staff_challenge":
+{ Args: { "p_credential_version": string,"p_grant_id": string,"p_hash": string,"p_staff_id": string }; Returns: boolean
                            },
 "claim_walk_in":
 { Args: { "p_age": number,"p_doctor_id": string,"p_full_name": string,"p_gender": Database["public"]['Enums']["gender_type"],"p_hospital_id": string,"p_notes"?: string,"p_phone": string }; Returns: {
@@ -587,6 +692,9 @@ isOneToOne: false
 "finish_operator_login":
 { Args: { "p_auth_session_id": string,"p_challenge_hash": string,"p_factor_id": string,"p_portal": string,"p_step": number,"p_token_hash": string }; Returns: string
                            },
+"finish_scoped_staff_login":
+{ Args: { "p_auth_session_id": string,"p_challenge_hash": string,"p_enrolling": boolean,"p_factor_id": string,"p_step": number,"p_token_hash": string }; Returns: string
+                           },
 "generate_qr_payload":
 { Args: { "p_appointment_id": string,"p_nonce"?: string }; Returns: string
                            },
@@ -608,6 +716,9 @@ isOneToOne: false
 "issue_operator_onboarding":
 { Args: { "p_account_id": string,"p_auth_user_id": string,"p_credential_hash": string,"p_hospital_id": string,"p_invitation_hash": string,"p_operator_reference": string,"p_portal": string,"p_recovery"?: boolean }; Returns: boolean
                            },
+"list_staff_contexts":
+{ Args: { "p_token_hash": string }; Returns: Json
+                           },
 "lookup_reserved_principal":
 { Args: { "p_account_id": string,"p_portal": string }; Returns: string
                            },
@@ -617,6 +728,9 @@ isOneToOne: false
 "prepare_operator_enrollment":
 { Args: { "p_challenge_hash": string,"p_encrypted_factor": string,"p_factor_id": string,"p_invitation_hash": string,"p_portal": string }; Returns: boolean
                            },
+"prepare_staff_context_switch":
+{ Args: { "p_hospital_id": string,"p_role": string,"p_token_hash": string }; Returns: Json
+                           },
 "register_hospital":
 { Args: { "p_address": string,"p_admin_email": string,"p_admin_name": string,"p_city": string,"p_departments"?: (string)[],"p_email": string,"p_name": string,"p_phone": string,"p_pincode": string,"p_state": string }; Returns: {
               "admin_staff_id": string,"hospital_id": string
@@ -624,6 +738,9 @@ isOneToOne: false
                            },
 "reset_hospital_operator":
 { Args: { "p_actor_session_hash": string,"p_invitation_hash": string,"p_new_hash": string,"p_request_id": string,"p_target_id": string }; Returns: boolean
+                           },
+"resolve_staff_login_grant":
+{ Args: { "p_hospital_id": string,"p_role": string,"p_staff_id": string }; Returns: string
                            },
 "revoke_auth_session":
 { Args: { "p_portal": string,"p_token_hash": string }; Returns: boolean
@@ -633,6 +750,9 @@ isOneToOne: false
                            },
 "revoke_patient_portal_sessions":
 { Args: { "p_token_hash": string }; Returns: boolean
+                           },
+"switch_staff_context":
+{ Args: { "p_access_expires_at": string,"p_encrypted_state": string,"p_grant_id": string,"p_new_native_id": string,"p_new_token_hash": string,"p_token_hash": string }; Returns: string
                            },
 "touch_auth_session":
 { Args: { "p_portal": string,"p_token_hash": string }; Returns: Json

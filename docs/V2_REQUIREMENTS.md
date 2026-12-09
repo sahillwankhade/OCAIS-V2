@@ -74,7 +74,7 @@ Support hospital/doctor discovery by applicable name, specialty and location, fa
 
 ### Registration and collection classification
 
-These six categories use the approved master baseline and confirmed Phase 5C.1 corrections. The original standalone field-by-field approvals are not available in the accessible conversation history or tracked documentation; the table does not approve additional fields, requiredness, formats or public exposure. The [identity design](./phase-5/V2_PHASE_5C_1_IDENTITY_MODEL.md#registration-evidence-and-open-field-decisions) records the remaining source gaps.
+The [approved six-category field register](./V2_REGISTRATION_FIELDS.md) defines field-level requiredness, activation and publication gates. The table below summarizes them and does not override the register or authorize full onboarding implementation in 5C.2.
 
 | Entity | Initial / before operational approval | Optional / progressive | Restricted / system-managed |
 | --- | --- | --- | --- |

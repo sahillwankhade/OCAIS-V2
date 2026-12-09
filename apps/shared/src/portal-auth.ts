@@ -7,6 +7,7 @@ import {
   allowAuthAttempt, hashPin, hashToken, issueOpaqueToken, readAuthRequest, readSessionToken, requestIp, verifyPin, type CookieTransport,
 } from '@ocaise/auth/server';
 import { createIsolatedAuthClient, getServerClient } from '@ocaise/database';
+import type { StaffContextOption } from './staff-context-switcher';
 
 export type HumanPortal = 'patient' | 'hospital' | 'admin';
 const origins = { patient: 'OCAIS_PATIENT_ORIGIN', hospital: 'OCAIS_HOSPITAL_ORIGIN', admin: 'OCAIS_ADMIN_ORIGIN' } as const;
@@ -69,6 +70,24 @@ export async function loadPortalSession(portal: HumanPortal, header: string) {
     return token ? await store.get(token, portal) : null;
   } catch {
     return null;
+  }
+}
+
+export async function loadStaffContexts(header: string): Promise<StaffContextOption[]> {
+  try {
+    const { db, transport } = runtime('hospital');
+    const token = readSessionToken(header, 'hospital', transport);
+    const digest = token && hashToken(token);
+    if (!digest) return [];
+    const { data, error } = await db.rpc('list_staff_contexts', { p_token_hash: digest });
+    if (error || !Array.isArray(data)) return [];
+    return data.filter((item: unknown): item is StaffContextOption => {
+      if (!item || typeof item !== 'object') return false;
+      const { hospitalId, hospitalName, role, active } = item as Partial<StaffContextOption>;
+      return isId(hospitalId) && typeof hospitalName === 'string' && !!role && roles.includes(role) && typeof active === 'boolean';
+    });
+  } catch {
+    return [];
   }
 }
 
@@ -159,6 +178,13 @@ export async function portalAuthPost(request: Request, portal: HumanPortal) {
 
     const ip = requestIp(request, transport === 'local-http', process.env.OCAIS_AUTH_IP_HEADER);
     if (!ip) return response({ error: 'Authentication is temporarily unavailable.' }, 503);
+    if (portal === 'hospital' && input.action === 'switch-context') {
+      const role = roles.find((candidate) => candidate === input.role);
+      if (!sessionToken || !isId(input.hospital) || !role) return denied();
+      const state = await store.switchStaff(sessionToken, { hospitalId: input.hospital, role }, ip);
+      // The previous cookie is never rebound to the selected scope.
+      return state ? completed(portal, transport, state) : denied();
+    }
     if (portal === 'patient') {
       if (input.action === 'enroll-factor' || input.action === 'verify-factor' || input.action === 'remove-factor') {
         if (!sessionToken) return denied();

@@ -444,6 +444,69 @@ for (const account of staff) {
   });
 }
 
+
+test('switches the approved hospital context across browser tabs without restoring the old cookie', async ({ page, context, request }) => {
+  const id = randomUUID();
+  const factorId = randomUUID();
+  const { secret } = createTotp('Synthetic shared staff');
+  async function evidence(action: string, entityId: string, branch: string) {
+    const auditId = randomUUID();
+    await ok(database.from('audit_logs').insert({ id: auditId, user_id: adminId, role: 'superadmin',
+      action, entity_type: 'authentication', entity_id: entityId, hospital_id: branch }));
+    return auditId;
+  }
+  try {
+    await ok(database.from('staff_accounts').insert({ id, hospital_id: hospitalId, full_name: 'Synthetic shared staff',
+      role: 'receptionist', pin_hash: 'pending_phase_5' }));
+    await provisionOperator(database, { accountId: id, portal: 'hospital', hospitalId, credential, operatorReference: randomUUID() });
+    await ok(database.from('auth_factors').insert({ id: factorId, account_id: id, portal: 'hospital',
+      encrypted_secret: encryptTotp(secret, factorId, 'v1', Buffer.from(process.env.OCAIS_AUTH_TOTP_KEY!, 'base64url')) }));
+    await ok(database.from('staff_identities').insert({ staff_id: id,
+      verified_audit_id: await evidence('staff_identity_verified', id, hospitalId) }));
+    for (const [branch, role] of [[hospitalId, 'receptionist'], [foreignHospitalId, 'admin']]) {
+      const membership = randomUUID();
+      const grant = randomUUID();
+      await ok(database.from('staff_memberships').insert({ id: membership, staff_id: id, hospital_id: branch,
+        employee_id: 'SYN-' + id, approval_audit_id: await evidence('staff_membership_approved', membership, branch!) }));
+      await ok(database.from('staff_role_grants').insert({ id: grant, membership_id: membership, hospital_id: branch,
+        role, approval_audit_id: await evidence('staff_role_approved', grant, branch!) }));
+    }
+    await page.goto(hospital + '/login');
+    await page.getByRole('combobox', { name: 'Hospital', exact: true }).selectOption(hospitalId);
+    await page.getByRole('combobox', { name: 'Role', exact: true }).selectOption('receptionist');
+    await page.getByLabel('Staff account ID').fill(id);
+    await page.getByLabel('PIN', { exact: true }).fill(credential);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await confirm(page, secret);
+    await expect(page.getByRole('heading', { name: 'Reception dashboard' })).toBeVisible();
+    const oldCookie = (await context.cookies(hospital)).find((item) => item.httpOnly);
+    expect(oldCookie).toBeTruthy();
+    const otherTab = await context.newPage();
+    await otherTab.goto(hospital + '/dashboard');
+    await expect(otherTab.getByRole('heading', { name: 'Reception dashboard' })).toBeVisible();
+    const original = await page.request.get(hospital + '/api/auth').then((result) => result.json());
+    await page.getByRole('combobox', { name: 'Hospital and role', exact: true }).selectOption(foreignHospitalId + ':admin');
+    await page.getByRole('button', { name: 'Switch context' }).click();
+    for (const tab of [page, otherTab]) {
+      await expect(tab.getByRole('heading', { name: 'Hospital administration' })).toBeVisible();
+    }
+    const active = await page.request.get(hospital + '/api/auth').then((result) => result.json());
+    expect(active.session.identity).toMatchObject({ hospitalId: foreignHospitalId, role: 'admin', staffId: id });
+    expect(active.session.authenticatedAt).toBe(original.session.authenticatedAt);
+    expect(active.session.expiresAt).toBe(original.session.expiresAt);
+    const oldHeaders = { Cookie: oldCookie!.name + '=' + oldCookie!.value };
+    expect((await request.get(hospital + '/api/auth', { headers: oldHeaders })).status()).toBe(401);
+    const logout = await request.post(hospital + '/api/auth', {
+      headers: { ...oldHeaders, Origin: hospital, 'X-OCAIS-Request': '1' }, data: { action: 'logout' },
+    });
+    expect(logout.ok()).toBe(true);
+    expect((await page.request.get(hospital + '/api/auth')).status()).toBe(401);
+  } finally {
+    await database.from('staff_identities').update({ revoked_at: new Date().toISOString() }).eq('staff_id', id);
+    await database.rpc('invalidate_operator_sessions', { p_account_id: id, p_portal: 'hospital', p_reset_mfa: true });
+  }
+});
+
 test('platform operator signs in with password and mandatory MFA', async ({ page }) => {
   await page.goto(admin + '/login');
   await page.getByLabel('Administrator account ID').fill(adminId);

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@ocaise/database';
 import type { Portal } from './index';
-import { hashToken } from './sessions';
+import { hashToken, issueOpaqueToken } from './sessions';
 import { verifiedSession, type createAuthService } from './service';
 import { openEnvelope, sealEnvelope } from './token-storage';
 import { createTotp, decryptTotp, encryptTotp, verifyTotp } from './totp';
@@ -38,6 +38,32 @@ export function createPortalSessionStore(options: PortalSessionOptions & { totpK
 
   return {
     pack,
+    async switchStaff(token: string, scope: { hospitalId: string; role: 'admin' | 'doctor' | 'receptionist' }, ip: string) {
+      const digest = hashToken(token);
+      if (!digest) return null;
+      // Do not use get(): it renews activity. SQL rechecks the old context and
+      // stores the new encrypted tokens in the same transaction as the switch.
+      const candidate = await auth.prepareStaffSwitch(digest, scope, ip);
+      if (!candidate) return null;
+      const { native, grantId } = candidate;
+      const next = issueOpaqueToken();
+      const tokens = { accessToken: native.accessToken, refreshToken: native.refreshToken };
+      let committed = false;
+      try {
+        const { data: expires, error } = await service.rpc('switch_staff_context', {
+          p_token_hash: digest, p_grant_id: grantId, p_new_token_hash: next.hash,
+          p_new_native_id: native.proof.sessionId, p_access_expires_at: new Date(native.proof.expiresAt).toISOString(),
+          p_encrypted_state: pack(tokens, 'hospital', next.hash),
+        });
+        if (error || typeof expires !== 'string' || !Number.isFinite(Date.parse(expires))) return null;
+        committed = true;
+        return { token: next.value, expires: new Date(expires), ...tokens };
+      } finally {
+        // A lost response is ambiguous: discard only the exact candidate.
+        // An old cookie is never reused to retrieve the switched context.
+        if (!committed) await native.discard();
+      }
+    },
     async save(token: string, portal: Portal, tokens: NativeTokens) {
       const digest = hashToken(token);
       if (!digest) return false;

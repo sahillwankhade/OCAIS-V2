@@ -41,6 +41,8 @@ describe('Privileged function execution', () => {
     'get_session_identity', 'get_current_session_hospital_id', 'get_current_session_staff_id',
     'get_current_session_role', 'generate_qr_payload', 'verify_qr_payload', 'validate_qr_signing_key',
     'claim_walk_in', 'register_hospital', 'transition_appointment_state', 'deactivate_staff',
+    'begin_scoped_staff_challenge', 'finish_scoped_staff_login', 'list_staff_contexts',
+    'prepare_staff_context_switch', 'resolve_staff_login_grant', 'switch_staff_context',
   ];
 
   it('grants server RPCs to service_role and excludes PUBLIC and client roles', async () => {

@@ -42,6 +42,28 @@ export async function verifiedSession(client: SupabaseClient, accessToken: strin
 
 export function createAuthService(options: AuthOptions) {
   const { service, createAuthClient, issuer, rateLimitKey, totpKeys, totpKeyId = 'v1' } = options;
+
+  async function issuerSession(portal: OperatorPortal, accountId: string, userId: string) {
+    const { data: owner, error: ownerError } = await service.auth.admin.getUserById(userId);
+    const email = owner.user?.email;
+    if (ownerError || owner.user?.id !== userId || email !== portal + '-' + accountId + '@staff.ocais.invalid') return null;
+    // Never send the link. Consume the proof only on an isolated server client.
+    const { data: link, error: linkError } = await service.auth.admin.generateLink({ type: 'magiclink', email });
+    if (linkError || link.user.id !== userId || !link.properties.hashed_token) return null;
+    const client = createAuthClient();
+    const { data, error } = await client.auth.verifyOtp({
+      token_hash: link.properties.hashed_token, type: 'magiclink',
+    });
+    if (error || !data.session) return null;
+    const proof = await verifiedSession(client, data.session.access_token, issuer);
+    if (proof?.userId !== userId) {
+      await client.auth.signOut({ scope: 'local' });
+      return null;
+    }
+    return { proof, accessToken: data.session.access_token, refreshToken: data.session.refresh_token,
+      discard: () => client.auth.signOut({ scope: 'local' }) };
+  }
+
   return {
     async beginOperatorChallenge(portal: OperatorPortal, accountId: string, credential: string, trustedIp: string, scope?: StaffScope) {
       if (!isId(accountId) || (portal !== 'hospital' && portal !== 'admin')) return null;
@@ -54,7 +76,21 @@ export function createAuthService(options: AuthOptions) {
             .eq('id', id).is('disabled_at', null).is('deleted_at', null)
         : service.from('platform_operators').select('password_hash, epoch, auth_user_id')
             .eq('id', id).is('disabled_at', null);
-      if (portal === 'hospital' && scope) accountQuery.eq('hospital_id', scope.hospitalId).eq('role', scope.role);
+      let grantId: string | undefined;
+      if (isStaff) {
+        const canonical = await service.from('staff_identities').select('staff_id').eq('staff_id', id).maybeSingle();
+        if (canonical.error) return null;
+        if (canonical.data) {
+          if (!scope) return null;
+          const { data: grant, error: grantError } = await service.rpc('resolve_staff_login_grant', {
+            p_staff_id: id, p_hospital_id: scope.hospitalId, p_role: scope.role,
+          });
+          if (grantError || !isId(grant)) return null;
+          grantId = grant;
+        } else if (scope) {
+          accountQuery.eq('hospital_id', scope.hospitalId).eq('role', scope.role);
+        }
+      }
       const { data: account, error } = await accountQuery.maybeSingle();
       const stored = account && ('pin_hash' in account ? account.pin_hash : account.password_hash);
       const candidate = typeof stored === 'string' && stored.startsWith('scrypt$') ? stored : dummyHash;
@@ -64,6 +100,12 @@ export function createAuthService(options: AuthOptions) {
       if (!isId(version)) return null;
 
       const token = issueOpaqueToken();
+      if (grantId) {
+        const { data, error: scopeError } = await service.rpc('begin_scoped_staff_challenge', {
+          p_hash: token.hash, p_staff_id: id, p_credential_version: version, p_grant_id: grantId,
+        });
+        return !scopeError && data === true ? token.value : null;
+      }
       const { error: insertError } = await service.from('auth_challenges').insert({
         token_hash: token.hash, portal, account_id: id, account_version: version, purpose: 'verify_mfa',
       });
@@ -87,7 +129,7 @@ export function createAuthService(options: AuthOptions) {
     async completeOperatorChallenge(portal: OperatorPortal, challenge: string, code: string, trustedIp: string): Promise<OperatorSession | null> {
       const challengeHash = hashToken(challenge);
       if (!challengeHash || (portal !== 'hospital' && portal !== 'admin')) return null;
-      const { data: pending, error } = await service.from('auth_challenges').select('account_id, purpose, factor_id, encrypted_factor')
+      const { data: pending, error } = await service.from('auth_challenges').select('account_id, purpose, factor_id, encrypted_factor, staff_grant_id')
         .eq('token_hash', challengeHash).eq('portal', portal).in('purpose', ['verify_mfa', 'enroll_mfa'])
         .gt('expires_at', new Date().toISOString()).maybeSingle();
       if (error || !isId(pending?.account_id) ||
@@ -109,36 +151,35 @@ export function createAuthService(options: AuthOptions) {
           .from(portal === 'hospital' ? 'staff_accounts' : 'platform_operators')
           .select('auth_user_id').eq('id', pending.account_id).maybeSingle();
         if (accountError || !isId(account?.auth_user_id)) return false;
-        const { data: owner, error: ownerError } = await service.auth.admin.getUserById(account.auth_user_id);
-        const email = owner.user?.email;
-        if (ownerError || owner.user?.id !== account.auth_user_id || email !== portal + '-' + pending.account_id + '@staff.ocais.invalid') return false;
-
-        // The server consumes the link itself. It is never mailed or sent to a client.
-        const { data: link, error: linkError } = await service.auth.admin.generateLink({ type: 'magiclink', email });
-        if (linkError || link.user.id !== account.auth_user_id || !link.properties.hashed_token) return false;
-        const client = createAuthClient();
-        const { data, error: exchangeError } = await client.auth.verifyOtp({
-          token_hash: link.properties.hashed_token, type: 'magiclink',
-        });
-        if (exchangeError || !data.session) return false;
+        const native = await issuerSession(portal, pending.account_id, account.auth_user_id);
+        if (!native) return false;
         let bound = false;
         try {
-          const proof = await verifiedSession(client, data.session.access_token, issuer);
-          if (proof?.userId !== account.auth_user_id) return false;
-          const { data: expires, error: bindError } = await service.rpc(enrolling ? 'finish_enrolled_operator_login' : 'finish_operator_login', {
-            p_challenge_hash: challengeHash, p_factor_id: factorId, p_step: step,
-            p_auth_session_id: proof.sessionId, p_token_hash: token.hash, p_portal: portal,
-          });
+          const params = { p_challenge_hash: challengeHash, p_factor_id: factorId, p_step: step,
+            p_auth_session_id: native.proof.sessionId, p_token_hash: token.hash };
+          const { data: expires, error: bindError } = pending.staff_grant_id
+            ? await service.rpc('finish_scoped_staff_login', { ...params, p_enrolling: enrolling })
+            : await service.rpc(enrolling ? 'finish_enrolled_operator_login' : 'finish_operator_login', { ...params, p_portal: portal });
           if (bindError || typeof expires !== 'string' || !Number.isFinite(Date.parse(expires))) return false;
           completed = { token: token.value, expires: new Date(expires),
-            accessToken: data.session.access_token, refreshToken: data.session.refresh_token };
+            accessToken: native.accessToken, refreshToken: native.refreshToken };
           bound = true;
           return true;
         } finally {
-          if (!bound) await client.auth.signOut({ scope: 'local' });
+          if (!bound) await native.discard();
         }
       });
       return completed;
+    },
+
+    async prepareStaffSwitch(digest: string, scope: StaffScope, trustedIp: string) {
+      const { data, error } = await service.rpc('prepare_staff_context_switch', {
+        p_token_hash: digest, p_hospital_id: scope.hospitalId, p_role: scope.role,
+      });
+      if (error || !isId(data?.staffId) || !isId(data?.userId) || !isId(data?.grantId) ||
+          !await allowAuthAttempt(service, rateLimitKey, 'staffSwitch', data.staffId, trustedIp)) return null;
+      const native = await issuerSession('hospital', data.staffId, data.userId);
+      return native ? { native, grantId: data.grantId } : null;
     },
 
     async openPatientSession(accessToken: string, remember: boolean) {

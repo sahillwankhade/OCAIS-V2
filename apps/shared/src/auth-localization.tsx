@@ -5,6 +5,10 @@ import { useEffect, useState } from 'react';
 export type AuthLanguage = 'en' | 'hi' | 'mr';
 const translations: Record<'hi' | 'mr', Record<string, string>> = {
   hi: {
+    'Hospital and role': 'अस्पताल और भूमिका',
+    'Select hospital and role': 'अस्पताल और भूमिका चुनें',
+    'Switch context': 'अस्पताल या भूमिका बदलें',
+    'Could not switch context. Sign in again if your session has changed.': 'अस्पताल या भूमिका बदल नहीं सके। यदि आपका सत्र बदल गया है, तो फिर से साइन इन करें।',
     'Patient portal': 'रोगी पोर्टल', 'Hospital portal': 'अस्पताल पोर्टल', 'Platform administration': 'प्लेटफ़ॉर्म प्रशासन',
     'Sign in with your mobile number': 'मोबाइल नंबर से साइन इन करें', 'Check your messages': 'अपने संदेश देखें',
     'Sign in to your portal': 'अपने पोर्टल में साइन इन करें', 'Enter your authenticator code': 'प्रमाणक कोड दर्ज करें',
@@ -59,6 +63,10 @@ const translations: Record<'hi' | 'mr', Record<string, string>> = {
     'Sign-in was interrupted. Start again.': 'साइन इन बाधित हुआ। फिर से शुरू करें।',
   },
   mr: {
+    'Hospital and role': 'रुग्णालय आणि भूमिका',
+    'Select hospital and role': 'रुग्णालय आणि भूमिका निवडा',
+    'Switch context': 'रुग्णालय किंवा भूमिका बदला',
+    'Could not switch context. Sign in again if your session has changed.': 'रुग्णालय किंवा भूमिका बदलता आली नाही. सत्र बदलले असल्यास पुन्हा साइन इन करा.',
     'Patient portal': 'रुग्ण पोर्टल', 'Hospital portal': 'रुग्णालय पोर्टल', 'Platform administration': 'प्लॅटफॉर्म प्रशासन',
     'Sign in with your mobile number': 'मोबाईल क्रमांकाने साइन इन करा', 'Check your messages': 'आपले संदेश तपासा',
     'Sign in to your portal': 'आपल्या पोर्टलमध्ये साइन इन करा', 'Enter your authenticator code': 'प्रमाणक कोड प्रविष्ट करा',

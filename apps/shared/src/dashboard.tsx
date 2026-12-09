@@ -1,9 +1,10 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { loadPortalSession, type HumanPortal } from './portal-auth';
+import { loadPortalSession, loadStaffContexts, type HumanPortal } from './portal-auth';
 import { SignOut } from './sign-out';
 import { HospitalRecovery, PatientMfaSettings } from './security-settings';
 import { AuthLanguagePicker, LocalizedText } from './auth-localization';
+import { StaffContextSwitcher } from './staff-context-switcher';
 
 const headings = {
   patient: 'Patient dashboard', doctor: 'Doctor dashboard', receptionist: 'Reception dashboard',
@@ -11,7 +12,8 @@ const headings = {
 };
 
 export async function PortalDashboard({ portal }: { portal: HumanPortal }) {
-  const current = await loadPortalSession(portal, (await headers()).get('cookie') ?? '');
+  const cookie = (await headers()).get('cookie') ?? '';
+  const current = await loadPortalSession(portal, cookie);
   if (current === 'refreshing') return (
     <main className="mx-auto max-w-lg px-5 py-12">
       <h1 className="text-2xl font-semibold"><LocalizedText value="Refreshing your session" /></h1>
@@ -19,6 +21,7 @@ export async function PortalDashboard({ portal }: { portal: HumanPortal }) {
     </main>
   );
   if (!current) redirect('/login?expired=1');
+  const staffContexts = portal === 'hospital' ? await loadStaffContexts(cookie) : [];
   return (
     <main className="min-h-screen bg-slate-50 px-5 py-8 text-slate-950 sm:px-10 sm:py-12">
       <div className="mx-auto max-w-5xl">
@@ -26,6 +29,7 @@ export async function PortalDashboard({ portal }: { portal: HumanPortal }) {
           <a className="font-semibold" href="/">OCAIS V2</a><div className="flex flex-wrap items-center gap-3"><AuthLanguagePicker /><SignOut /></div>
         </header>
         <h1 className="mt-10 text-3xl font-semibold tracking-tight"><LocalizedText value={headings[current.session.identity.role]} /></h1>
+        {staffContexts.length > 0 && <StaffContextSwitcher contexts={staffContexts} />}
         {current.session.identity.role === 'patient' && <PatientMfaSettings />}
         {current.session.identity.role === 'admin' && <HospitalRecovery />}
       </div>
