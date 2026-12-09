@@ -1,0 +1,266 @@
+import { randomUUID } from 'node:crypto';
+import { NextResponse } from 'next/server';
+import QRCode from 'qrcode';
+import { isId } from '@ocaise/auth';
+import {
+  clearCookieOptions, cookieOptions, createAuthService, createPatientPortal, createPortalSessionStore,
+  allowAuthAttempt, hashPin, hashToken, issueOpaqueToken, readAuthRequest, readSessionToken, requestIp, verifyPin, type CookieTransport,
+} from '@ocaise/auth/server';
+import { createIsolatedAuthClient, getServerClient } from '@ocaise/database';
+
+export type HumanPortal = 'patient' | 'hospital' | 'admin';
+const origins = { patient: 'OCAIS_PATIENT_ORIGIN', hospital: 'OCAIS_HOSPITAL_ORIGIN', admin: 'OCAIS_ADMIN_ORIGIN' } as const;
+const roles = ['doctor', 'receptionist', 'admin'] as const;
+const noStore = { 'Cache-Control': 'private, no-store', Pragma: 'no-cache', 'Referrer-Policy': 'no-referrer' };
+
+function response(value: object, status = 200) {
+  return NextResponse.json(value, { status, headers: noStore });
+}
+
+function transportFor(origin: string): CookieTransport {
+  return process.env.NODE_ENV !== 'production' && /^http:\/\/(?:localhost|127\.0\.0\.1):\d+$/u.test(origin)
+    ? 'local-http' : 'production';
+}
+
+function secret(value: string | undefined) {
+  if (!value || !/^[A-Za-z0-9_-]{43}$/u.test(value)) throw new Error('Invalid auth configuration');
+  return Buffer.from(value, 'base64url');
+}
+
+function runtime(portal: HumanPortal) {
+  const configured = process.env[origins[portal]];
+  if (!configured || new URL(configured).origin !== configured ||
+      (transportFor(configured) === 'production' && !configured.startsWith('https://'))) throw new Error('Missing auth origin');
+  const db = getServerClient();
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!url) throw new Error('Missing Auth issuer');
+  const issuer = new URL(url).origin + '/auth/v1';
+  const rateKey = secret(process.env.OCAIS_AUTH_RATE_KEY);
+  const keyId = process.env.OCAIS_AUTH_KEY_ID || 'v1';
+  const fallbackId = process.env.OCAIS_AUTH_FALLBACK_KEY_ID;
+  const fallbackToken = process.env.OCAIS_AUTH_FALLBACK_TOKEN_KEY;
+  const fallbackTotp = process.env.OCAIS_AUTH_FALLBACK_TOTP_KEY;
+  const validId = /^[A-Za-z0-9_-]{1,32}$/u;
+  if (!validId.test(keyId) || ((fallbackId || fallbackToken || fallbackTotp) &&
+      (!fallbackId || !validId.test(fallbackId) || fallbackId === keyId || !fallbackToken || !fallbackTotp))) {
+    throw new Error('Invalid auth key rotation configuration');
+  }
+  const storageKeys: Record<string, Buffer> = { [keyId]: secret(process.env.OCAIS_AUTH_TOKEN_KEY) };
+  const totpKeys: Record<string, Buffer> = { [keyId]: secret(process.env.OCAIS_AUTH_TOTP_KEY) };
+  if (fallbackId) {
+    Object.defineProperty(storageKeys, fallbackId, { value: secret(fallbackToken), enumerable: true });
+    Object.defineProperty(totpKeys, fallbackId, { value: secret(fallbackTotp), enumerable: true });
+  }
+  const allKeys = [rateKey, ...Object.values(storageKeys), ...Object.values(totpKeys)];
+  if (new Set(allKeys.map((key) => key.toString('hex'))).size !== allKeys.length) {
+    throw new Error('Auth secrets must be independent');
+  }
+  const options = { service: db, createAuthClient: createIsolatedAuthClient, issuer, keyId, keys: storageKeys, totpKeys };
+  const auth = createAuthService({ ...options, rateLimitKey: rateKey, totpKeyId: keyId });
+  const store = createPortalSessionStore(options, auth);
+  return { auth, store, db, rateKey, origin: configured, transport: transportFor(configured),
+    patient: createPatientPortal(options, store, rateKey) };
+}
+
+export async function loadPortalSession(portal: HumanPortal, header: string) {
+  try {
+    const { store, transport } = runtime(portal);
+    const token = readSessionToken(header, portal, transport);
+    return token ? await store.get(token, portal) : null;
+  } catch {
+    return null;
+  }
+}
+
+function setState(res: NextResponse, portal: HumanPortal, transport: CookieTransport, type: 'challenge' | 'session', value: string, expires: Date) {
+  const { name, options } = cookieOptions(portal, expires, transport);
+  res.cookies.set(type === 'session' ? name : name + '-challenge', value, options);
+}
+
+function clearState(res: NextResponse, portal: HumanPortal, transport: CookieTransport, type: 'challenge' | 'session') {
+  const { name, options } = clearCookieOptions(portal, transport);
+  res.cookies.set(type === 'session' ? name : name + '-challenge', '', options);
+}
+
+function challengeFrom(request: Request, portal: HumanPortal, transport: CookieTransport) {
+  const header = request.headers.get('cookie') ?? '';
+  const { name } = cookieOptions(portal, new Date(0), transport);
+  const prefix = name + '-challenge=';
+  const matches = header.split(';').map((pair) => pair.trimStart()).filter((pair) => pair.startsWith(prefix));
+  const value = matches.length === 1 ? matches[0]?.slice(prefix.length) : undefined;
+  return value && hashToken(value) ? value : null;
+}
+
+function completed(portal: HumanPortal, transport: CookieTransport, state: { token: string; expires: Date }) {
+  const res = response({ next: 'dashboard' });
+  setState(res, portal, transport, 'session', state.token, state.expires);
+  clearState(res, portal, transport, 'challenge');
+  return res;
+}
+
+export async function portalAuthGet(request: Request, portal: HumanPortal) {
+  if (portal === 'hospital' && new URL(request.url).searchParams.get('directory') === '1') {
+    try {
+      const { data, error } = await createIsolatedAuthClient().from('hospitals')
+        .select('id, name, city').is('deleted_at', null).order('name').limit(250);
+      return error ? response({ error: 'Hospital directory unavailable.' }, 503) : response({ hospitals: data });
+    } catch {
+      return response({ error: 'Hospital directory unavailable.' }, 503);
+    }
+  }
+  if (portal === 'patient' && new URL(request.url).searchParams.get('factors') === '1') {
+    try {
+      const { store, transport } = runtime(portal);
+      const token = readSessionToken(request.headers.get('cookie') ?? '', portal, transport);
+      return token && await store.get(token, portal)
+        ? response({ factors: await store.listPatientFactors(token) })
+        : response({ error: 'Sign in to continue.' }, 401);
+    } catch {
+      return response({ error: 'Authenticator settings unavailable.' }, 503);
+    }
+  }
+  const current = await loadPortalSession(portal, request.headers.get('cookie') ?? '');
+  if (current === 'refreshing') return response({ error: 'Session refresh in progress. Try again.' }, 503);
+  return current ? response({ session: current.session }) : response({ error: 'Sign in to continue.' }, 401);
+}
+
+export async function portalAuthPost(request: Request, portal: HumanPortal) {
+  const denied = () => response({ error: 'We could not verify the details. Try again or use account recovery.' }, 401);
+  try {
+    const { auth, origin, transport, patient, store, db, rateKey } = runtime(portal);
+    const input = await readAuthRequest(request, origin);
+    if (!input) return response({ error: 'Invalid authentication request.' }, 403);
+    const sessionToken = readSessionToken(request.headers.get('cookie') ?? '', portal, transport);
+    async function signedIn(state: { token: string; expires: Date }) {
+      const active = await auth.getSession(state.token, portal);
+      if (!active) return denied();
+      const identity = active.identity;
+      const actorId = 'staffId' in identity ? identity.staffId
+        : identity.role === 'patient' ? identity.patientId : identity.role === 'superadmin' ? identity.operatorId : undefined;
+      await auth.recordAudit({ action: 'session_created', role: identity.role, requestId: randomUUID(),
+        ...(actorId && { actorId }), ...('hospitalId' in identity && { hospitalId: identity.hospitalId }),
+      }).catch(() => console.error('Portal login audit write failed', { portal }));
+      return completed(portal, transport, state);
+    }
+
+    if (input.action === 'logout') {
+      if (sessionToken) {
+        const current = await store.get(sessionToken, portal);
+        if (current && current !== 'refreshing') await db.auth.admin.signOut(current.tokens.accessToken, 'local');
+        await auth.revokeSession(sessionToken, portal);
+        await auth.recordAudit({ action: 'session_revoked', role: current && current !== 'refreshing' ? current.session.identity.role : 'unknown',
+          requestId: randomUUID() }).catch(() => console.error('Portal logout audit write failed', { portal }));
+      }
+      const res = response({ next: 'login' });
+      clearState(res, portal, transport, 'session');
+      clearState(res, portal, transport, 'challenge');
+      return res;
+    }
+
+    const ip = requestIp(request, transport === 'local-http', process.env.OCAIS_AUTH_IP_HEADER);
+    if (!ip) return response({ error: 'Authentication is temporarily unavailable.' }, 503);
+    if (portal === 'patient') {
+      if (input.action === 'enroll-factor' || input.action === 'verify-factor' || input.action === 'remove-factor') {
+        if (!sessionToken) return denied();
+        const active = await store.get(sessionToken, portal);
+        if (!active || active === 'refreshing' || active.session.identity.role !== 'patient' ||
+            !await allowAuthAttempt(db, rateKey, 'patientMfaSettings', active.session.identity.authUserId, ip)) return denied();
+        const action = input.action === 'enroll-factor' ? 'enroll' : input.action === 'verify-factor' ? 'verify' : 'remove';
+        const result = await store.changePatientFactor(sessionToken, action,
+          isId(input.factor) ? input.factor : undefined, typeof input.code === 'string' ? input.code : undefined);
+        if (!result) return denied();
+        if (result.kind === 'setup') return response({
+          factor: result.factorId, secret: result.secret, qr: await QRCode.toDataURL(result.uri, { margin: 2, width: 220 }),
+        });
+        if (result.kind === 'removed') {
+          const res = response({ next: 'login' });
+          clearState(res, portal, transport, 'session');
+          return res;
+        }
+        return response({ verified: true });
+      }
+      if (input.action === 'request-otp') return await patient.requestOtp(input.phone, ip)
+        ? response({ next: 'otp' })
+        : response({ error: 'Enter a valid mobile number.' }, 400);
+      if (input.action === 'verify-otp') {
+        const attempt = await patient.verifyOtp(input.phone, input.code, input.remember === true, ip);
+        if (!attempt?.result) return denied();
+        if (attempt.result.next === 'dashboard') return signedIn(attempt.result);
+        const res = response({ next: attempt.result.next });
+        setState(res, portal, transport, 'challenge', attempt.token, new Date(Date.now() + 300_000));
+        return res;
+      }
+      const token = challengeFrom(request, portal, transport);
+      if (!token) return denied();
+      if (input.action === 'verify-mfa') {
+        const result = await patient.verifyMfa(token, input.code, ip);
+        if (!result || result.next === 'mfa') return denied();
+        return result.next === 'dashboard' ? signedIn(result) : response({ next: 'profile' });
+      }
+      if (input.action === 'register' && typeof input.name === 'string' && input.name.trim().length >= 2 &&
+          input.name.trim().length <= 100 && !/[\p{Cc}\p{Cs}]/u.test(input.name) &&
+          typeof input.age === 'number' && Number.isInteger(input.age) && input.age >= 0 && input.age <= 125 &&
+          (input.gender === 'MALE' || input.gender === 'FEMALE' || input.gender === 'OTHER')) {
+        const result = await patient.complete(token, { name: input.name, age: input.age, gender: input.gender });
+        if (result?.next === 'dashboard') return signedIn(result);
+        return response({ error: 'We could not create this profile. Contact the hospital if you have an existing record.' }, 409);
+      }
+      return denied();
+    }
+
+    if (portal === 'hospital' && (input.action === 'reset-pin' || input.action === 'reset-mfa')) {
+      if (!sessionToken || !isId(input.target) || typeof input.confirmation !== 'string') return denied();
+      const active = await store.get(sessionToken, portal);
+      if (!active || active === 'refreshing' || active.session.identity.role !== 'admin' ||
+          Date.now() - active.session.authenticatedAt >= 300_000) return denied();
+      const actor = active.session.identity;
+      if (!await allowAuthAttempt(db, rateKey, 'pin', actor.staffId, ip)) return denied();
+      const { error, data } = await db.from('staff_accounts').select('pin_hash').eq('id', actor.staffId)
+        .is('disabled_at', null).is('deleted_at', null).maybeSingle();
+      if (error || !await verifyPin(input.confirmation, data?.pin_hash)) return denied();
+      const invitation = input.action === 'reset-mfa' ? issueOpaqueToken() : null;
+      const nextHash = input.action === 'reset-pin' ? await hashPin(input.newPin).catch(() => null) : null;
+      if (!invitation && !nextHash) return response({ error: 'Choose a stronger 8–16 digit PIN.' }, 400);
+      const reset = await db.rpc('reset_hospital_operator', {
+        p_actor_session_hash: hashToken(sessionToken), p_target_id: input.target, p_new_hash: nextHash,
+        p_invitation_hash: invitation?.hash ?? null, p_request_id: randomUUID(),
+      });
+      if (reset.error || reset.data !== true) return denied();
+      return response(invitation ? { invitation: invitation.value } : { recovered: true });
+    }
+
+    if (input.action === 'begin' && isId(input.account) && typeof input.credential === 'string' && input.credential.length <= 512) {
+      const role = roles.find((candidate) => candidate === input.role);
+      if (portal === 'hospital' && (!isId(input.hospital) || !role)) return denied();
+      const scope = portal === 'hospital' && isId(input.hospital) && role
+        ? { hospitalId: input.hospital, role } : undefined;
+      const token = await auth.beginOperatorChallenge(portal, input.account, input.credential, ip, scope);
+      if (!token) return denied();
+      let res = response({ next: 'mfa' });
+      if (typeof input.invitation === 'string' && input.invitation.length > 0) {
+        const setup = await auth.prepareOperatorEnrollment(portal, token, input.invitation);
+        if (!setup) return denied();
+        const secret = new URL(setup.uri).searchParams.get('secret');
+        if (!secret) return denied();
+        res = response({ next: 'enrollment', secret, qr: await QRCode.toDataURL(setup.uri, { margin: 2, width: 220 }) });
+      }
+      setState(res, portal, transport, 'challenge', token, new Date(Date.now() + 300_000));
+      return res;
+    }
+
+    const challenge = challengeFrom(request, portal, transport);
+    if (input.action === 'verify-mfa' && challenge && typeof input.code === 'string') {
+      const next = await auth.completeOperatorChallenge(portal, challenge, input.code, ip);
+      if (!next) return denied();
+      if (!await store.save(next.token, portal, next)) {
+        await auth.revokeSession(next.token, portal);
+        return response({ error: 'Sign-in was interrupted. Start again.' }, 503);
+      }
+      return signedIn(next);
+    }
+    return denied();
+  } catch {
+    console.error('Portal authentication request failed', { portal, requestId: randomUUID() });
+    return response({ error: 'Authentication is temporarily unavailable.' }, 503);
+  }
+}

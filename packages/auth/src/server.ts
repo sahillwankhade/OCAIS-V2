@@ -7,3 +7,8 @@ export * from './rate-limit';
 export * from './sessions';
 export * from './totp';
 export * from './service';
+export * from './portal-security';
+export * from './portal-session';
+export * from './token-storage';
+export * from './patient-portal';
+export * from './operator-provision';

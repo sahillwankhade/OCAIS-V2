@@ -95,16 +95,19 @@ jobs:
             import { readFileSync, writeFileSync } from "node:fs";
             const path = "supabase/config.jsonc";
             const config = readFileSync(path, "utf8");
-            const fixture = config.replace(/("sms"\s*:\s*\{\s*(?:\/\/[^\r\n]*\r?\n\s*)*)"enabled": false,/, "$1\"enabled\": true, \"test_otp\": {\"15550100123\": \"709214\"},");
+            const fixture = config.replace(/("sms"\s*:\s*\{\s*(?:\/\/[^\r\n]*\r?\n\s*)*)"enabled": false,/, "$1\"enabled\": true, \"test_otp\": {\"15550100123\": \"709214\", \"15550100124\": \"968214\"},");
             if (config === fixture) throw new Error("Could not configure synthetic SMS OTP");
             const provider = fixture.replace(/"twilio"\s*:\s*\{[^}]*\}/, "\"twilio\": {\"enabled\": true, \"account_sid\": \"placeholder\", \"message_service_sid\": \"placeholder\", \"auth_token\": \"placeholder\"}");
             if (provider === fixture) throw new Error("Could not enable the local-only test provider");
-            writeFileSync(path, provider);
+            const mfa = provider.replace(/("totp"\s*:\s*\{[^}]*?)"enroll_enabled": false,([^}]*?)"verify_enabled": false/, "$1\"enroll_enabled\": true,$2\"verify_enabled\": true");
+            if (mfa === provider) throw new Error("Could not enable local authenticator testing");
+            writeFileSync(path, mfa);
           '
 
       - name: Start Supabase local stack
         run: |
-          supabase start
+          # Do not print the local API credentials emitted by the CLI.
+          supabase start >/dev/null
 
       - name: Apply migrations
         run: |
@@ -132,6 +135,12 @@ jobs:
         working-directory: ./packages/database
         run: |
           git diff --exit-code src/generated/types.ts || (echo "Generated types differ from committed types. Run 'pnpm db:generate' locally and commit the changes." && exit 1)
+
+      - name: Install Chromium for authentication tests
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Exercise portal authentication in a browser
+        run: pnpm run test:auth-browser
 
       - name: Stop Supabase
         if: always()

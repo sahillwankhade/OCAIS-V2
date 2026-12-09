@@ -99,31 +99,91 @@ isOneToOne: false
                   ]
                 },"auth_challenges": {
                   Row: {
-                    "account_id": string,"account_version": string,"expires_at": string,"portal": string,"purpose": string,"token_hash": string
+                    "account_id": string | null,"account_version": string | null,"auth_session_id": string | null,"encrypted_factor": string | null,"expires_at": string,"factor_id": string | null,"patient_id": string | null,"portal": string,"purpose": string,"token_hash": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_id": string,"account_version": string,"expires_at"?: string,"portal": string,"purpose": string,"token_hash": string
+                    "account_id"?: string | null,"account_version"?: string | null,"auth_session_id"?: string | null,"encrypted_factor"?: string | null,"expires_at"?: string,"factor_id"?: string | null,"patient_id"?: string | null,"portal": string,"purpose": string,"token_hash": string
                   }
                   Update: {
-                    "account_id"?: string,"account_version"?: string,"expires_at"?: string,"portal"?: string,"purpose"?: string,"token_hash"?: string
+                    "account_id"?: string | null,"account_version"?: string | null,"auth_session_id"?: string | null,"encrypted_factor"?: string | null,"expires_at"?: string,"factor_id"?: string | null,"patient_id"?: string | null,"portal"?: string,"purpose"?: string,"token_hash"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "auth_challenges_patient_id_fkey"
+      columns: ["patient_id"]
+isOneToOne: false
+      referencedRelation: "patients"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"auth_factors": {
+                  Row: {
+                    "account_id": string | null,"encrypted_secret": string,"id": string,"last_step": number,"patient_id": string | null,"portal": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_id"?: string | null,"encrypted_secret": string,"id"?: string,"last_step"?: number,"patient_id"?: string | null,"portal": string
+                  }
+                  Update: {
+                    "account_id"?: string | null,"encrypted_secret"?: string,"id"?: string,"last_step"?: number,"patient_id"?: string | null,"portal"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "auth_factors_patient_id_fkey"
+      columns: ["patient_id"]
+isOneToOne: false
+      referencedRelation: "patients"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"auth_operator_invitations": {
+                  Row: {
+                    "account_id": string,"account_version": string,"expires_at": string,"portal": string,"token_hash": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_id": string,"account_version": string,"expires_at"?: string,"portal": string,"token_hash": string
+                  }
+                  Update: {
+                    "account_id"?: string,"account_version"?: string,"expires_at"?: string,"portal"?: string,"token_hash"?: string
                   }
                   Relationships: [
                     
                   ]
-                },"auth_factors": {
+                },"auth_patient_pending": {
                   Row: {
-                    "account_id": string,"encrypted_secret": string,"id": string,"last_step": number,"portal": string
+                    "auth_session_id": string,"auth_user_id": string,"encrypted_state": string,"expires_at": string,"operation": string | null,"remember": boolean,"token_hash": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_id": string,"encrypted_secret": string,"id"?: string,"last_step"?: number,"portal": string
+                    "auth_session_id": string,"auth_user_id": string,"encrypted_state": string,"expires_at"?: string,"operation"?: string | null,"remember": boolean,"token_hash": string
                   }
                   Update: {
-                    "account_id"?: string,"encrypted_secret"?: string,"id"?: string,"last_step"?: number,"portal"?: string
+                    "auth_session_id"?: string,"auth_user_id"?: string,"encrypted_state"?: string,"expires_at"?: string,"operation"?: string | null,"remember"?: boolean,"token_hash"?: string
                   }
                   Relationships: [
                     
+                  ]
+                },"auth_provider_state": {
+                  Row: {
+                    "access_expires_at": string,"auth_session_id": string,"encrypted_state": string,"refresh_lease": string | null,"refresh_started_at": string | null,"token_hash": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "access_expires_at": string,"auth_session_id": string,"encrypted_state": string,"refresh_lease"?: string | null,"refresh_started_at"?: string | null,"token_hash": string
+                  }
+                  Update: {
+                    "access_expires_at"?: string,"auth_session_id"?: string,"encrypted_state"?: string,"refresh_lease"?: string | null,"refresh_started_at"?: string | null,"token_hash"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "auth_provider_state_token_hash_fkey"
+      columns: ["token_hash"]
+isOneToOne: true
+      referencedRelation: "app_sessions"
+      referencedColumns: ["token_hash"]
+    }
                   ]
                 },"clinic_holidays": {
                   Row: {
@@ -491,6 +551,18 @@ isOneToOne: false
 "cleanup_expired_auth_sessions":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
+"cleanup_portal_auth_state":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
+"complete_patient_onboarding":
+{ Args: { "p_access_expires": string,"p_age"?: number,"p_encrypted_state": string,"p_full_name"?: string,"p_gender"?: Database["public"]['Enums']["gender_type"],"p_pending_hash": string,"p_session_hash": string }; Returns: string
+                           },
+"consume_patient_mfa_challenge":
+{ Args: { "p_access_expires": string,"p_encrypted_state": string,"p_factor_id": string,"p_pending_hash": string,"p_session_hash": string,"p_step": number }; Returns: string
+                           },
+"create_patient_mfa_challenge":
+{ Args: { "p_pending_hash": string }; Returns: boolean
+                           },
 "current_user_hospital_id":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
@@ -505,6 +577,12 @@ isOneToOne: false
                            },
 "deactivate_staff":
 { Args: { "p_staff_id": string }; Returns: boolean
+                           },
+"enroll_patient_auth_factor":
+{ Args: { "p_encrypted_factor": string,"p_factor_id": string,"p_session_hash": string }; Returns: boolean
+                           },
+"finish_enrolled_operator_login":
+{ Args: { "p_auth_session_id": string,"p_challenge_hash": string,"p_factor_id": string,"p_portal": string,"p_step": number,"p_token_hash": string }; Returns: string
                            },
 "finish_operator_login":
 { Args: { "p_auth_session_id": string,"p_challenge_hash": string,"p_factor_id": string,"p_portal": string,"p_step": number,"p_token_hash": string }; Returns: string
@@ -527,16 +605,34 @@ isOneToOne: false
 "invalidate_operator_sessions":
 { Args: { "p_account_id": string,"p_portal": string,"p_reset_mfa"?: boolean }; Returns: boolean
                            },
+"issue_operator_onboarding":
+{ Args: { "p_account_id": string,"p_auth_user_id": string,"p_credential_hash": string,"p_hospital_id": string,"p_invitation_hash": string,"p_operator_reference": string,"p_portal": string,"p_recovery"?: boolean }; Returns: boolean
+                           },
+"lookup_reserved_principal":
+{ Args: { "p_account_id": string,"p_portal": string }; Returns: string
+                           },
 "open_patient_session":
 { Args: { "p_auth_session_id": string,"p_auth_user_id": string,"p_remember": boolean,"p_token_hash": string }; Returns: string
+                           },
+"prepare_operator_enrollment":
+{ Args: { "p_challenge_hash": string,"p_encrypted_factor": string,"p_factor_id": string,"p_invitation_hash": string,"p_portal": string }; Returns: boolean
                            },
 "register_hospital":
 { Args: { "p_address": string,"p_admin_email": string,"p_admin_name": string,"p_city": string,"p_departments"?: (string)[],"p_email": string,"p_name": string,"p_phone": string,"p_pincode": string,"p_state": string }; Returns: {
               "admin_staff_id": string,"hospital_id": string
             }[]
                            },
+"reset_hospital_operator":
+{ Args: { "p_actor_session_hash": string,"p_invitation_hash": string,"p_new_hash": string,"p_request_id": string,"p_target_id": string }; Returns: boolean
+                           },
 "revoke_auth_session":
 { Args: { "p_portal": string,"p_token_hash": string }; Returns: boolean
+                           },
+"revoke_patient_auth_factor":
+{ Args: { "p_factor_id": string,"p_session_hash": string,"p_step": number }; Returns: boolean
+                           },
+"revoke_patient_portal_sessions":
+{ Args: { "p_token_hash": string }; Returns: boolean
                            },
 "touch_auth_session":
 { Args: { "p_portal": string,"p_token_hash": string }; Returns: Json
@@ -551,6 +647,9 @@ isOneToOne: false
                            },
 "validate_staff_session":
 { Args: { "p_staff_id": string }; Returns: boolean
+                           },
+"verify_patient_totp_and_consume":
+{ Args: { "p_factor_id": string,"p_session_hash": string,"p_step": number }; Returns: boolean
                            },
 "verify_qr_payload":
 { Args: { "p_payload": string }; Returns: string

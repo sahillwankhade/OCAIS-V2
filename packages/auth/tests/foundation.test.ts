@@ -104,6 +104,11 @@ describe('TOTP replay and secret protection', () => {
     const id = randomUUID();
     const encrypted = encryptTotp(secret, id, 'v1', key);
     expect(decryptTotp(encrypted, id, { v1: key })).toBe(secret);
+    const nextKey = randomBytes(32);
+    expect(Boolean(decryptTotp(encrypted, id, { v1: key, v2: nextKey }) === secret)).toBe(true);
+    expect(decryptTotp(encrypted, id, { v2: nextKey })).toBeNull();
+    const rewrapped = encryptTotp(secret, id, 'v2', nextKey);
+    expect(Boolean(decryptTotp(rewrapped, id, { v2: nextKey }) === secret)).toBe(true);
     expect(decryptTotp(encrypted, randomUUID(), { v1: key })).toBeNull();
     expect(decryptTotp(encrypted.replace(/.$/, 'z'), id, { v1: key })).toBeNull();
   });

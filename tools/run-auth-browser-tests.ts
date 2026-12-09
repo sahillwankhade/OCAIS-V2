@@ -1,0 +1,32 @@
+import { execFileSync, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+
+const resolveCli = createRequire(resolve('package.json'));
+let url = process.env.OCAIS_TEST_SUPABASE_URL;
+let publicKey = process.env.OCAIS_TEST_ANON_KEY;
+let serviceKey = process.env.OCAIS_TEST_SERVICE_KEY;
+if (!url || !publicKey || !serviceKey) {
+  const local = JSON.parse(execFileSync('supabase', ['status', '-o', 'json'], {
+    encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+  }));
+  url = local.API_URL;
+  publicKey = local.ANON_KEY;
+  serviceKey = local.SERVICE_ROLE_KEY;
+}
+if (!url || !/^http:\/\/127\.0\.0\.1:\d+$/u.test(url) || !publicKey || !serviceKey) {
+  throw new Error('Authentication browser tests require isolated local Supabase');
+}
+
+const result = spawnSync(process.execPath, [resolveCli.resolve('@playwright/test/cli'), 'test', '--config', 'tools/playwright.auth.config.ts', ...process.argv.slice(2)], {
+  stdio: 'inherit',
+  env: { ...process.env, PLAYWRIGHT_NO_COPY_PROMPT: '1', OCAIS_AUTH_KEY_ID: 'v1',
+    OCAIS_AUTH_FALLBACK_KEY_ID: '', OCAIS_AUTH_FALLBACK_TOKEN_KEY: '', OCAIS_AUTH_FALLBACK_TOTP_KEY: '',
+    NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: publicKey,
+    SUPABASE_SERVICE_ROLE_KEY: serviceKey, OCAIS_AUTH_RATE_KEY: randomBytes(32).toString('base64url'),
+    OCAIS_AUTH_TOKEN_KEY: randomBytes(32).toString('base64url'), OCAIS_AUTH_TOTP_KEY: randomBytes(32).toString('base64url'),
+    OCAIS_PATIENT_ORIGIN: 'http://127.0.0.1:4390', OCAIS_HOSPITAL_ORIGIN: 'http://127.0.0.1:4391',
+    OCAIS_ADMIN_ORIGIN: 'http://127.0.0.1:4392' },
+});
+process.exitCode = result.status ?? 1;

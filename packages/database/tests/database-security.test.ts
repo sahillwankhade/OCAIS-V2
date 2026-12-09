@@ -161,7 +161,7 @@ describe('Authenticated hospital isolation', () => {
     const tokenHash = randomBytes(32).toString('hex');
     const visible = await query(`
       BEGIN;
-      INSERT INTO auth.users(id, email) VALUES ('${authUser}', 'hospital-${own.adminId}@staff.ocais.invalid');
+      INSERT INTO auth.users(id, email, raw_app_meta_data) VALUES ('${authUser}', 'hospital-${own.adminId}@staff.ocais.invalid', '{"ocais_reserved":"v1"}');
       INSERT INTO auth.sessions(id, user_id) VALUES ('${authSession}', '${authUser}');
       UPDATE public.staff_accounts SET auth_user_id = '${authUser}' WHERE id = '${own.adminId}';
       INSERT INTO public.app_sessions (token_hash, identity, expires_at, staff_id, staff_version, auth_session_id, assurance, portal)
@@ -303,7 +303,7 @@ describe('Application session state', () => {
     }[state];
     const result = await query(`
       BEGIN;
-      INSERT INTO auth.users(id, email) VALUES ('${user}', 'hospital-${hospitalA.adminId}@staff.ocais.invalid');
+      INSERT INTO auth.users(id, email, raw_app_meta_data) VALUES ('${user}', 'hospital-${hospitalA.adminId}@staff.ocais.invalid', '{"ocais_reserved":"v1"}');
       INSERT INTO auth.sessions(id, user_id) VALUES ('${nativeSession}', '${user}');
       UPDATE public.staff_accounts SET auth_user_id = '${user}' WHERE id = '${hospitalA.adminId}';
       INSERT INTO public.app_sessions

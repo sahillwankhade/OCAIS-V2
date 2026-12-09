@@ -1,0 +1,457 @@
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { writeFile, unlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { createIsolatedAuthClient, getServerClient } from '../packages/database/src';
+import { provisionOperator } from '../packages/auth/src/operator-provision';
+import { createTotp, encryptTotp } from '../packages/auth/src/totp';
+import { hashToken } from '../packages/auth/src/sessions';
+import { openEnvelope, sealEnvelope } from '../packages/auth/src/token-storage';
+
+const patient = 'http://127.0.0.1:4390';
+const hospital = 'http://127.0.0.1:4391';
+const admin = 'http://127.0.0.1:4392';
+const database = getServerClient();
+const hospitalId = randomUUID();
+const foreignHospitalId = randomUUID();
+const foreignStaffId = randomUUID();
+const doctorId = randomUUID();
+const adminId = randomUUID();
+const credential = '58293741';
+const password = 'saffron comes from small violet flowers';
+const phone = '+15550100123';
+const blockedPhone = '+15550100124';
+const blocklist = join(tmpdir(), 'ocais-auth-browser-' + randomUUID() + '.txt');
+const staff = [
+  { role: 'doctor', id: randomUUID(), heading: 'Doctor dashboard' },
+  { role: 'receptionist', id: randomUUID(), heading: 'Reception dashboard' },
+  { role: 'admin', id: randomUUID(), heading: 'Hospital administration' },
+] as const;
+
+const secrets = new Map<string, string>();
+const invitations = new Map<string, string>();
+const users = new Map<string, string>();
+
+async function ok(result: PromiseLike<{ error: unknown }>) {
+  expect((await result).error).toBeNull();
+}
+
+function fromBase32(value: string) {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  let bits = 0;
+  let carry = 0;
+  const bytes = [];
+  for (const letter of value.toUpperCase().replace(/=+$/u, '')) {
+    carry = (carry << 5) | alphabet.indexOf(letter);
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push((carry >> (bits - 8)) & 255);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(bytes).toString('hex');
+}
+
+function code(secret: string, timestamp = Date.now()) {
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(timestamp / 30_000)));
+  const mac = createHmac('sha1', Buffer.from(secret, 'hex')).update(counter).digest();
+  return String((mac.readUInt32BE(mac.at(-1)! & 15) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
+
+async function confirm(page: Page, secret: string) {
+  await page.getByLabel('Six-digit code').fill(code(secret));
+  await page.getByRole('button', { name: 'Verify code' }).click();
+}
+
+async function beginPatient(page: Page, number: string, otp: string, remember = false) {
+  await page.goto(patient + '/login');
+  await page.getByRole('textbox', { name: 'Mobile number', exact: true }).fill(number);
+  if (remember) await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Send code' }).click();
+  await page.getByLabel('Six-digit code').fill(otp);
+  await page.getByRole('button', { name: 'Verify code' }).click();
+}
+
+test.beforeAll(async () => {
+  const random = createHash('sha1').update('Password1234567').digest('hex');
+  await writeFile(blocklist, random + '\n');
+  await ok(database.from('hospitals').insert({
+    id: hospitalId, name: 'Batch B synthetic hospital', address: 'Fixture', city: 'Pune', state: 'Maharashtra',
+    pincode: '000000', phone: '0000000000', email: 'fixture@example.test',
+  }));
+  await ok(database.from('hospitals').insert({
+    id: foreignHospitalId, name: 'Other synthetic hospital', address: 'Fixture', city: 'Pune', state: 'Maharashtra',
+    pincode: '000000', phone: '0000000000', email: 'other-fixture@example.test',
+  }));
+  await ok(database.from('staff_accounts').insert({
+    id: foreignStaffId, hospital_id: foreignHospitalId, full_name: 'Other synthetic operator',
+    role: 'receptionist', pin_hash: 'pending_phase_5',
+  }));
+  await ok(database.from('doctors').insert({
+    id: doctorId, hospital_id: hospitalId, full_name: 'Synthetic doctor', specialization: 'Fixture', qualifications: 'Fixture', cabin_number: 'B-01',
+  }));
+  for (const account of staff) {
+    await ok(database.from('staff_accounts').insert({
+      id: account.id, hospital_id: hospitalId, full_name: 'Synthetic operator', role: account.role,
+      doctor_id: account.role === 'doctor' ? doctorId : null, pin_hash: 'pending_phase_5',
+    }));
+    const result = await provisionOperator(database, { accountId: account.id, portal: 'hospital', hospitalId, credential, operatorReference: randomUUID() });
+    invitations.set(account.id, result.invitation);
+  }
+  const operator = await provisionOperator(database, { accountId: adminId, portal: 'admin', credential: password, blocklist, operatorReference: randomUUID() });
+  invitations.set(adminId, operator.invitation);
+  for (const account of [staff[1].id, staff[2].id, adminId]) {
+    const factorId = randomUUID();
+    const { secret } = createTotp('Synthetic');
+    secrets.set(account, secret);
+    await ok(database.from('auth_factors').insert({
+      id: factorId, account_id: account, portal: account === adminId ? 'admin' : 'hospital',
+      encrypted_secret: encryptTotp(secret, factorId, 'v1', Buffer.from(process.env.OCAIS_AUTH_TOTP_KEY!, 'base64url')),
+    }));
+  }
+  for (const account of [...staff.map((record) => record.id), adminId]) {
+    const { data } = await database.rpc('lookup_reserved_principal', { p_account_id: account, p_portal: account === adminId ? 'admin' : 'hospital' });
+    users.set(account, data);
+  }
+  await ok(database.from('patients').insert({ phone: ' +1 555-010-0124 ', prn: randomUUID(), full_name: 'Synthetic historical record', age: 30 }));
+});
+
+test.afterAll(async () => {
+  for (const [account, user] of users) {
+    const portal = account === adminId ? 'admin' : 'hospital';
+    await database.rpc('invalidate_operator_sessions', { p_account_id: account, p_portal: portal, p_reset_mfa: true });
+    await database.from('auth_operator_invitations').delete().eq('account_id', account);
+    await database.from(portal === 'admin' ? 'platform_operators' : 'staff_accounts').delete().eq('id', account);
+    if (user) await database.auth.admin.deleteUser(user);
+  }
+  await database.from('doctors').delete().eq('id', doctorId);
+  await database.from('staff_accounts').delete().eq('id', foreignStaffId);
+  await database.from('hospitals').delete().eq('id', foreignHospitalId);
+  await database.from('hospitals').delete().eq('id', hospitalId);
+  await database.from('patients').delete().in('phone', [phone, ' +1 555-010-0124 ']);
+  const authUsers = await database.auth.admin.listUsers({ page: 1, perPage: 100 });
+  for (const user of authUsers.data?.users ?? []) {
+    if ([phone, blockedPhone].includes('+' + user.phone?.replace(/^\+/u, ''))) await database.auth.admin.deleteUser(user.id);
+  }
+  await unlink(blocklist).catch(() => {});
+});
+
+test('protects all dashboards and rejects a foreign Origin and unbound MFA completion', async ({ page, request }) => {
+  for (const origin of [patient, hospital, admin]) {
+    await page.goto(origin + '/dashboard');
+    await expect(page).toHaveURL(origin + '/login?expired=1');
+    const foreign = await request.post(origin + '/api/auth', {
+      headers: { Origin: 'https://foreign.example.test', 'X-OCAIS-Request': '1' }, data: { action: 'logout' },
+    });
+    expect(foreign.status()).toBe(403);
+    expect(foreign.headers()['cache-control']).toContain('no-store');
+    const completion = await request.post(origin + '/api/auth', {
+      headers: { Origin: origin, 'X-OCAIS-Request': '1' }, data: { action: 'verify-mfa', code: '101301' },
+    });
+    expect(completion.status()).toBe(401);
+  }
+  await page.goto(patient + '/login');
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('hi');
+  await expect(page.getByRole('heading', { name: 'मोबाइल नंबर से साइन इन करें' })).toBeVisible();
+  await page.getByRole('combobox', { name: 'भाषा' }).selectOption('mr');
+  await expect(page.getByRole('heading', { name: 'मोबाईल क्रमांकाने साइन इन करा' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'मोबाईल क्रमांकाने साइन इन करा' })).toBeVisible();
+  await page.getByRole('combobox', { name: 'भाषा' }).selectOption('en');
+  const result = await createIsolatedAuthClient().auth.signUp({
+    email: 'hospital-' + randomUUID() + '@staff.ocais.invalid', password: randomBytes(32).toString('base64url'),
+    options: { data: { ocais_reserved: 'v1' } },
+  });
+  expect(result.data.session).toBeNull();
+  expect(result.error).not.toBeNull();
+});
+
+test('registers a patient using SMS, refreshes once across requests and clears the session on logout', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await beginPatient(page, phone, '709214', true);
+  const firstOtpStarted = Date.now();
+  await expect(page.getByRole('heading', { name: 'Set up your patient profile' })).toBeVisible();
+  await page.getByLabel('Full name').fill('Synthetic portal patient');
+  await page.getByLabel('Age', { exact: true }).fill('28');
+  await page.getByLabel('Gender').selectOption('OTHER');
+  await page.getByRole('button', { name: 'Create profile' }).click();
+  await expect(page.getByRole('heading', { name: 'Patient dashboard' })).toBeVisible();
+  const status = await page.request.get(patient + '/api/auth');
+  const session = (await status.json()).session;
+  expect(session.identity.role).toBe('patient');
+  expect(session.expiresAt - Date.now()).toBeGreaterThan(29 * 24 * 60 * 60 * 1000);
+
+  const { data } = await database.from('app_sessions').select('token_hash').eq('portal', 'patient').single();
+  const hash = data!.token_hash;
+  const before = await database.from('auth_provider_state').select('encrypted_state').eq('token_hash', hash).single();
+  await ok(database.from('auth_provider_state').update({ access_expires_at: new Date(0).toISOString() }).eq('token_hash', hash));
+  const refreshes = await Promise.all([page.request.get(patient + '/api/auth'), page.request.get(patient + '/api/auth')]);
+  const statuses = refreshes.map((item) => item.status());
+  expect(statuses).toContain(200);
+  expect(statuses.every((value) => value === 200 || value === 503)).toBe(true);
+  const after = await database.from('auth_provider_state').select('encrypted_state,refresh_lease').eq('token_hash', hash).single();
+  expect(Boolean(after.data?.encrypted_state && before.data?.encrypted_state !== after.data.encrypted_state)).toBe(true);
+  expect(after.data?.refresh_lease).toBeNull();
+
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('hi');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'hi');
+  await expect(page.getByRole('region', { name: 'प्रमाणक', exact: true })).toBeVisible();
+  await page.getByRole('combobox', { name: 'भाषा' }).selectOption('mr');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'mr');
+  await expect(page.getByRole('region', { name: 'प्रमाणक', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByRole('combobox', { name: 'भाषा' }).selectOption('en');
+  await expect(page.getByRole('region', { name: 'Authenticator', exact: true })).toBeVisible();
+
+  const enrollment = page.waitForResponse((response) => response.url() === patient + '/api/auth' &&
+    response.request().method() === 'POST' && response.request().postDataJSON()?.action === 'enroll-factor');
+  const setupButton = page.getByRole('button', { name: 'Set up authenticator' });
+  await setupButton.focus();
+  await expect(setupButton).toBeFocused();
+  await setupButton.press('Enter');
+  expect((await enrollment).status()).toBe(200);
+  const authenticator = page.getByRole('region', { name: 'Authenticator' });
+  const manualKey = authenticator.locator('code');
+  await expect(manualKey).toBeVisible();
+  await expect(authenticator.getByRole('img', { name: 'Scan in your authenticator app' })).toBeVisible();
+  const patientSecret = fromBase32((await manualKey.textContent()) ?? '');
+  const factorCode = authenticator.getByLabel('Six-digit authenticator code');
+  const enable = authenticator.getByRole('button', { name: 'Verify and enable' });
+  const currentCode = code(patientSecret);
+  await factorCode.fill(currentCode === '000000' ? '999999' : '000000');
+  await enable.click();
+  await expect(authenticator.getByRole('status')).toBeVisible();
+  await expect(enable).toBeEnabled();
+  await factorCode.fill(code(patientSecret, Date.now() - 30_000));
+  await enable.click();
+  await expect(authenticator.getByRole('status')).toHaveText('Authenticator enabled.');
+  await expect(authenticator.getByRole('button', { name: 'Remove authenticator and sign out' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page).toHaveURL(patient + '/login');
+  expect((await page.request.get(patient + '/api/auth')).status()).toBe(401);
+  // Wait only for the configured SMS cooldown, measured from the original request.
+  await new Promise((resolve) => setTimeout(resolve, Math.max(0, firstOtpStarted + 31_000 - Date.now())));
+  await beginPatient(page, phone, '709214');
+  await expect(page.getByRole('heading', { name: 'Enter your authenticator code' })).toBeVisible();
+  expect((await page.request.get(patient + '/api/auth')).status()).toBe(401);
+  const authCode = page.getByLabel('Six-digit code');
+  const verifyMfa = page.getByRole('button', { name: 'Verify code' });
+  const invalidLoginCode = [code(patientSecret, Date.now() - 30_000), code(patientSecret), code(patientSecret, Date.now() + 30_000)]
+    .includes('000000') ? '999999' : '000000';
+  await authCode.fill(invalidLoginCode);
+  await verifyMfa.click();
+  await expect(page.locator('p[role="alert"]')).toBeVisible();
+  expect((await page.request.get(patient + '/api/auth')).status()).toBe(401);
+
+  // Enrollment consumed the previous step; verify with the current step.
+  const loginStep = Math.floor(Date.now() / 30_000);
+  const loginCode = code(patientSecret, loginStep * 30_000);
+  await authCode.fill(loginCode);
+  await verifyMfa.click();
+  await expect(page.getByRole('heading', { name: 'Patient dashboard' })).toBeVisible();
+
+  const remove = authenticator.getByRole('button', { name: 'Remove authenticator and sign out' });
+  await factorCode.fill(loginCode);
+  await remove.click();
+  await expect(authenticator.getByRole('status')).toBeVisible();
+  expect((await page.request.get(patient + '/api/auth')).status()).toBe(200);
+  await expect(remove).toBeEnabled();
+
+  await factorCode.fill(code(patientSecret, (loginStep + 1) * 30_000));
+  await remove.click();
+  await expect(page).toHaveURL(patient + '/login');
+  expect((await page.request.get(patient + '/api/auth')).status()).toBe(401);
+  const removed = await database.from('auth_factors').select('id').eq('portal', 'patient');
+  expect(removed.error).toBeNull();
+  expect(removed.data).toEqual([]);
+});
+
+test('fences patient refresh leases and revokes failed provider refresh without exposing tokens', async ({ page }) => {
+  test.setTimeout(150_000);
+  async function signIn() {
+    // The portal deliberately suppresses another SMS request during its 30-second cooldown.
+    await new Promise((resolve) => setTimeout(resolve, 31_000));
+    await beginPatient(page, phone, '709214');
+    await expect(page.getByRole('heading', { name: /^(Set up your patient profile|Patient dashboard)$/u })).toBeVisible();
+    if (await page.getByRole('heading', { name: 'Set up your patient profile' }).isVisible()) {
+      await page.getByLabel('Full name').fill('Synthetic portal patient');
+      await page.getByLabel('Age', { exact: true }).fill('28');
+      await page.getByLabel('Gender').selectOption('OTHER');
+      await page.getByRole('button', { name: 'Create profile' }).click();
+    }
+    await expect(page.getByRole('heading', { name: 'Patient dashboard' })).toBeVisible();
+    const cookie = (await page.context().cookies(patient)).find((item) => item.name === 'ocais-local-patient');
+    const digest = hashToken(cookie?.value);
+    expect(digest).not.toBeNull();
+    return digest!;
+  }
+  const digest = await signIn();
+  await ok(database.from('auth_provider_state').update({
+    access_expires_at: new Date(0).toISOString(), refresh_lease: randomUUID(),
+    refresh_started_at: new Date().toISOString(),
+  }).eq('token_hash', digest));
+  expect((await page.request.get(patient + '/api/auth')).status()).toBe(503);
+  await ok(database.from('auth_provider_state').update({
+    refresh_started_at: new Date(Date.now() - 61_000).toISOString(),
+  }).eq('token_hash', digest));
+  expect((await page.request.get(patient + '/api/auth')).status()).toBe(401);
+  expect((await page.request.get(patient + '/api/auth')).status()).toBe(401);
+  const oldSession = await database.from('app_sessions').select('token_hash').eq('token_hash', digest).maybeSingle();
+  expect(oldSession.data).toBeNull();
+
+  const nextDigest = await signIn();
+  const state = await database.from('auth_provider_state').select('encrypted_state').eq('token_hash', nextDigest).single();
+  expect(state.error).toBeNull();
+  const key = Buffer.from(process.env.OCAIS_AUTH_TOKEN_KEY!, 'base64url');
+  const tokens = openEnvelope(state.data!.encrypted_state, 'patient:' + nextDigest, { v1: key }) as
+    { accessToken: string; refreshToken: string } | null;
+  expect(tokens?.accessToken).toBeTruthy();
+  const invalidRefreshToken = 'invalid-' + randomUUID();
+  await ok(database.from('auth_provider_state').update({
+    encrypted_state: sealEnvelope({ accessToken: tokens!.accessToken, refreshToken: invalidRefreshToken },
+      'patient:' + nextDigest, 'v1', key),
+    access_expires_at: new Date(0).toISOString(),
+  }).eq('token_hash', nextDigest));
+  const failed = await page.request.get(patient + '/api/auth');
+  expect(failed.status()).toBe(401);
+  expect(await failed.text()).not.toContain(invalidRefreshToken);
+  expect((await page.request.get(patient + '/api/auth')).status()).toBe(401);
+  const revoked = await database.from('app_sessions').select('token_hash').eq('token_hash', nextDigest).maybeSingle();
+  expect(revoked.data).toBeNull();
+});
+
+test('denies automatic claims of a historical patient record with the same canonical mobile number', async ({ page }) => {
+  await beginPatient(page, blockedPhone, '968214');
+  await page.getByLabel('Full name').fill('Synthetic unlinked applicant');
+  await page.getByLabel('Age', { exact: true }).fill('28');
+  await page.getByLabel('Gender').selectOption('OTHER');
+  await page.getByRole('button', { name: 'Create profile' }).click();
+  await expect(page.locator('p[role=alert]')).toContainText('existing record');
+  const { data } = await database.from('patients').select('user_id').eq('phone', ' +1 555-010-0124 ').single();
+  expect(data?.user_id).toBeNull();
+  expect((await page.request.get(patient + '/api/auth')).status()).toBe(401);
+});
+
+for (const account of staff) {
+  test(account.role + ' signs in through the hospital role and mandatory authenticator challenge', async ({ page }) => {
+    await page.goto(hospital + '/login');
+    await page.getByRole('combobox', { name: 'Hospital', exact: true }).selectOption(hospitalId);
+    await page.getByRole('combobox', { name: 'Role', exact: true }).selectOption(account.role);
+    await page.getByLabel('Staff account ID').fill(account.id);
+    await page.getByLabel('PIN', { exact: true }).fill(credential);
+    let secret = secrets.get(account.id);
+    if (account.role === 'doctor') {
+      await page.getByText('Setting up this account for the first time?').click();
+      await page.getByLabel('Enrollment invitation').fill(invitations.get(account.id)!);
+    }
+    await page.getByRole('button', { name: 'Continue' }).click();
+    if (account.role === 'doctor') {
+      await expect(page.getByRole('heading', { name: 'Set up your authenticator' })).toBeVisible();
+      await expect(page.getByRole('img', { name: 'QR code for authenticator setup' })).toBeVisible();
+      secret = fromBase32((await page.locator('code').textContent()) ?? '');
+    }
+    await confirm(page, secret!);
+    await expect(page.getByRole('heading', { name: account.heading })).toBeVisible();
+    expect((await page.request.get(admin + '/api/auth')).status()).toBe(401);
+    const headers = { Origin: hospital, 'X-OCAIS-Request': '1' };
+    const recovery = { action: 'reset-pin', target: staff[1].id, confirmation: credential, newPin: '63819527' };
+    if (account.role === 'admin') {
+      const receptionistIdentity = await database.from('staff_accounts')
+        .select('credential_version,auth_user_id').eq('id', staff[1].id).single();
+      expect(receptionistIdentity.error).toBeNull();
+      const link = await database.auth.admin.generateLink({
+        type: 'magiclink', email: 'hospital-' + staff[1].id + '@staff.ocais.invalid',
+      });
+      expect(link.error).toBeNull();
+      const native = await createIsolatedAuthClient().auth.verifyOtp({
+        token_hash: link.data.properties!.hashed_token, type: 'magiclink',
+      });
+      expect(native.error).toBeNull();
+      const nativeSessionId = JSON.parse(Buffer.from(native.data.session!.access_token.split('.')[1]!, 'base64url').toString('utf8')).session_id;
+      const oldSessionHash = createHash('sha256').update(randomBytes(32)).digest('hex');
+      await ok(database.from('app_sessions').insert({
+        token_hash: oldSessionHash, identity: {}, expires_at: new Date(Date.now() + 3600_000).toISOString(),
+        staff_id: staff[1].id, staff_version: receptionistIdentity.data!.credential_version,
+        auth_session_id: nativeSessionId, last_active_at: new Date().toISOString(),
+        assurance: 'mfa', portal: 'hospital',
+      }));
+      expect((await page.request.post(hospital + '/api/auth', { headers, data: recovery })).status()).toBe(200);
+      const revokedSession = await database.from('app_sessions').select('token_hash').eq('token_hash', oldSessionHash).maybeSingle();
+      expect(revokedSession.data).toBeNull();
+      const oldProvider = await createIsolatedAuthClient().auth.refreshSession({
+        refresh_token: native.data.session!.refresh_token,
+      });
+      expect(oldProvider.data.session).toBeNull();
+      const oldLogin = { action: 'begin', account: staff[1].id, credential, role: 'receptionist', hospital: hospitalId };
+      expect((await page.request.post(hospital + '/api/auth', { headers, data: oldLogin })).status()).toBe(401);
+      expect((await page.request.post(hospital + '/api/auth', {
+        headers, data: { ...oldLogin, credential: recovery.newPin },
+      })).status()).toBe(200);
+      expect((await page.request.post(hospital + '/api/auth', {
+        headers, data: { ...recovery, target: foreignStaffId },
+      })).status()).toBe(401);
+      const oldFactor = await database.from('auth_factors').select('id')
+        .eq('portal', 'hospital').eq('account_id', staff[1].id).single();
+      expect(oldFactor.error).toBeNull();
+      const resetMfa = await page.request.post(hospital + '/api/auth', {
+        headers, data: { action: 'reset-mfa', target: staff[1].id, confirmation: credential },
+      });
+      expect(resetMfa.status()).toBe(200);
+      const invitation = (await resetMfa.json()).invitation as string;
+      expect(invitation).toMatch(/^[A-Za-z0-9_-]{43}$/u);
+      const removedFactor = await database.from('auth_factors').select('id').eq('id', oldFactor.data!.id).maybeSingle();
+      expect(removedFactor.data).toBeNull();
+      expect((await page.request.post(hospital + '/api/auth', {
+        headers, data: { action: 'verify-mfa', code: code(secrets.get(staff[1].id)!) },
+      })).status()).toBe(401);
+      const adminCookie = (await page.context().cookies(hospital)).find((item) => item.name === 'ocais-local-hospital');
+      const adminSessionHash = hashToken(adminCookie?.value);
+      expect(adminSessionHash).not.toBeNull();
+      const doctorBefore = await database.from('staff_accounts').select('pin_hash').eq('id', staff[0].id).single();
+      expect(doctorBefore.error).toBeNull();
+      await ok(database.from('app_sessions').update({
+        created_at: new Date(Date.now() - 360_000).toISOString(),
+      }).eq('token_hash', adminSessionHash!));
+      expect((await page.request.post(hospital + '/api/auth', {
+        headers, data: { action: 'reset-pin', target: staff[0].id, confirmation: credential, newPin: '96385274' },
+      })).status()).toBe(401);
+      const untouchedDoctor = await database.from('staff_accounts').select('pin_hash').eq('id', staff[0].id).single();
+      expect(untouchedDoctor.error).toBeNull();
+      expect(untouchedDoctor.data?.pin_hash).toBe(doctorBefore.data?.pin_hash);
+      const reenroll = await page.request.post(hospital + '/api/auth', {
+        headers, data: { ...oldLogin, credential: recovery.newPin, invitation },
+      });
+      expect(reenroll.status()).toBe(200);
+      const setup = await reenroll.json();
+      expect(setup.next).toBe('enrollment');
+      const verified = await page.request.post(hospital + '/api/auth', {
+        headers, data: { action: 'verify-mfa', code: code(fromBase32(setup.secret)) },
+      });
+      expect(verified.status()).toBe(200);
+      const newFactor = await database.from('auth_factors').select('id').eq('portal', 'hospital').eq('account_id', staff[1].id).single();
+      expect(newFactor.data?.id).not.toBe(oldFactor.data?.id);
+      expect((await page.request.post(hospital + '/api/auth', {
+        headers, data: { ...oldLogin, credential: recovery.newPin, invitation },
+      })).status()).toBe(401);
+    } else {
+      expect((await page.request.post(hospital + '/api/auth', { headers, data: recovery })).status()).toBe(401);
+    }
+    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+    await expect(page).toHaveURL(hospital + '/login');
+  });
+}
+
+test('platform operator signs in with password and mandatory MFA', async ({ page }) => {
+  await page.goto(admin + '/login');
+  await page.getByLabel('Administrator account ID').fill(adminId);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await confirm(page, secrets.get(adminId)!);
+  await expect(page.getByRole('heading', { name: 'Platform administration' })).toBeVisible();
+  expect((await page.request.get(hospital + '/api/auth')).status()).toBe(401);
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page).toHaveURL(admin + '/login');
+});

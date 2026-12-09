@@ -1,12 +1,16 @@
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@ocaise/database';
 import { isId, parseIdentity, portalFor, type AuthSession, type Portal } from './index';
 import { authAuditRecord, type AuthAuditEvent } from './audit';
 import { verifyPassword, verifyPin } from './credentials';
 import { allowAuthAttempt } from './rate-limit';
 import { hashToken, issueOpaqueToken } from './sessions';
-import { decryptTotp, verifyTotp } from './totp';
+import { createTotp, decryptTotp, encryptTotp, verifyTotp } from './totp';
 
 type OperatorPortal = 'hospital' | 'admin';
+type OperatorSession = { token: string; expires: Date; accessToken: string; refreshToken: string };
+type StaffScope = { hospitalId: string; role: 'doctor' | 'receptionist' | 'admin' };
+const dummyHash = ['scrypt', 'v2', 131072, 8, 1, randomBytes(16).toString('hex'), randomBytes(32).toString('hex')].join('$');
 
 interface AuthOptions {
   service: SupabaseClient;
@@ -15,9 +19,10 @@ interface AuthOptions {
   issuer: string;
   rateLimitKey: Buffer;
   totpKeys: Readonly<Record<string, Buffer>>;
+  totpKeyId?: string;
 }
 
-async function verifiedSession(client: SupabaseClient, accessToken: string, issuer: string) {
+export async function verifiedSession(client: SupabaseClient, accessToken: string, issuer: string) {
   if (typeof accessToken !== 'string' || accessToken.length > 16_384) return null;
   const result = await client.auth.getUser(accessToken);
   if (result.error || !result.data.user) return null;
@@ -29,16 +34,16 @@ async function verifiedSession(client: SupabaseClient, accessToken: string, issu
     if (claims.iss !== issuer || claims.aud !== 'authenticated' || claims.role !== 'authenticated' ||
         claims.sub !== result.data.user.id || !isId(claims.sub) || !isId(claims.session_id) ||
         typeof claims.exp !== 'number' || !Number.isFinite(claims.exp) || claims.exp * 1000 <= Date.now()) return null;
-    return { userId: claims.sub, sessionId: claims.session_id };
+    return { userId: claims.sub, sessionId: claims.session_id, expiresAt: claims.exp * 1000, aal: claims.aal, phone: result.data.user.phone };
   } catch {
     return null;
   }
 }
 
 export function createAuthService(options: AuthOptions) {
-  const { service, createAuthClient, issuer, rateLimitKey, totpKeys } = options;
+  const { service, createAuthClient, issuer, rateLimitKey, totpKeys, totpKeyId = 'v1' } = options;
   return {
-    async beginOperatorChallenge(portal: OperatorPortal, accountId: string, credential: string, trustedIp: string) {
+    async beginOperatorChallenge(portal: OperatorPortal, accountId: string, credential: string, trustedIp: string, scope?: StaffScope) {
       if (!isId(accountId) || (portal !== 'hospital' && portal !== 'admin')) return null;
       const id = accountId.toLowerCase();
       const isStaff = portal === 'hospital';
@@ -49,13 +54,14 @@ export function createAuthService(options: AuthOptions) {
             .eq('id', id).is('disabled_at', null).is('deleted_at', null)
         : service.from('platform_operators').select('password_hash, epoch, auth_user_id')
             .eq('id', id).is('disabled_at', null);
+      if (portal === 'hospital' && scope) accountQuery.eq('hospital_id', scope.hospitalId).eq('role', scope.role);
       const { data: account, error } = await accountQuery.maybeSingle();
-      if (error || !account || !isId(account.auth_user_id)) return null;
+      const stored = account && ('pin_hash' in account ? account.pin_hash : account.password_hash);
+      const candidate = typeof stored === 'string' && stored.startsWith('scrypt$') ? stored : dummyHash;
+      const valid = isStaff ? await verifyPin(credential, candidate) : await verifyPassword(credential, candidate);
+      if (error || !account || !isId(account.auth_user_id) || !valid || candidate === dummyHash) return null;
       const version = 'credential_version' in account ? account.credential_version : account.epoch;
-      const valid = 'pin_hash' in account
-        ? await verifyPin(credential, account.pin_hash)
-        : await verifyPassword(credential, account.password_hash);
-      if (!valid || !isId(version)) return null;
+      if (!isId(version)) return null;
 
       const token = issueOpaqueToken();
       const { error: insertError } = await service.from('auth_challenges').insert({
@@ -64,23 +70,40 @@ export function createAuthService(options: AuthOptions) {
       return insertError ? null : token.value;
     },
 
-    async completeOperatorChallenge(portal: OperatorPortal, challenge: string, code: string, trustedIp: string) {
+    async prepareOperatorEnrollment(portal: OperatorPortal, challenge: string, invitation: unknown) {
+      const challengeHash = hashToken(challenge);
+      const invitationHash = hashToken(invitation);
+      const key = totpKeys[totpKeyId];
+      if (!challengeHash || !invitationHash || !key) return null;
+      const factorId = randomUUID();
+      const { secret, uri } = createTotp(portal === 'hospital' ? 'Hospital staff' : 'Platform administrator');
+      const { data, error } = await service.rpc('prepare_operator_enrollment', {
+        p_challenge_hash: challengeHash, p_portal: portal, p_invitation_hash: invitationHash,
+        p_factor_id: factorId, p_encrypted_factor: encryptTotp(secret, factorId, totpKeyId, key),
+      });
+      return !error && data === true ? { secret, uri } : null;
+    },
+
+    async completeOperatorChallenge(portal: OperatorPortal, challenge: string, code: string, trustedIp: string): Promise<OperatorSession | null> {
       const challengeHash = hashToken(challenge);
       if (!challengeHash || (portal !== 'hospital' && portal !== 'admin')) return null;
-      const { data: pending, error } = await service.from('auth_challenges').select('account_id')
-        .eq('token_hash', challengeHash).eq('portal', portal).eq('purpose', 'verify_mfa')
+      const { data: pending, error } = await service.from('auth_challenges').select('account_id, purpose, factor_id, encrypted_factor')
+        .eq('token_hash', challengeHash).eq('portal', portal).in('purpose', ['verify_mfa', 'enroll_mfa'])
         .gt('expires_at', new Date().toISOString()).maybeSingle();
       if (error || !isId(pending?.account_id) ||
           !await allowAuthAttempt(service, rateLimitKey, 'mfa', pending.account_id, trustedIp)) return null;
 
-      const { data: factor, error: factorError } = await service.from('auth_factors').select('id, encrypted_secret')
-        .eq('account_id', pending.account_id).eq('portal', portal).maybeSingle();
+      const enrolling = pending.purpose === 'enroll_mfa';
+      const { data: factor, error: factorError } = enrolling
+        ? { data: { id: pending.factor_id, encrypted_secret: pending.encrypted_factor }, error: null }
+        : await service.from('auth_factors').select('id, encrypted_secret')
+          .eq('account_id', pending.account_id).eq('portal', portal).maybeSingle();
       if (factorError || !isId(factor?.id) || typeof factor.encrypted_secret !== 'string') return null;
       const secret = decryptTotp(factor.encrypted_secret, factor.id, totpKeys);
       if (!secret) return null;
 
       const token = issueOpaqueToken();
-      let completed: { token: string; expires: Date; accessToken: string; refreshToken: string } | null = null;
+      let completed: OperatorSession | null = null;
       await verifyTotp(secret, factor.id, code, async (factorId, step) => {
         const { data: account, error: accountError } = await service
           .from(portal === 'hospital' ? 'staff_accounts' : 'platform_operators')
@@ -102,7 +125,7 @@ export function createAuthService(options: AuthOptions) {
         try {
           const proof = await verifiedSession(client, data.session.access_token, issuer);
           if (proof?.userId !== account.auth_user_id) return false;
-          const { data: expires, error: bindError } = await service.rpc('finish_operator_login', {
+          const { data: expires, error: bindError } = await service.rpc(enrolling ? 'finish_enrolled_operator_login' : 'finish_operator_login', {
             p_challenge_hash: challengeHash, p_factor_id: factorId, p_step: step,
             p_auth_session_id: proof.sessionId, p_token_hash: token.hash, p_portal: portal,
           });
@@ -151,6 +174,7 @@ export function createAuthService(options: AuthOptions) {
       const digest = hashToken(token);
       if (!digest) return false;
       const { data, error } = await service.rpc('revoke_auth_session', { p_token_hash: digest, p_portal: portal });
+      if (error) throw new Error('Session revocation failed');
       return !error && data === true;
     },
 

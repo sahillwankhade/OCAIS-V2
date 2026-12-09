@@ -1,0 +1,34 @@
+import { headers } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { loadPortalSession, type HumanPortal } from './portal-auth';
+import { SignOut } from './sign-out';
+import { HospitalRecovery, PatientMfaSettings } from './security-settings';
+import { AuthLanguagePicker, LocalizedText } from './auth-localization';
+
+const headings = {
+  patient: 'Patient dashboard', doctor: 'Doctor dashboard', receptionist: 'Reception dashboard',
+  admin: 'Hospital administration', superadmin: 'Platform administration', station: 'Station',
+};
+
+export async function PortalDashboard({ portal }: { portal: HumanPortal }) {
+  const current = await loadPortalSession(portal, (await headers()).get('cookie') ?? '');
+  if (current === 'refreshing') return (
+    <main className="mx-auto max-w-lg px-5 py-12">
+      <h1 className="text-2xl font-semibold"><LocalizedText value="Refreshing your session" /></h1>
+      <a className="mt-4 inline-block underline" href="/dashboard"><LocalizedText value="Try again" /></a>
+    </main>
+  );
+  if (!current) redirect('/login?expired=1');
+  return (
+    <main className="min-h-screen bg-slate-50 px-5 py-8 text-slate-950 sm:px-10 sm:py-12">
+      <div className="mx-auto max-w-5xl">
+        <header className="flex items-center justify-between gap-4 border-b border-slate-300 pb-5">
+          <a className="font-semibold" href="/">OCAIS V2</a><div className="flex flex-wrap items-center gap-3"><AuthLanguagePicker /><SignOut /></div>
+        </header>
+        <h1 className="mt-10 text-3xl font-semibold tracking-tight"><LocalizedText value={headings[current.session.identity.role]} /></h1>
+        {current.session.identity.role === 'patient' && <PatientMfaSettings />}
+        {current.session.identity.role === 'admin' && <HospitalRecovery />}
+      </div>
+    </main>
+  );
+}

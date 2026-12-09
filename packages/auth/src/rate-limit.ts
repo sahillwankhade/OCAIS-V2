@@ -5,7 +5,10 @@ const rules = {
   pin: { account: 5, ip: 30, seconds: 900 },
   password: { account: 5, ip: 20, seconds: 900 },
   mfa: { account: 5, ip: 30, seconds: 300 },
-  otp: { account: 4, ip: 15, seconds: 900 },
+  patientMfaSettings: { account: 5, ip: 30, seconds: 300 },
+  otp: { account: 4, ip: 15, seconds: 600 },
+  otpVerify: { account: 8, ip: 30, seconds: 600 },
+  otpCooldown: { account: 1, ip: 30, seconds: 30 },
 } as const;
 
 export type AuthAttempt = keyof typeof rules;

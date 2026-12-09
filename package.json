@@ -22,6 +22,7 @@
     "db:reset": "pnpm --filter @ocaise/database db:reset",
     "db:migrate": "pnpm --filter @ocaise/database db:migrate",
     "validate:env": "tsx --env-file=.env.local tools/validate-env.ts",
+    "test:auth-browser": "tsx tools/run-auth-browser-tests.ts",
     "test:smoke": "playwright test --config tools/playwright.config.ts"
   },
   "devDependencies": {

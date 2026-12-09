@@ -1,9 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
+import { isolatedAuthFetch } from '../src';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createAuthService } from '../../auth/src/service';
-import { createTotp, encryptTotp } from '../../auth/src/totp';
+import { createTotp, decryptTotp, encryptTotp } from '../../auth/src/totp';
+import { createPatientPortal } from '../../auth/src/patient-portal';
+import { createPortalSessionStore } from '../../auth/src/portal-session';
+import { hashToken } from '../../auth/src/sessions';
 import { hashPassword, hashPin } from '../../auth/src/credentials';
 
 function localKeys() {
@@ -38,10 +42,10 @@ const secret = createTotp('Synthetic hospital operator').secret;
 let staffUser: string;
 let patientUser: string | undefined;
 
-function totpCode() {
+function totpCode(factorSecret = secret, timestamp = Date.now()) {
   const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
-  const hmac = createHmac('sha1', Buffer.from(secret, 'hex')).update(counter).digest();
+  counter.writeBigUInt64BE(BigInt(Math.floor(timestamp / 30_000)));
+  const hmac = createHmac('sha1', Buffer.from(factorSecret, 'hex')).update(counter).digest();
   const offset = hmac.at(-1)! & 15;
   return String((hmac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, '0');
 }
@@ -57,7 +61,7 @@ async function updateHospital(bearer: string, hospitalId: string) {
 
 beforeAll(async () => {
   const user = await database.auth.admin.createUser({
-    email: staffEmail, password: randomBytes(32).toString('base64url'), email_confirm: true,
+    email: staffEmail, password: randomBytes(32).toString('base64url'), email_confirm: true, app_metadata: { ocais_reserved: 'v1' },
   });
   expect(user.error).toBeNull();
   staffUser = user.data.user!.id;
@@ -124,6 +128,53 @@ describe('native Auth and application session binding', () => {
     const unboundWrite = await updateHospital(unbound.data.session!.access_token, own);
     expect(await unboundWrite.json()).toEqual([]);
 
+    const recoveryTarget = randomUUID();
+    try {
+      expect((await database.from('staff_accounts').insert({
+        id: recoveryTarget, hospital_id: own, full_name: 'Synthetic recovery target',
+        role: 'receptionist', pin_hash: 'pending_phase_5',
+      })).error).toBeNull();
+      const targetFactor = randomUUID();
+      expect((await database.from('auth_factors').insert({
+        id: targetFactor, portal: 'hospital', account_id: recoveryTarget,
+        encrypted_secret: encryptTotp(secret, targetFactor, 'test', key),
+      })).error).toBeNull();
+      const invite = () => randomBytes(32).toString('hex');
+      const lostInvite = invite();
+      const replacementInvite = invite();
+      const params = (invitation: string) => ({
+        p_actor_session_hash: hashToken(session.token), p_target_id: recoveryTarget,
+        p_new_hash: null, p_invitation_hash: invitation, p_request_id: randomUUID(),
+      });
+      const faultedRecovery = (commit: boolean) => createClient(keys.API_URL, keys.SERVICE_ROLE_KEY, {
+        ...options, global: { fetch: async (input, init) => {
+          if (new URL(String(input)).pathname !== '/rest/v1/rpc/reset_hospital_operator') return fetch(input, init);
+          if (commit) {
+            const committed = await fetch(input, init);
+            if (!committed.ok || await committed.json() !== true) throw new Error('Synthetic recovery did not commit');
+          }
+          return new Response('{}', { status: 502 });
+        } },
+      });
+      const currentInvitation = () => database.from('auth_operator_invitations').select('token_hash')
+        .eq('portal', 'hospital').eq('account_id', recoveryTarget).maybeSingle();
+      expect((await faultedRecovery(false).rpc('reset_hospital_operator', params(invite()))).error).not.toBeNull();
+      expect(Boolean((await database.from('auth_factors').select('id').eq('id', targetFactor).maybeSingle()).data))
+        .toBe(true);
+      expect((await currentInvitation()).data).toBeNull();
+      expect((await faultedRecovery(true).rpc('reset_hospital_operator', params(lostInvite))).error).not.toBeNull();
+      expect((await database.from('auth_factors').select('id').eq('id', targetFactor).maybeSingle()).data).toBeNull();
+      expect((await currentInvitation()).data?.token_hash === lostInvite).toBe(true);
+      const retried = await database.rpc('reset_hospital_operator', params(replacementInvite));
+      expect(retried.error).toBeNull();
+      expect(retried.data).toBe(true);
+      expect((await currentInvitation()).data?.token_hash === replacementInvite).toBe(true);
+    } finally {
+      await database.rpc('invalidate_operator_sessions', { p_account_id: recoveryTarget, p_portal: 'hospital', p_reset_mfa: true });
+      await database.from('auth_operator_invitations').delete().eq('account_id', recoveryTarget);
+      await database.from('staff_accounts').delete().eq('id', recoveryTarget);
+    }
+
     expect(await auth.revokeSession(session.token, 'admin')).toBe(false);
     expect(await auth.revokeSession(session.token, 'hospital')).toBe(true);
     expect(await auth.getSession(session.token, 'hospital')).toBeNull();
@@ -138,7 +189,7 @@ describe('native Auth and application session binding', () => {
     const factor = randomUUID();
     const password = 'synthetic orchard clouds across a quiet valley';
     const created = await database.auth.admin.createUser({
-      email: 'admin-' + id + '@staff.ocais.invalid', password: randomBytes(32).toString('base64url'), email_confirm: true,
+      email: 'admin-' + id + '@staff.ocais.invalid', password: randomBytes(32).toString('base64url'), email_confirm: true, app_metadata: { ocais_reserved: 'v1' },
     });
     expect(created.error).toBeNull();
     const owner = created.data.user!.id;
@@ -204,5 +255,198 @@ describe('native Auth and application session binding', () => {
     expect(visible).toEqual([{ id: patientId }]);
     expect(await auth.revokeSession(appSession!.token, 'patient')).toBe(true);
     expect(await auth.openPatientSession(accessToken, false)).toBeNull();
+  }, 30_000);
+
+  it('denies a genuine patient OTP bearer until the exact application TOTP challenge is consumed once', async () => {
+    const client = publicClient();
+    const phone = '+15550100124';
+    const tokenKey = randomBytes(32);
+    const rateKey = randomBytes(32);
+    const config = {
+      service: database, issuer: keys.API_URL + '/auth/v1', createAuthClient: () => client,
+      keyId: 'test', keys: { test: tokenKey }, totpKeys: { test: key },
+    };
+    const store = createPortalSessionStore(config, auth);
+    const patient = createPatientPortal(config, store, rateKey);
+    const otherWorker = createPatientPortal(config, createPortalSessionStore(config, auth), rateKey);
+    const patientId = randomUUID();
+    let userId: string | undefined;
+    try {
+      expect((await client.auth.signInWithOtp({ phone })).error).toBeNull();
+      const firstOtpAt = Date.now();
+      const first = await client.auth.verifyOtp({ phone, token: '968214', type: 'sms' });
+      expect(first.error).toBeNull();
+      userId = first.data.user!.id;
+      const initial = first.data.session!;
+      expect((await database.from('patients').insert({
+        id: patientId, user_id: userId, phone, prn: randomUUID(), full_name: 'Synthetic MFA patient', age: 29,
+      })).error).toBeNull();
+      const initialApp = await auth.openPatientSession(initial.access_token, false);
+      expect(Boolean(initialApp)).toBe(true);
+      expect(await store.save(initialApp!.token, 'patient', {
+        accessToken: initial.access_token, refreshToken: initial.refresh_token,
+      })).toBe(true);
+      const superseded = await store.changePatientFactor(initialApp!.token, 'enroll');
+      expect(superseded?.kind).toBe('setup');
+      const setup = await store.changePatientFactor(initialApp!.token, 'enroll');
+      expect(setup?.kind).toBe('setup');
+      if (setup?.kind !== 'setup') throw new Error('Patient enrollment unavailable');
+      if (superseded?.kind !== 'setup') throw new Error('Earlier patient enrollment unavailable');
+      expect(await store.changePatientFactor(initialApp!.token, 'verify', superseded.factorId, '000000')).toBeNull();
+      const pendingFactor = await database.from('auth_challenges').select('encrypted_factor')
+        .eq('factor_id', setup.factorId).eq('purpose', 'enroll_patient_mfa').single();
+      expect(pendingFactor.error).toBeNull();
+      const secretHex = decryptTotp(pendingFactor.data!.encrypted_factor, setup.factorId, { test: key });
+      expect(Boolean(secretHex)).toBe(true);
+      if (!secretHex) throw new Error('Patient enrollment envelope could not be opened');
+      expect((await store.changePatientFactor(initialApp!.token, 'verify', setup.factorId,
+        totpCode(secretHex, Date.now() - 30_000)))?.kind).toBe('verified');
+      const protectedFactor = await database.from('auth_factors').select('encrypted_secret').eq('id', setup.factorId).single();
+      expect(protectedFactor.error).toBeNull();
+      expect(Boolean(protectedFactor.data?.encrypted_secret.startsWith('v1.test.') &&
+        !protectedFactor.data.encrypted_secret.includes(secretHex))).toBe(true);
+
+      // Respect the pinned local Auth SMS provider cooldown before issuing a second real session.
+      await new Promise((resolve) => setTimeout(resolve, Math.max(0, firstOtpAt + 5_100 - Date.now())));
+      expect((await client.auth.signInWithOtp({ phone })).error).toBeNull();
+      const login = await patient.verifyOtp(phone, '968214', false, '127.0.0.1');
+      expect(login?.result?.next).toBe('mfa');
+      const signed = (await client.auth.getSession()).data.session!.access_token;
+      expect(Boolean(signed && signed !== initial.access_token)).toBe(true);
+      expect((await client.auth.getUser(signed)).error).toBeNull();
+      expect(await auth.openPatientSession(signed, false)).toBeNull();
+      const directPatientRead = () => fetch(keys.API_URL + '/rest/v1/patients?select=id&id=eq.' + patientId, {
+        headers: { apikey: keys.ANON_KEY, Authorization: 'Bearer ' + signed },
+      });
+      const denied = await directPatientRead();
+      expect(denied.status).toBe(200);
+      expect(await denied.json()).toEqual([]);
+
+      const challenge = login!.token;
+      const valid = totpCode(secretHex);
+      const competing = await Promise.all([patient.verifyMfa(challenge, valid, '127.0.0.1'),
+        otherWorker.verifyMfa(challenge, valid, '127.0.0.1')]);
+      expect(competing.map((attempt) => attempt?.next ?? null).sort()).toEqual(['dashboard', null].sort());
+      expect(await patient.verifyMfa(challenge, valid, '127.0.0.1')).toBeNull();
+      const allowed = await directPatientRead();
+      expect(allowed.status).toBe(200);
+      expect(await allowed.json()).toEqual([{ id: patientId }]);
+    } finally {
+      await database.from('patients').delete().eq('id', patientId);
+      if (userId) await database.auth.admin.deleteUser(userId);
+    }
+  }, 30_000);
+
+  it('revokes interrupted or unpersisted refresh and prevents cross-worker resurrection after logout', async () => {
+    const phone = '+15550100124';
+    const keyId = 'rotation-test';
+    const storageKey = randomBytes(32);
+    let previousOtpAt = 0;
+    let userId: string | undefined;
+    const patientId = randomUUID();
+    try {
+      for (const fault of ['key rotation', 'network interruption', 'persistence failure', 'logout race'] as const) {
+        await new Promise((resolve) => setTimeout(resolve, Math.max(0, previousOtpAt + 5_100 - Date.now())));
+        const client = publicClient();
+        expect((await client.auth.signInWithOtp({ phone })).error).toBeNull();
+        previousOtpAt = Date.now();
+        const signed = await client.auth.verifyOtp({ phone, token: '968214', type: 'sms' });
+        expect(signed.error).toBeNull();
+        const native = signed.data.session!;
+        if (!userId) {
+          userId = signed.data.user!.id;
+          expect((await database.from('patients').insert({
+            id: patientId, user_id: userId, phone, prn: randomUUID(), full_name: 'Synthetic refresh patient', age: 29,
+          })).error).toBeNull();
+        }
+        const app = await auth.openPatientSession(native.access_token, false);
+        expect(Boolean(app)).toBe(true);
+        const config = { service: database, createAuthClient: publicClient,
+          issuer: keys.API_URL + '/auth/v1', keyId, keys: { [keyId]: storageKey } };
+        const writer = createPortalSessionStore(config, auth);
+        expect(await writer.save(app!.token, 'patient', {
+          accessToken: native.access_token, refreshToken: native.refresh_token,
+        })).toBe(true);
+        const digest = hashToken(app!.token)!;
+        expect((await database.from('auth_provider_state').update({ access_expires_at: new Date(0).toISOString() })
+          .eq('token_hash', digest)).error).toBeNull();
+
+        let providerCalls = 0;
+        let providerRotated = false;
+        let persistenceCalls = 0;
+        let persistenceEntered!: () => void;
+        let allowPersistence!: () => void;
+        const persistenceReached = new Promise<void>((resolve) => { persistenceEntered = resolve; });
+        const persistenceReleased = new Promise<void>((resolve) => { allowPersistence = resolve; });
+        const interruptedAuth = () => createClient(keys.API_URL, keys.ANON_KEY, {
+          ...options, global: { fetch: isolatedAuthFetch(async (input, init) => {
+            const url = new URL(String(input));
+            if (url.pathname !== '/auth/v1/token' || url.searchParams.get('grant_type') !== 'refresh_token') {
+              return fetch(input, init);
+            }
+            providerCalls++;
+            if (fault === 'network interruption') throw new DOMException('Synthetic refresh connection interruption', 'AbortError');
+            const response = await fetch(input, init);
+            if (response.ok) {
+              const refreshed = await response.clone().json();
+              providerRotated = typeof refreshed.refresh_token === 'string' && refreshed.refresh_token !== native.refresh_token;
+            }
+            return response;
+          }) },
+        });
+        const interruptedDatabase = createClient(keys.API_URL, keys.SERVICE_ROLE_KEY, {
+          ...options, global: { fetch: async (input, init) => {
+            const persist = new URL(String(input)).pathname === '/rest/v1/auth_provider_state' &&
+              init?.method === 'PATCH' && typeof init.body === 'string' && Object.hasOwn(JSON.parse(init.body), 'encrypted_state');
+            if (persist) {
+              persistenceCalls++;
+              persistenceEntered();
+              if (fault === 'persistence failure') return new Response('{}', { status: 400 });
+              if (fault === 'logout race') await persistenceReleased;
+            }
+            return fetch(input, init);
+          } },
+        });
+        const nextKey = randomBytes(32);
+        const rotatedConfig = { ...config, keyId: 'rotation-next', keys: { ...config.keys, 'rotation-next': nextKey } };
+        const worker = createPortalSessionStore({
+          ...(fault === 'key rotation' ? rotatedConfig : config),
+          service: interruptedDatabase, createAuthClient: interruptedAuth,
+        }, auth);
+        const refresh = worker.get(app!.token, 'patient');
+        if (fault === 'logout race') {
+          try {
+            const entered = await Promise.race([persistenceReached.then(() => true), refresh.then(() => false)]);
+            expect(entered).toBe(true);
+            expect(await auth.revokeSession(app!.token, 'patient')).toBe(true);
+          } finally {
+            allowPersistence();
+          }
+        }
+        if (fault === 'key rotation') {
+          expect(Boolean(await refresh)).toBe(true);
+          expect(providerRotated).toBe(true);
+          const saved = await database.from('auth_provider_state').select('encrypted_state').eq('token_hash', digest).single();
+          expect(saved.error).toBeNull();
+          expect(Boolean(saved.data?.encrypted_state.startsWith('v1.rotation-next.'))).toBe(true);
+          const newOnly = createPortalSessionStore({ ...rotatedConfig, keys: { 'rotation-next': nextKey } }, auth);
+          expect(Boolean(await newOnly.get(app!.token, 'patient'))).toBe(true);
+          expect(await auth.revokeSession(app!.token, 'patient')).toBe(true);
+          continue;
+        }
+        expect(await refresh).toBeNull();
+        expect(providerCalls).toBe(1);
+        expect(providerRotated).toBe(fault !== 'network interruption');
+        expect(persistenceCalls).toBe(fault === 'network interruption' ? 0 : 1);
+        expect(await writer.get(app!.token, 'patient')).toBeNull();
+        expect((await database.from('auth_provider_state').select('token_hash').eq('token_hash', digest)
+          .maybeSingle()).data).toBeNull();
+        expect(Boolean((await publicClient().auth.refreshSession({ refresh_token: native.refresh_token })).data.session))
+          .toBe(false);
+      }
+    } finally {
+      await database.from('patients').delete().eq('id', patientId);
+      if (userId) await database.auth.admin.deleteUser(userId);
+    }
   }, 30_000);
 });
