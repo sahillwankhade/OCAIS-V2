@@ -1,368 +1,114 @@
-# V2 Implementation Roadmap
-
-## Overview
-
-Dependency-aware implementation roadmap for OCAIS V2, covering all 10 phases with milestones, prerequisites, and acceptance criteria.
-
----
-
-## 1. Phase 3: New Infrastructure
-
-### Objectives
-- Set up independent Git repository
-- Create Supabase project
-- Configure domain and HTTPS
-- Set up CI/CD pipeline
-
-### Implementation Tasks
-| Task | Prerequisites | Dependencies | Expected Files |
-|------|--------------|--------------|----------------|
-| 3.1 Initialize Git repo | None | None | Git repo at `C:\Users\Sahil\OCAIS-V2` |
-| 3.2 Create Supabase project | None | None | Supabase project URL + keys |
-| 3.3 Configure domains | Domain ownership verified | 3.1 | `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_HOSPITAL_URL`, `NEXT_PUBLIC_ADMIN_URL` |
-| 3.4 Configure environment vars | 3.1, 3.2 | None | `.env.example` with all required vars |
-| 3.5 Set up CI/CD | 3.1-3.4 | GitHub repo | GitHub Actions workflows |
-
-### Prerequisites
-- Git installed
-- Supabase account
-- Vercel account
-- Custom domains verified
-
-### Acceptance Conditions
-- Git repo initialized at `C:\Users\Sahil\OCAIS-V2`
-- Supabase project created with schema
-- Vercel projects for 3 portals
-- Environment variables configured
-- CI/CD pipeline operational
-
-### Completion Conditions
-- All tasks 3.1-3.5 done
-- `pnpm run dev` works for all 3 portals
-- `pnpm run build:all` succeeds
-
-### Approval Gate
-- User approves infrastructure setup
-- Custom domains confirmed
-- Supabase project ready
-
----
-
-## 4. Phase 4: Database Implementation
-
-### Objectives
-- Execute schema proposal
-- Set up RLS policies
-- Seed development data
-- Verify migration integrity
-
-### Implementation Tasks
-| Task | Prerequisites | Dependencies | Expected Files |
-|------|--------------|--------------|----------------|
-| 4.1 Execute schema proposal | 3.5 | 4.1-4.9 | `V2_DATABASE_SCHEMA_PROPOSAL.sql` executed |
-| 4.2 Set up RLS policies | 4.1 | None | RLS on all 27 tables, policies defined |
-| 4.2 Seed development data | 4.1 | None | `supabase/seed.sql` executed, synthetic data |
-| 4.3 Verify migration integrity | 4.1-4.2 | None | `supabase migration up/down` test |
-| 4.4 Set up test data | 4.1-4.3 | None | Synthetic test data, not real patient data |
-
-### Prerequisites
-- Schema proposal approved
-- Supabase project ready
-- Migration tools available
-
-### Acceptance Conditions
-- Schema executed without errors
-- RLS policies active and tested
-- Seed data loaded (synthetic only)
-- Migration up/down cycle verified
-
-### Completion Conditions
-- Tasks 4.1-4.4 done
-- All RLS policies verified
-- Seed data loaded (synthetic)
-- Migration integrity confirmed
-
-### Approval Gate
-- User approves database schema
-- RLS policies verified
-- Seed data approach confirmed
-
----
-
-## 5. Phase 5: Authentication and Security
-
-### Objectives
-- Implement custom session auth
-- Set up PIN + TOTP for doctors
-- Configure rate limiting
-- Deploy security headers
-
-### Implementation Tasks
-| Task | Prerequisites | Dependencies | Expected Files |
-|------|--------------|--------------|----------------|
-| 5.1 Implement custom session auth | 4.1-4.4 | 5.2-5.5 | Session management code, `app_sessions` table operations |
-| 5.2 Set up PIN + TOTP for doctors | 4.1 | 5.1 | `scrypt` hashing, TOTP QR code generation |
-| 5.3 Configure rate limiting | 4.1 | 5.1-5.2 | `auth_attempts` table, `allow_auth_attempt` RPC |
-| 5.4 Deploy security headers | 4.1 | 5.1-5.3 | next.config.ts with CSP, HSTS, etc. |
-| 5.5 Test authentication flows | 5.1-5.4 | None | E2E tests for all auth flows |
-
-### Prerequisites
-- Database implemented (Phase 4)
-- API routes available
-
-### Acceptance Conditions
-- Session creation/login flows work for all roles
-- PIN + TOTP for doctors enforced
-- Rate limiting active
-- Security headers deployed
-
-### Completion Conditions
-- Tasks 5.1-5.5 done
-- All auth flows tested
-- Security headers present
-
-### Approval Gate
-- User approves auth design
-- MFA decision confirmed (PIN+TOTP for doctors only, or also for admins)
-
----
-
-## 6. Phase 6: UI Recreation
-
-### Objectives
-- Recreate V1 UI with exact visual parity
-- Implement design system components
-- Preserve three-portal builds
-- Maintain responsive behavior
-
-### Implementation Tasks
-| Task | Prerequisites | Dependencies | Expected Files |
-|------|--------------|--------------|----------------|
-| 6.1 Recreate V1 UI components | 5.1-5.5 | 6.2-6.5 | All UI components from `V2_UI_DESIGN_SYSTEM.md` |
-| 6.2 Implement portal builds | 5.1-5.5 | 6.1 | Three Next.js apps with `NEXT_PUBLIC_APP_PORTAL` |
-| 6.3 Preserve visual parity | 5.1-5.5, 6.1-6.2 | None | `V2_UI_PARITY_MATRIX.md` verified |
-| 6.4 Implement responsive behavior | 5.1-5.5, 6.1-6.2 | None | Mobile/ tablet/ desktop media queries |
-| 6.5 Implement accessibility | 5.1-5.5, 6.1-6.2 | None | WCAG 2.2 AA, ARIA, focus management |
-
-### Prerequisites
-- Auth implemented (Phase 5)
-- Design system approved
-
-### Acceptance Conditions
-- All 28 pages rendered matching V1 parity matrix
-- Mobile, tablet, desktop views verified
-- All 3 locales (EN, HI, MR) operational
-- Accessibility tests passing (axe-core)
-
-### Completion Conditions
-- Tasks 6.1-6.5 done
-- Parity matrix verified
-- Responsive behavior verified
-- Accessibility tests passing
-
-### Approval Gate
-- User approves UI recreation
-- Visual parity confirmed
-- Accessibility acceptable
-
----
-
-## 7. Phase 7: Business Functionality
-
-### Objectives
-- Implement all approved V1 business features
-- Ensure payment processing works
-- Implement notification system
-- Implement device management
-
-### Implementation Tasks
-| Task | Prerequisites | Dependencies | Expected Files |
-|------|--------------|--------------|----------------|
-| 7.1 Implement appointment booking | 6.1-6.5, 5.1-5.5 | 7.2-7.5 | `POST /api/appointments`, `reserve_checkout` RPC |
-| 7.2 Implement walk-in registration | 6.1-6.5, 5.1-5.5 | 7.2-7.5 | `POST /api/dashboard/reception/walk-in` |
-| 7.3 Implement doctor console | 6.1-6.5, 5.1-5.5 | 7.3-7.5 | `GET /api/dashboard/consultation`, state transitions |
-| 7.4 Implement prescription flow | 6.1-6.5, 5.1-5.5 | 7.3-7.5 | `prescriptions` table, structured prescriptions |
-| 7.4 Implement notification system | 6.1-6.5, 5.1-5.5 | 7.4-7.5 | `POST /api/notifications/follow-up`, adapters |
-| 7.5 Implement device management | 6.1-6.5, 5.1-5.5 | 7.5-7.6 | `POST /api/device/heartbeat`, `POST /api/device/enroll` |
-| 7.6 Implement payment processing | 6.1-6.5, 5.1-5.5, 7.5-7.6 | 7.6-7.7 | `Razorpay integration`, webhook, reconciliation |
-
-### Prerequisites
-- UI recreated (Phase 6)
-- Auth implemented (Phase 5)
-- Database operational (Phase 4)
-
-### Acceptance Conditions
-- All business workflows functional
-- Payment processing tested (mock mode)
-- Notifications sent via adapters
-- Device heartbeats tracked
-
-### Completion Conditions
-- Tasks 7.1-7.7 done
-- All workflows functional
-- Mock payments verified
-- Notifications tested
-
-### Approval Gate
-- User approves business functionality
-- Payment flow tested (mock)
-- All workflows operational
-
----
-
-## 8. Phase 8: Comprehensive Testing
-
-### Objectives
-- Execute all test types
-- Verify V1 issue remediations
-- Perform load and security testing
-- Validate backup and restoration
-
-### Implementation Tasks
-| Task | Prerequisites | Dependencies | Expected Files |
-|------|--------------|--------------|----------------|
-| 8.1 Execute unit tests | 7.1-7.7 | None | `pnpm run test:unit` |
-| 8.2 Execute integration tests | 7.1-7.7 | None | `pnpm run test:integration` |
-| 8.3 Execute RLS policy tests | 7.1-7.7 | None | Custom SQL tests |
-| 8.4 Execute API authorization tests | 7.1-7.7 | None | Authorization test suite |
-| 8.5 Execute E2E tests | 7.1-7.7 | None | `playwright test` |
-| 8.5 Execute load tests | 7.1-7.7 | None | `k6` tests |
-| 8.6 Execute accessibility tests | 7.1-7.7 | None | `axe-core` tests |
-| 8.7 Execute performance tests | 7.1-7.7 | None | `Lighthouse CI` |
-| 8.7 Execute security tests | 7.1-7.7 | None | `OWASP ZAP` or custom |
-| 8.8 Execute backup restoration tests | 7.1-7.7 | None | Restore from PITR |
-| 8.9 Run regression tests for all V1 issues | 7.1-7.7 | None | All 13 fixed issues verified |
-
-### Prerequisites
-- All phases 3-7 complete
-
-### Acceptance Conditions
-- All test suites pass
-- All V1 issue remediations verified
-- Load tests within thresholds
-- Security tests pass
-- Backup restoration successful
-
-### Completion Conditions
-- Tasks 8.1-8.9 done
-- All tests passing
-- V1 issue remediations verified
-- Load thresholds met
-
-### Approval Gate
-- User approves testing status
-- All critical tests passing
-- V1 issues remediated
-
----
-
-## 9. Phase 9: Security and Performance Hardening
-
-### Objectives
-- Conduct penetration testing
-- Optimize database performance
-- Configure monitoring
-- Implement disaster recovery
-
-### Implementation Tasks
-| Task | Prerequisites | Dependencies | Expected Files |
-|------|--------------|--------------|----------------|
-| 9.1 Conduct penetration testing | 8.1-8.9 | None | Pen test report |
-| 9.2 Optimize database performance | 8.1-8.9 | None | Index tuning, query optimization |
-| 9.3 Configure monitoring | 8.1-8.9 | None | Sentry, Prometheus metrics |
-| 9.4 Implement disaster recovery | 8.1-8.9 | None | DR procedures, RTO/RPO |
-| 9.5 Final security audit | 8.1-8.9, 9.1-9.4 | None | Security audit report |
-
-### Prerequisites
-- All testing complete (Phase 8)
-
-### Acceptance Conditions
-- Pen test report completed
-- DB performance optimized
-- Monitoring active
-- DR procedures documented
-
-### Completion Conditions
-- Tasks 9.1-9.5 done
-- Pen test report approved
-- DB performance acceptable
-- Monitoring active
-
-### Approval Gate
-- User approves security hardening
-- Pen test report accepted
-- DR procedures accepted
-
----
-
-## 10. Phase 10: Production Readiness
-
-### Objectives
-- Final approval gate
-- Production deployment
-- Post-deployment monitoring
-- Rollback plan
-
-### Implementation Tasks
-| Task | Prerequisites | Dependencies | Expected Files |
-|------|--------------|--------------|----------------|
-| 10.1 Final approval gate | 9.1-9.5 | None | User sign-off |
-| 10.2 Production deployment | 10.1 | None | Vercel deployments all 3 portals |
-| 10.3 Post-deployment monitoring | 10.2 | None | Sentry, Prometheus, Vercel Analytics |
-| 10.4 Rollback plan | 10.1-10.3 | None | Documented procedure |
-| 10.5 Post-deployment validation | 10.1-10.3 | None | Final validation checks |
-
-### Prerequisites
-- All phases 3-9 complete
-
-### Acceptance Conditions
-- All 3 portals live
-- Monitoring active
-- Rollback plan documented
-- Final validation passed
-
-### Completion Conditions
-- Tasks 10.1-10.5 done
-- All portals live
-- Monitoring active
-- Rollback plan documented
-- User approval obtained
-
-### Approval Gate
-- User final approval for production launch
-
----
-
-## 11. Implementation Roadmap Summary
-
-| Phase | Objectives | Key Deliverables | Approx. Duration |
-|-------|------------|----------------|------------------|
-| Phase 3: New Infrastructure | Setup infrastructure | Git repo, Supabase project, CI/CD | 1-2 weeks |
-| Phase 4: Database Implementation | Schema + RLS + seed | DB, migrations, seed data | 2-3 weeks |
-| Phase 5: Authentication & Security | Session auth + PIN + TOTP + rate limits | Auth flows, security headers | 2-3 weeks |
-| Phase 6: UI Recreation | V1 visual parity | All 28 pages, design system, responsive | 4-6 weeks |
-| Phase 7: Business Functionality | All business features | Appointments, walk-in, prescriptions, notifications, payments | 6-8 weeks |
-| Phase 8: Comprehensive Testing | All test types | Unit, integration, E2E, load, security, accessibility | 3-4 weeks |
-| Phase 9: Security Hardening | Pen testing + monitoring | Pen test report, DB optimization, DR | 2-3 weeks |
-| Phase 10: Production Readiness | Final approval + deployment | Live portals, monitoring, rollback plan | 1-2 weeks |
-
-**Total Estimated Duration: 25-32 weeks**
-
----
-
-## 12. Milestone Markers
-
-| Milestone | Phase | Deliverable | Approval Required |
-|-----------|---------|-------------|-------------------|
-| M1 | Phase 3 | Git repo + Supabase project | User |
-| M2 | Phase 4 | Schema executed + RLS | User |
-| M3 | Phase 5 | Auth flows functional | User |
-| M4 | Phase 6 | UI parity verified | User |
-| M5 | Phase 7 | All business workflows functional | User |
-| M6 | Phase 8 | All tests passing | User |
-| M7 | Phase 9 | Pen test + DR complete | User |
-| M8 | Phase 10 | Production launch | User |
-
----
-
-*Implementation roadmap complete. All 10 phases defined with milestones, prerequisites, and acceptance criteria.*
+# OCAIS V2 — master development roadmap
+
+[MASTER-SPEC-001](../V2_REQUIREMENTS.md) defines scope; [traceability](./V2_REQUIREMENTS_TRACEABILITY.md) cross-references acceptance requirements; [authorization and data strategy](./V2_FUTURE_DATA_AND_SECURITY_IMPACT.md) and the [revision report](../V2_REQUIREMENTS_ROADMAP_REVISION_REPORT.md) record gaps and decisions. Future batches are **not started**. A usable UI, local green checks, hosted verification, production release and owner acceptance are different gates.
+
+## Completed foundation
+
+| Phase | Status and preserved evidence |
+| --- | --- |
+| 1 — V1 reverse-engineering audit | Complete; [audit verification](../PHASE_1_FINAL_VERIFICATION_REPORT.md). |
+| 2 — Architecture and design | Complete; [historical design verification](./PHASE_2_FINAL_VERIFICATION_REPORT.md); this revision is a controlled amendment, not a reopening. |
+| 3 — Infrastructure and repository | Complete; [verification](../phase-3/PHASE_3_FINAL_VERIFICATION_REPORT.md); retain monorepo/local/CI setup. |
+| 4 — Database foundation and security | Complete; [completion report](../phase-4/PHASE_4_COMPLETION_REPORT.md); no applied migration rewrites. |
+
+## Phase 5 — Authentication and authorization (in progress)
+
+| Batch | Prerequisites | Deliverable and exit evidence |
+| --- | --- | --- |
+| 5A — Authentication and Session Foundation | 4 | **Accepted**; preserve [completion evidence](../phase-5/PHASE_5_BATCH_A_COMPLETION_REPORT.md). |
+| 5B — Login, MFA, Enrollment and Recovery | 5A | **Engineering accepted**; preserve [completion](../phase-5/PHASE_5_BATCH_B_COMPLETION_REPORT.md) and [security evidence](../phase-5/PHASE_5_BATCH_B_SECURITY_REVIEW.md); recovery readiness and hosted rollout remain open. |
+| 5C — Flexible Identity, Authorization, Device Security and Realtime | 5B + owner approval of [5C preparation](./V2_FUTURE_DATA_AND_SECURITY_IMPACT.md#phase-5c-implementation-preparation) | Additive identity/membership/role relations, session context/switch and revocation, resource and finance scopes, clinical/paid entitlement permission contracts, optional station identities and channel enforcement. Revise staff policy deliberately. Prove direct Data API, role switching, cross-tenant, stale socket/cache and accepted signed Auth/browser regressions. Business use cases remain with 7B–7K. |
+| 5D — Security hardening and recovery | 5C | Independent recovery/provisioning/privilege/financial approval, account/session/device revocation, abuse controls, key custody/rotation, operational security review and security regression. Prove rehearsed procedures, failure/retry, no SMS-only bypass and evidence redaction. |
+| 5E — Hosted authentication rollout and closure | 5D + separate hosted authorization | Verify target, compatibility, issuer/signing keys, hosted RLS/grants, trusted ingress, redaction, approved SMS abuse controls, key custody, tested backup restoration and all auth pathways. Verify recovery before real patient onboarding; security reports + owner closure. Local 5B is not hosted verification. |
+
+## Phase 6 — UI recreation and enhancement
+
+Plan states and fixtures honestly; UI may not authorize, simulate real production success, or bypass the future protected APIs.
+
+| Batch | Prerequisites | Deliverable and exit evidence |
+| --- | --- | --- |
+| 6A — V1 visual audit and UX requirements | Approved baseline; historical V1 UI/workflows | Inventory real screens/navigation and weak workflows; reconcile parity, additions and exclusions; present visual direction. |
+| 6B — Shared design system | 6A | Typography, colours, spacing, components, layouts, responsive states, loading/empty/errors, accessible feedback and interaction patterns. Verify shared components and tokens across sizes. |
+| 6C — Patient portal | 6B; 5C ownership contracts | Auth, patient/family profiles, discovery, favourites/card, same-day checkout, Virtual Waiting Room, history, follow-ups, preferences and Senior Citizen Mode. Verify owner/no-smartphone alternatives and unchanged security confirmations. |
+| 6D — Hospital portal | 6B; 5C tenant and role switching | Separate Administrator/Doctor/Receptionist views; staff, attendance/leave, scheduling, walk-ins/assistance/cash, consultations and reports. Verify role transitions do not retain stale state. |
+| 6E — Super Admin portal | 6B; 5C privileged boundary | Onboarding/approval, staff oversight, finance, notifications, platform analytics, support and maintenance. Verify sensitive actions do not appear as automatically approved. |
+| 6F — Scan and Display portals | 6B; 5C station/channel policy | Device setup, QR and eligible arrival, anonymous token projection, manual fallback. Verify station expiry, public privacy and readable distance/appropriate input. |
+| 6G — Accessibility, localization and responsive optimization | 6C–6F | English/Hindi/Marathi; independent Hindi/Marathi native-speaker review, keyboard/screen reader/assistive technology, accessible charts, mobile/tablet/desktop, WCAG 2.2 AA target, 12-hour AM/PM, Senior Citizen Mode and low-data mode. Evidence from actual reviewers, devices and constrained network testing. |
+| 6H — UI verification and approval | 6G | Impeccable design review and Playwright visual/functional regression; review responsiveness, accessible navigation and no fake production behavior; owner approval. |
+
+## Phase 7 — Complete business features
+
+| Batch | Prerequisites | Deliverable and exit evidence |
+| --- | --- | --- |
+| 7A — Requirements and database expansion design | 5C authorization; MASTER-SPEC-001; Phase 4 inventory | ERD, inventory, required/optional field dictionary, requirement/schema mapping, permission/RLS matrix, tenant/migration/retention plan, ledger, queue state machine, event architecture, metric definitions, consultation-fee retirement, privacy and deferred exclusions. Approve design/acceptance cases before migrations. |
+| 7B — Super Admin and hospital onboarding | 7A; 5D approval contracts | Branch drafts, verification/activation, change review, progress, initial Administrator provisioning. Prove complete provisioning/login, idempotent retry and no real operations before activation. |
+| 7C — Hospital and staff management | 7B; 5C identity | Membership use, employment, verification, attendance/leave, capacity/schedules, absence and optional cabins. Prove own routine schedule exception only, approved leave/corrections, cross-tenant conflict denial and directory synchronization. |
+| 7D — Patient and family management | 7A, 7C directory; 5C ownership | Minimal profiles and optional patient-reported data, family/guardian permissions, discovery, favourites and revocable card. Prove adult booking not clinical access, stale identities denied. |
+| 7E — Appointment and checkout | 7C–7D; 7A appointment/payment contract | Same-day limits, capacity/expiry, daily tokens, no duplicate active visits, absence replacement, checkout warning and printable confirmation. Prove ordering/expiry and hospital-day boundaries with synthetic payment fixtures only until 7I. |
+| 7F — Reception and walk-in | 7E; 5C station and delegated permissions | Regular/paid/assisted walk-in, consent, arrival, QR/manual and printable slips. Prove duplicate check-in denial, ₹0 clinical fairness and no smartphone/device dependency; paid path goes live only after 7I/7L and release gates. |
+| 7G — Operational consultation | 7F; 7A transition contract | Arrival, call, short restricted note, start/complete, duration, missed-token handling/recall and simple follow-ups. Prove atomic transitions, correction audit and note isolation. No deferred clinical modules. |
+| 7H — Smart Queue Engine | 7C, 7F, 7G; 5C Realtime; 7I for paid activation | Fair ordering, recall integration, ETA ranges, Virtual Waiting Room, congestion, travel, occupancy, resync and read-only degraded mode. Prove anonymous projection, two-second target/ten-second fallback and calibration; entitled views integrate after 7I. |
+| 7I — Payment and financial infrastructure | 7A ledger contract; 7E reservations, 7F cash workflows | Verified Razorpay UPI/QR, paid upgrades, receipts, cash, settlements/remittances, exceptional corrections, daily reconciliation and support. Prove paise/merchant/appointment binding and duplicate/late/out-of-order behavior in authorized test environments. |
+| 7J — Notification infrastructure | 7E, 7G–7I events and entitlement; 5E provider boundary | MSG91 SMS, Web Push and in-app jobs/callbacks, disruption, travel and follow-up schedules; no WhatsApp initial dependency. Verify consent, tenant, deduplication, three retries, expiry, localization and cost tracking. |
+| 7K — Reports, analytics, operational controls | 7B–7J authoritative event/ledger sources | Role-scoped dashboards, rush hours, prediction, attendance, finance, delivery costs, secure exports and maintenance. Verify totals, masked defaults, own-activity restrictions and no duplicate counts. |
+| 7L — Complete business integration | 7B–7K; 6H; applicable hosted authorization before any hosted checks | End-to-end five-portal role, data, security, transaction and sync testing with authoritative records; owner acceptance and known limitations. |
+
+**Uncouple checkout and payment:** 7A defines stable reservation/order references and state contracts. 7E validates booking/expiry and allocates tokens atomically under the contract; 7F delivers the independent regular lane and models protected cash actions. 7I verifies settlement/capture/cash server-side and integrates idempotent fulfilment and entitlement activation. Agree late capture/expired reservation resolution without silently reinstating an expired visit or charging again. 7H queue correctness does not depend on payment: private projection tests use synthetic entitlement fixtures until 7I; 7L proves actual integrated authorization, with no live release based on fixtures.
+
+## Phase 8 — Comprehensive testing
+
+| Batch | Prerequisites | Deliverable and exit evidence |
+| --- | --- | --- |
+| 8A — Unit and business logic | 7L (start alongside each 7 batch) | Coverage report targeting ≥80% of business logic, including boundary and error paths. |
+| 8B — Database and integration | 7L | Locally applied additive migrations, signed Auth/grants/RLS, constraints, rollback/forward recovery and cross-portal authoritative state. |
+| 8C — End-to-end browser | 6H, 7L | Playwright patient, hospital roles, platform, Scan and Display journeys; no unresolved mocked production integration. |
+| 8D — Concurrency and finance | 7L, 8B | Simultaneous bookings, token allocation, capacity, recall, payment retries, upgrades, cash and reconciliation. |
+| 8E — Regression and acceptance | 8A–8D | Verify all approved requirements and V1 defect-prevention cases. |
+| 8F — Testing closure | 8E | Evidence, failed/skipped/not-run accounting and unresolved-issue register; no promotion with unresolved release blocker. |
+
+## Phase 9 — Security, performance and disaster recovery
+
+| Batch | Prerequisites | Deliverable and exit evidence |
+| --- | --- | --- |
+| 9A — Application and database security | 8F, 5D | Independent applicable OWASP ASVS control review; signed access, session, station and finance abuse tests. |
+| 9B — Performance and scalability | 8F; 7H/7K | Realistic workload, query plans, queue latency, prediction calibration, reporting and low-data optimization; report observed limits, not guarantees. |
+| 9C — Privacy and data protection | 8F, 7K | Retention and purge evidence, tenant and restricted-data denial, masked export and scope checks. |
+| 9D — Monitoring and incident response | 9A/9C control design | Redacted logs, alerting, uptime and incident runbooks; drill handoff/escalation. |
+| 9E — Backup and disaster recovery | 9C/9D policies | Verified restore in isolated environment, continuity and agreed recovery targets. |
+| 9F — Hardening closure | 9A–9E | Reviewed closure of blocking security/performance defects, measured evidence and residual risk. |
+
+## Phase 10 — Production readiness and deployment
+
+| Batch | Prerequisites | Deliverable and exit evidence |
+| --- | --- | --- |
+| 10A — Production architecture review | 8F, 9F | Hosting choice/capacity, domain and environment design validated against observed load. |
+| 10B — Commercial and compliance readiness | 8F, 9C; 7I/7J evidence | Professional review of privacy, terms, service fee, tax, cash/merchant contracts and limits; resolve rollout prerequisites. |
+| 10C — Provider onboarding | 10A/10B | Verify Razorpay, MSG91, SMS DLT registration, Web Push and controlled environments. |
+| 10D — Deployment preparation | 10A–10C, 9E | Verify per-portal origins, HTTPS and health checks, isolated environment configuration, secrets/custody, migrations, rollback, backup/restore, CI and operator runbooks/training. |
+| 10E — Controlled production deployment | 10D + explicit owner authorization | Controlled deployment and separately authorized live financial activation, with rollback checks. |
+| 10F — Production sign-off | 10E | Verified evidence, release approval and zero known release-blocking defects before real hospital pilot. |
+
+## Phase 11 — Hospital pilot and validation
+
+| Batch | Prerequisites | Deliverable and exit evidence |
+| --- | --- | --- |
+| 11A — Single-hospital pilot | 10F; verified restoration and recovery readiness | One approved clinic/hospital, documented support, incidents, and baseline comparison. |
+| 11B — Multi-hospital pilot | 11A gates passed | Approximately 3–5 hospitals; verify tenant isolation and support/cash controls at expansion. |
+| 11C — Expanded pilot | 11B + owner approval | Consider 10–20 hospitals only when operational capacity and evidence support expansion. |
+| 11D — Operational calibration | Pilot evidence from 11A–11C as applicable | Assess ETA accuracy, queue fairness, adoption, staff usability, cash remittance, digital payments, delivery, cost and incident rate; remediate material issues. |
+| 11E — Commercial launch approval | 11D + owner sign-off | Approve based on actual pilot evidence and operating readiness, not planned capacity. |
+
+## Phase 12 — Commercial launch and operations
+
+| Batch | Prerequisites | Deliverable and exit evidence |
+| --- | --- | --- |
+| 12A — Controlled commercial launch | 11E | Controlled launch and monitored rollback/escalation criteria. |
+| 12B — Hospital onboarding and support | 12A | Repeatable permissioned onboarding, customer support and ownership handoffs. |
+| 12C — Finance and settlements | 12A | Reconciled daily settlement/remittance, exception and dispute operations. |
+| 12D — Monitoring, maintenance and updates | 12A | Incident readiness, maintenance and secure update verification. |
+| 12E — Performance and cost optimization | 12A; actual operational metrics | Measure changes in cost, performance and reliability without compromising privacy or accessibility. |
+| 12F — Future expansion | 12A and separate owner approval for any scope | Evaluate deferred WhatsApp, clinical and other features separately; evaluation does not authorize implementation. |
+
+## Mandatory batch acceptance
+
+Record requirement IDs, implementation scope and exclusions, dependencies, relevant skills actually used, database and security impact, tests and expected deliverables before work. At closure record actual verification evidence, limits, failed/skipped/not-run cases and regression results, updated documentation and owner approval where required. Use scoped synthetic fixtures, no bypasses, and distinct acceptance states for local engineering, hosted verification and production readiness. Never start 5C on the basis of this documentation change alone.

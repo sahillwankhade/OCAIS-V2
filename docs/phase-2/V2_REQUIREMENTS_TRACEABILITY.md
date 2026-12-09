@@ -1,135 +1,132 @@
-# V2 Requirements Traceability Matrix
+# MASTER-SPEC-001 — requirements traceability
 
-## Overview
+[Normative requirements and sources](../V2_REQUIREMENTS.md) · [Roadmap](./V2_IMPLEMENTATION_ROADMAP.md) · [Data/security and RBAC](./V2_FUTURE_DATA_AND_SECURITY_IMPACT.md) · [Open decisions](../V2_REQUIREMENTS_ROADMAP_REVISION_REPORT.md#outstanding-decisions-and-risks).
 
-Comprehensive traceability matrix mapping every V1 feature, workflow, and bug fix to its V2 implementation artifact.
+Rows group clauses only where the named roles, evidence and delivery path apply together. **A** = approved and planned; **V/A** = explicitly named verified subset, remaining clauses planned; **H** = outstanding human/hosted evidence; **P** = design awaiting decision; **D** = deferred; **X** = unapproved. Roles use the single active context in the authorization matrix. App names: **P** = Patient, **H** = Hospital, **SA** = Super Admin, **Dsp** = Display, **Scn** = Scan. Planned checks are not past results.
 
----
+## Normative requirements
 
-## 1. Traceability Matrix
+| Stable ID · source | Status / requirement | Portal and authorized role | Dependencies → batch | Database impact and authorization | Required evidence |
+| --- | --- | --- | --- | --- | --- |
+| GLB-01 · MASTER | V/A · five portals, modular stack, relevant V1 parity and recognizable identity | All · maintainers/users as scoped | 1–4 → 6A–6H, 7L, 10A | Reuse monorepo/schema; no new issuer or cross-project credentials | Five builds and authentic workflow parity; verify hosting choice, no V1 defects reproduced |
+| GLB-02 · MASTER | A/H · AM/PM, zoned timestamps, responsive WCAG 2.2 AA, EN/HI/MR, low-data | All · approved actors/users | GLB-01 → 6B–6H, 8C, 9B | Hospital day/backend timestamps; private settings; no unsafe data cache | Native-speaker Hindi/Marathi, assistive tech, desktop/tablet/mobile, DST/day boundaries, constrained network |
+| GLB-03 · MASTER | V/A/H · tenant security, integrity, audit, restore, test coverage, release quality | All · trusted maintainers and reviewers | 4, SES-01 → 5D/5E, 7L, 8A–8F, 9A–9F, 10F | RLS, server-only credentials, atomic updates, auditable admin/finance, minimize data | Signed direct-API evidence, ≥80% business logic target, concurrency/browser suites, demonstrated restore, no known release blockers |
+| SA-01 · SA-SPEC-001 | V/A · individually named private-ID/password/TOTP operators, business email contact, dashboard provisioning, lifecycle and last-admin guard | SA · separately authorized named operator | SES-02/RBA-04 → 5D, 6E, 7B | Operator identity and audit/approvals; no shared credentials or self-approved privilege | Bootstrap/recovery drill, concurrent deactivate/last-admin, approval, revoke/reactivate |
+| SA-02 · SA-SPEC-001 | A · onboarding and Administrator approval; finance, cash/corrections, oversight and maintenance | SA · designated verifier, finance actor or publisher | HOS-01, FIN-02/03, REP-01 → 7B, 7I, 7J, 7K | Tenant state/approvals and aggregate scope; no ordinary clinical access | Separate permissions, scoped publish and ledger reconciliation, exceptional access independently approved, audited and expired |
+| HOS-01 · HOS-SPEC-001 | A · physical-branch draft, identity and approval, material-change review | SA · verifier; H · designated Administrator | FLE-01/RBA-02 → 7B | Tenant draft, licensing and evidence, protected Storage | Retry/no orphans; preactivation config only; activation/initial admin login works for single clinician |
+| HOS-02 · HOS-SPEC-001 | A · progressive branch setup, contacts/media/location, departments, hours, closures, schedules, optional cabins/devices | H · scoped Administrator; SA · approved reviewer | HOS-01 → 7B/7C, 6F | Related configuration, protected evidence; no facilities module | Configuration and isolated branches; material changes controlled; optional hardware not required |
+| HA-01 · HA-SPEC-001 | A · manage scoped hospital operations, staff, capacity, approved schedules and independent leave/attendance | H · active Administrator | FLE-02/HOS-01 → 7C, 7K | Staff/schedule history, operations/finance grants separate | Routine self-scheduling permitted only as authorized; independent attendance/leave, no self-grant/financial correction |
+| DOC-01 · DOC-SPEC-001 | A · professionally verified Doctor, assigned queue/consultation, own reports | H · active verified Doctor | FLE-03/CON-01 → 7C/7G/7H/7K | Preserve doctor assignments; access medical data by care context only | Verify credential scope, constrained pause/recall/note and own report, no unrelated care access |
+| REC-01 · REC-SPEC-001 | A · walk-ins, consented assistance, arrival/slips, separately authorized cash and own activity | H · Receptionist/approved collector | RBA-02/APP-02/FIN-02 → 7F/7I/7K | Actor and owner separate; data minimized and collection rights independent | No impersonation, duplicate arrival or cross tenant; restricted own exports only |
+| PAT-01 · PAT-SPEC-001 | V/A/H · minimal phone-first fields, prefer-not-to-say/privacy delta, progressive optional profile | P · owner | SES-03/GLB-02 → 5E, 6C, 7D | Patients/acknowledgements and separate response semantics; restricted contact | Genuine SMS/TOTP regression; all mandatory fields and optional alternatives; no unnecessary documents/photos |
+| PAT-02 · PAT-SPEC-001 | A · optional patient-reported medical profile, provenance, family/guardian/booking rights | P · owner/delegate; H · authorized clinician | RBA-02 → 7D/7G | Patient/family relations and restricted sensitive data; distinguish unknown allergy | Show source/verification; adult booking cannot read medical; deny wrong relationship |
+| PAT-03 · PAT-SPEC-001 | A · favourites, Digital Patient Card, histories, opt-in travel/location fallback | P · owner; H/Scn · narrowly approved verifier | RBA-03/APP-02 → 7D/7F/7H/7K | Scoped preference/identifier/projection; no QR-as-auth | Own history and revocation; no location-only arrival; favourite availability consistent |
+| PAT-04 · PAT-SPEC-001 | A/H · non-smartphone paths, Senior Citizen Mode 60+ and accessibility for all, low-data | P · users; H · scoped assistance | GLB-02/REC-01 → 6C/6G, 7F, 9B | Minimal preferences, essential access and security preserved | Keyboard/AT, native speaker and constrained-network tests; print/manual fallback |
+| FLE-01 · FLEX-SPEC-001 | A · verified staff identity, multiple branch memberships and individually approved roles | H · assigned staff/admin; SA · administrator approver | SES-01 → 5C, 7C | Add membership/grants and scoped employee-ID constraints; retain staff/doctor references | All valid role combinations, single clinic, no tenant collisions or guessed identity merges |
+| FLE-02 · FLEX-SPEC-001 | A · secure switching, no union, context/cache/subscription invalidation, account/member/role revocation | H · one active role | FLE-01/RBA-01 → 5C, 6D | Versioned authoritative context; scope/expiry not client-only | Signed old/new context and concurrent switch/revoke, stale subscriber and cache denials |
+| FLE-03 · FLEX-SPEC-001 | A · professional verification, cross-hospital conflict prevention and historical retention | H · scoped manager/Doctor | FLE-01/HOS-01 → 7C | Versioned role/assignment lineage and schedules, no destructive cascade | Competing schedules rejected; deactivation revokes right without deleting appointments/audit |
+| SES-01 · SESSION-SPEC-001 | V/A · signed Supabase issuer/binding preserved; private staff PIN 8–16/TOTP, 120-min idle/16-h max/5-min recent | H · staff | FLE-01/02 → 5C/5D/5E | Existing binding plus controlled session policy; no passive renewals | Boundaries, role switch, active vs passive touch, accepted staff login/session/refresh regression |
+| SES-02 · SESSION-SPEC-001 | V/A/H · private platform ID/password/TOTP, 8-h max/5-min idle/2-min recent | SA · named operator | SA-01 → 5C/5D/5E | Retain native identity and session/credential versions | Accepted regression; test expired/inactive and sensitive actions before hosted sign-off |
+| SES-03 · SESSION-SPEC-001 | V/A/H · SMS 4 requests/8 attempts per 10 min, 30 s cooldown, 8 h/explicit up to 30 days; TOTP once enrolled | P · owner | Accepted 5B → 5C/5E | Exact native session/factor binding, no native AAL2 claim | Genuine signed Data API denial, OTP limits and prior enrollment/confirm/replay/invalid/removal lifecycle |
+| SES-04 · SESSION-SPEC-001 | A/H · independently verified human recovery, secure re-enrollment, no SMS-only bypass | P/H/SA · assigned recovery authority | SES-01–03, RBA-04 → 5D/5E | Protected evidence, key custody and old-session invalidation | Recovery denial, partial failures/retries, rotation, revoke and operational restore drill |
+| RBA-01 · RBAC-SPEC-001 | V/A · enforce active role/tenant/state in server and RLS, minimal grants | All · scoped users | SES-01/FLE-02 → 5C/5D/5E | Auth predicates, approved functions, caches and context | Signed portal/Data API matrices across wrong tenant/role/session; no permissions union |
+| RBA-02 · RBAC-SPEC-001 | A · patient/family ownership, assisted consent, clinical scope and paid access | P/H/SA · owner/delegate or approved actor | PAT-02/BOO-02/CON-02 → 5C, 7D–7I | Relationship, resource action and entitlement checks; clinical scope separated | Adult booking vs clinical denial, assisted actor trace, no data without payment entitlement |
+| RBA-03 · RBAC-SPEC-001 | A/H · optional revocable device leases, QR checks and Realtime rights | Dsp/Scn · stations; H/P · scoped actors | RBA-01 → 5C/5E, 6F, 7F/7H | Scope and revoke channels/leases; anonymous safe projections | Old socket/QR/lease denied; manual path and reconnect/cache evidence |
+| RBA-04 · RBAC-SPEC-001 | A/H · independent privileged approvals, financial correction, exceptional medical access | SA · named distinct actors; H · restricted collector | SA-01/FIN-02/03 → 5D, 7B/7I/7K | Audit, time limit/scope and authorization evidence; no routine bypass | Deny self-approval/wrong role; audit recent auth, expiry and minimum scope |
+| BOO-01 · BOOK-SPEC-001 | A · three lanes ₹20/₹20/₹0, voluntary upgrade unchanged queue and visit | P/H · patient or scoped staff | APP-01/02, FIN-01/02 → 7E–7I | Independent visit/queue/payment/entitlement, fee-free consultation DTOs | Verified upgrade preserves ID/token/order/arrival; ₹0 no treatment disadvantage |
+| BOO-02 · BOOK-SPEC-001 | A · paid private tracking/ETA/travel, no charges on registration/family/card/history/simple follow-up | P · owner; H/Dsp · scoped ops/public | RBA-02/FIN-01/02 → 7D, 7H/7I/7J | Scoped entitlement; public safe projection and printable tokens | Entitled and regular lanes compared; no leaks, no accidental fee or queue priority |
+| PAY-01 · PAY-SPEC-001 | A/H · inline warning, mandatory cancellation confirmation, non-refund on voluntary cancel/no-show, exception only | P · owner; SA · independent finance | APP-03/FIN-03 → 7E/7I/10B | Cancellation cause and auditable correction; no hospital approval | No checkbox/pop-up/extra step, no ordinary voluntary refund, professional commercial review |
+| APP-01 · APPT-SPEC-001 | A · same-day/2 h opening and five-min hold, 3–10 min limits, max three unresolved, duplicate guard | P/H · owner/authorized Receptionist | HOS-02/PAT-02 → 7E | Local consultation date, hold/capacity constraints | Midnight/near opening, expiry and concurrent unresolved limit/active duplicate tests |
+| APP-02 · APPT-SPEC-001 | A · atomic daily tokens 001+, no reset by shift/reuse; manual or scoped QR arrival, no GPS | H/Scn/P · authorized actor as applicable | APP-01/RBA-03 → 7E/7F | Daily assignment counter, nonce/arrival state | Competing calls allocate unique tokens and check in once, revoked/wrong tokens denied |
+| APP-03 · APPT-SPEC-001 | A · separate visit/queue/payment/entitlement; no voluntary reschedule; authorized free replacement with consent | P/H · parties scoped | APP-01/BOO-01 → 7E/7F/7I | Link replacements safely without second charge; preserve history | No reschedule bypass, patient consent, source/replacement idempotent, follow-up not advance booking |
+| QUE-01 · QUEUE-SPEC-001 | A · one doctor/session queue, fair priority and recommended/approved capacity, 30% default walk-in | H · approved admin/operations | HA-01/APP-01 → 7C/7E/7H | Capacity holds and queue order independent of money | Simultaneous walk-in/online fairness, configurable reservation and audited adjustments |
+| QUE-02 · QUEUE-SPEC-001 | A · missed grace 5 min (2–15), actual call clock, ordered multiple recalls | H · authorized queue actor | APP-02/CON-01 → 7G/7H | Versioned calls, grace/recall events | No reorder by payment, FIFO of verified recalls after active/valid calls, race and session closure |
+| QUE-03 · QUEUE-SPEC-001 | A · pause/resume, occupancy, congestion and recalculation | H · authorized operations, assigned Doctor | HOS-02/CON-01 → 7C/7G/7H | Authoritative occupancy and operational events | Conflict and stale event rejection, audited manual corrections, automatic refresh |
+| QUE-04 · QUEUE-SPEC-001 | A · range/uncertainty, both lanes, learned timings and sparse fallback, travel buffer 20 min | P · entitled owner; H · scoped ops | CON-01/BOO-02 → 7H, 8, 9B | Operational samples and freshness; no clinical payload | Error, coverage and availability with sparse/history and actual durations, no exact-time claim |
+| QUE-05 · QUEUE-SPEC-001 | A/H · VWR, public-safe display, 2 s normal/10 s fallback, degraded read-only + manual reconciliation | P/H/Dsp · entitled owner, authorized staff or safe viewer | RBA-03/QUE-01/FIN-01 → 7H/7L/9B | Distinct private/public read surfaces and versioned recovery | Payload negative, time/latency measured under load, outage reconciliation test |
+| CON-01 · CONSULT-SPEC-001 | A · arrival, call, identity, start/end/time, short note and recommendation | H · verified assigned Doctor | APP-02/DOC-01 → 7G/7H/7J | Atomic consult/event timing and restricted notes | Correct transitions and queue updates; note required except any future expressly approved exception |
+| CON-02 · CONSULT-SPEC-001 | A/D · restricted note and audited corrections; operational history and simple reminders only | H · treating Doctor; P · own safe history | RBA-02/CON-01 → 7G/7J/7K | Protect note/source history from ordinary admin/exports/external payloads | Verify correction integrity, privacy and absence of deferred clinical modules |
+| FIN-01 · PAYMENT-SPEC-001 | A · gateway-independent Razorpay UPI, dynamic QR/link, ₹20 incl taxes/no surcharge, payment verification, receipts | P/H · customer/scoped capture; server verifier | BOO-01/APP-01 → 7I | Integer paise, signed verified merchant/order/amount/INR/appointment/capture/eligibility | Duplicate, delayed, missing and reordered callbacks; no double charge/fulfilment, wrong payload denied, PDF receipt |
+| FIN-02 · PAYMENT-SPEC-001 | A/H · authorized cash hospital and collector, receipt, immutable ledger/remittance/bank proof | H · scoped collector; SA · authorized finance | RBA-04/REC-01 → 7I/10B | Separate collection/settlement events and balances; no credentials/revenue split | Role/tenant/explicit received check, receipt, no remittance double count, authorized agreements |
+| FIN-03 · PAYMENT-SPEC-001 | A/H · daily reconciliation, support and exceptional corrections | SA · independently authorized finance/support; H · restricted own data | FIN-01/02/PAY-01 → 7I/7K/10B | Ledger corrections append/audit, restrict access, no card/UPI PIN/banking secrets/OTP | Daily totals and failed/duplicate/amendment events reconcile, exception review and reviewer authorization |
+| NOT-01 · NOTIFY-SPEC-001 | A/D · MSG91 SMS, Web Push and in-app; no promotion or initial WhatsApp | All as applicable · scoped recipient/operator | SES-03/GLB-02 → 7J/10C | Verified job/provider/template/preferences, MSG91 not issuer | Consent, expiry, minimal payload and callbacks, no WhatsApp launch dependency |
+| NOT-02 · NOTIFY-SPEC-001 | A · 5/3/next/called, ≥15 min delay, prepare/depart, follow-up day-before/open reminders | P · authorized entitled recipient where required | QUE-04/CON-01/BOO-02 → 7J | Distinct critical/security versus entitled job state, deduplication | Exact thresholds/timing, stale/suppression, essential notices without paywall |
+| NOT-03 · NOTIFY-SPEC-001 | A/H · persistent jobs, signed callbacks, secure links, max 3 retries, <₹1 target and exceptions | P/SA/H · scoped workers/users | NOT-01/02 → 7J/7K/10C | Jobs, templates and costs; no medical/notes in messages | Replay/callback, retry/expiry, locale, cost and operational verification |
+| REP-01 · REPORT-SPEC-001 | A · scoped dashboards, periods/defaults, doctor/department filters | P/H/SA · owner/appropriate role | RBA-04/QUE-03/FIN-03 → 7K | Row/aggregation and masked identifiers by default | Today/current-month defaults, all spans and scoped direct access; no note/medical content |
+| REP-02 · REPORT-SPEC-001 | A · wait/capacity/attendance/prediction, booking and finance/notification/support/onboarding metrics | H/SA · authorized analytics; P · own history | Verified domain events → 7K | Metric definitions reconciled to unique appointment and ledger sources | Mean/median/P90 and distribution/coverage, refresh, no double counting or staff rankings/incentives |
+| REP-03 · REPORT-SPEC-001 | A/H · live reports, daily/monthly summaries, PDF/Excel/CSV exports | H/SA · scoped report actor; P · own access only | REP-01/02 → 7K/9C | Authorized and expiring exports, protect sparse cohorts; independent detailed access | Own Reception activity/cash only, tests for tenant, masked data and expiry across formats |
 
-| ID | V1 Feature | V2 Requirement | Database Entity | API Endpoint | UI Page | Milestone | Acceptance Criteria | Planned Test |
-|----|-----------|---------------|----------------|-------------|---------|-----------|--------------------|--------------|
-| REQ-001 | Patient phone OTP login | Patient auth with OTP | patients table, app_sessions | POST /api/patient/auth | /patient/login | Milestone 1 | OTP sent via SMS, session created, redirect to workspace | Unit + Integration + E2E |
-| REQ-002 | New patient registration | Profile creation with DPDP consent | patients table, family_members | POST /api/patient/auth (CREATE_PROFILE) | /patient/profile | Milestone 1 | Full name, age, gender, blood group, consent recorded | Unit + Integration + E2E |
-| REQ-003 | Doctor search & discovery | Doctor search API with filters | doctors table, hospital_id index | GET /api/patient/directory | /patient/search | Milestone 1 | Search by name, specialty, city; pagination | Integration + E2E |
-| REQ-004 | Live queue booking | Next available token booking | appointments table, reservations | POST /api/appointments | /patient/book/[doctorId] | Milestone 2 | Atomic reservation via reserve_checkout RPC, QR generated | Integration + Load |
-| REQ-005 | Family member booking | Book for dependents | family_members table, appointments | POST /api/appointments (familyMemberId) | /patient/book/[doctorId] | Milestone 2 | Family member linked, appointment created | Integration |
-| REQ-005b | Booking fee payment | Razorpay hosted checkout | payments table, appointments | POST /api/appointments + /api/payments | /patient/book/[doctorId] | Milestone 2 | ₹20 fee, payment verified, QR generated | Integration + Load |
-| REQ-006 | WhatsApp/SMS confirmation | Notification adapters | notifications table, queue_positions | POST /api/notifications/follow-up | /patient/queue/[id] | Milestone 2 | SMS/WhatsApp sent with token, doctor name, QR link | Integration |
-| REQ-007 | Live queue tracking | Real-time queue status | queue_positions, appointments table, Realtime | GET /api/queue/[doctorId] | /patient/queue/[id] | Milestone 2 | 30s polling + Realtime updates, wait time, leave-home-by | E2E + Load |
-| REQ-008 | Leave-home-by time | Travel estimate + buffer | queue_positions, calculations | GET /api/queue/[doctorId] | /patient/queue/[id] | Milestone 2 | Google Maps API integration, estimated call time | Integration |
-| REQ-009 | QR code for check-in | HMAC-signed QR payload | appointments.prescription/qr_payload, app_sessions | POST /api/scan | /scan/[doctorId] | Milestone 2 | HMAC-SHA256 verification, doctor match, slot date match | E2E + Security |
-| REQ-010 | Appointment history | Patient appointment views | appointments table, patient_id index | GET /api/appointments | /patient/appointments | Milestone 3 | Tabs: Upcoming/Past/Cancelled, enriched with doctor/hospital | Integration + E2E |
-| REQ-010b | Profile management | Edit patient profile | patients table, communication_prefs | GET/POST /api/patient/profile | /patient/profile | Milestone 3 | Full name, age, gender, blood group, privacy consent | Integration |
-| REQ-010c | Family member management | Add/view dependents | family_members table, appointments | POST/GET /api/patient/profile (ADD_FAMILY) | /patient/profile | Milestone 3 | Add/remove spouse/child/parent, linked to patient | Integration |
-| REQ-011 | Digital forms | Consent and medical history | digital_forms table | GET /api/dashboard/forms | /dashboard/forms | Milestone 3 | Consent form, medical history form, hospital-scoped | Integration |
-| REQ-012 | Hospital staff login | PIN-based authentication | staff_accounts, app_sessions | POST /api/hospital/auth | /hospital/login | Milestone 1 | PIN 6-16 digits, scrypt hashed, rate limited (8/10min) | Integration + Security |
-| REQ-013 | Hospital dashboard KPIs | Dashboard KPI metrics | appointments, appointments table aggregated | GET /api/dashboard/overview | /dashboard | Milestone 2 | Total appointments, in-consult, waiting, completed, revenue | Integration |
-| REQ-014 | Doctor queue table | Doctor queue table with state | appointments table, doctor_schedules | GET /api/dashboard/overview | /dashboard/consultation | Milestone 2 | Current/next token, waiting count, status badges | Integration + E2E |
-| REQ-015 | Device status monitoring | Device heartbeat monitoring | hospital_devices table, app_sessions | GET /api/dashboard/devices | /dashboard | Milestone 2 | Scan/Display status, ONLINE/OFFLINE, last heartbeat | Integration |
-| REQ-016 | Walk-in registration | Receptionist walk-in flow | appointments, family_members, hospital_devices | POST /api/dashboard/reception/walk-in | /dashboard/reception | Milestone 2 | Name, age, gender, blood group, phone, doctor selection | E2E |
-| REQ-016b | Walk-in linking | Link walk-in to patient | family_members, appointments | POST /api/patient/profile (CLAIM_WALK_IN) | /patient/profile | Milestone 3 | Walk-in receipt (WIxxxxxx), linked to existing patient | Integration |
-| REQ-016c | Walk-in cash payment | Cash payment assumed | payments table, appointments | Implicit in walk-in flow | /dashboard/reception | Milestone 2 | Payment status PENDING, amount 0, method CASH | Integration |
-| REQ-016d | Patient check-in | QR or manual check-in | appointments (state transition) | POST /api/scan, appointments/{id} PATCH | /dashboard/consultation, /scan/[doctorId] | Milestone 3 | State: BOOKED/CHECKED_IN → IN_CONSULT, consultation start time recorded | E2E |
-| REQ-017 | Doctor console | Doctor consultation view | appointments, prescriptions, audit_logs | GET /api/dashboard/consultation | /dashboard/consultation | Milestone 3 | Current patient, queue sidebar, state transitions (START/COMPLETE/SKIP/NO-SHOW), prescription form | E2E |
-| REQ-016e | State transitions | Enforced state machine | appointments.state, prescriptions | POST /api/dashboard/doctor/queue-action, transition_clinic_visit RPC | /dashboard/consultation | Milestone 3 | BOOKED→CHECKED_IN→IN_CONSULT→COMPLETED, auto-complete prev, duration tracking | Integration + E2E |
-| REQ-016f | Prescription entry | Structured prescription data | prescriptions table, appointments | POST (implicit in COMPLETE) | /dashboard/consultation | Milestone 3 | Diagnosis array, medications (name/dosage/frequency/duration), advice, follow-up date | Integration |
-| REQ-017 | Staff management (Admin) | Admin staff CRUD | staff_accounts table | GET/POST/PATCH /api/dashboard/staff | /dashboard/staff | Milestone 3 | Add/remove/reactivate staff, PIN reset, profile update, attendance toggle | Integration |
-| REQ-017b | PIN reset (Admin) | Admin resets staff PIN | staff_accounts.pin_hash, credential_version rotation | POST /api/admin/staff (UNLOCK_SIGN_IN) | /dashboard/staff | Milestone 3 | New PIN 8-16 digits, sessions revoked, credentials rotated | Security + Integration |
-| REQ-018 | Hospital settings (Admin) | Hospital settings CRUD | hospitals table, clinic_holidays, digital_forms | GET/PATCH /api/dashboard/settings | /dashboard/settings | Milestone 3 | Hospital hours, contact info, holidays, digital forms (consent, medical history) | Integration |
-| REQ-018b | Digital forms (Admin) | Admin forms CRUD | digital_forms table | GET/PATCH /api/dashboard/forms | /dashboard/settings | Milestone 3 | Consent form, medical history form, active/inactive toggle | Integration |
-| REQ-019 | Cabin display board | Real-time display board | appointments table, Realtime subscriptions | GET (public, no auth) | /display/[doctorId] | Milestone 3 | Current token, next 5 tokens, waiting count, doctor info, status badges, 5s auto-refresh | E2E + Performance |
-| REQ-020 | Scan kiosk | Cabin QR scan kiosk | appointments, app_sessions, QR verification | POST /api/scan | /scan/[doctorId] | Milestone 3 | HMAC verification, doctor match, slot date = today, not expired, auto-complete prev IN_CONSULT, welcome message | E2E + Security |
-| REQ-021 | Super-admin authentication | Super-admin login | admin credentials, app_sessions | POST /api/admin/auth | /admin/login | Milestone 1 | Email + PIN (12+ digits), MFA TOTP, session created, login link generated | Security + Integration |
-| REQ-022 | Hospital onboarding | Hospital onboarding wizard | hospitals table, staff_accounts, appointments | POST /api/hospitals | /admin | Milestone 1 | Hospital name, city, state, phone, admin name/email/PIN, success with adminStaffId, login link | Integration + Security |
-| REQ-023 | System monitoring | Network stats display | Dashboard stats (hardcoded counts per V1) | N/A (display only) | /admin | Milestone 3 | Hospitals count, doctors count, consultations count, platform health % | Static display |
-| REQ-022b | Staff account creation (Admin) | Create staff accounts | staff_accounts table, linked doctor | POST /api/admin/staff | /admin → Staff Sign-In | Milestone 3 | Hospital ID, doctor ID (for doctors), name, PIN 8-16 digits, role, success with ID | Integration + Security |
-| REQ-024 | Display board (public) | Public cabin display | appointments table, Realtime | GET (public, no auth required) | /display/[doctorId] | Milestone 3 | Full-screen, large token number, next 5 tokens, doctor name/spec/cabin, status badges (ACTIVE/DELAYED/PAUSED/OFFLINE), 5s auto-refresh | E2E + Performance |
-| REQ-025 | Scan kiosk (public) | Public QR scan kiosk | appointments, app_sessions | POST /api/scan (public) | /scan/[doctorId] | Milestone 3 | QR code scanner, manual token entry fallback, welcome message "Welcome, Token #X! Please proceed inside.", auto-complete previous IN_CONSULT patient | E2E + Security |
-| REQ-025b | Doctor pause/delay | Doctor pause and delay toggle | doctors.is_paused, doctors.delay_minutes, staff_accounts | PATCH /api/dashboard/doctor/queue-action | /dashboard/consultation | Milestone 3 | Toggle isPaused, set delayMinutes, real-time update to queue | Integration |
-| REQ-026 | Attendance tracking | Staff attendance tracking | staff_accounts.present_today, last_attendance_at | PATCH /api/dashboard/staff | /dashboard/staff | Milestone 3 | Present today toggle, last attendance timestamp, admin view | Integration |
-| REQ-027 | Payment and refunds | Payment flow and refunds | payments table, appointments.payment_status, refunds | POST /api/payments/webhook, /api/payments/reconcile | /dashboard, /patient | Milestone 4 | Booking fee (₹20) Razorpay integration, refunds, pending limit (3 per patient), webhook signature verification | Integration + Security |
-| REQ-028 | Notifications | Post-consultation notifications | notifications table, queue_positions | POST /api/notifications/follow-up | Various patient pages | Milestone 4 | SMS/WhatsApp/Push follow-up reminders, 24h before follow-up, booking confirmation, delay alerts | Integration |
-| REQ-029 | Digital forms | Consent and medical history | digital_forms table, prescriptions | GET /api/dashboard/forms, POST in workflow | /dashboard/forms, /patient/profile | Milestone 3 | Consent form (DPDP Act DPDP DPDP), medical history form, hospital-scoped active/inactive toggle | Integration |
-| REQ-030 | Multi-hospital doctor | Doctor across hospitals | staff_accounts (hospital_id FK), appointments (hospital_id FK), doctor_schedules | All hospital-scoped queries | /dashboard, /patient | Milestone 4+ | Doctor works at multiple hospitals, separate schedules/queues per hospital, unified console view | Integration + Security |
-| REQ-031 | Audit trail | Clinical audit trail | audit_logs table, all CRUD operations | All API endpoints (audit logging) | All portals | Milestone 4 | Every CRUD operation logged with hospital_id, user_id, role, action, entity_type, entity_id, old_state, new_state, metadata, ip_address, user_agent, request_id; immutable | Security + Integration |
-| REQ-032 | Data retention | Data retention and deletion | All tables with deleted_at, retention policies | N/A (design-time) | N/A | Milestone 4+ | 10-year clinical record retention, patient PII anonymization after retention, audit log preservation, soft-delete vs hard delete | Security + Compliance |
+## Additional features and unresolved scope
 
----
+The [feature register](../V2_APPROVED_FEATURE_REGISTER.md) supplies all 19 original IDs with portals, roles, dependencies, data/security effects and evidence. Each is approved, not delivered. Original feature 20 is **D**; other exclusions there are **D** or **X**, not backlog implementation authority. Design choices are **P** unless approved in [the decision register](../V2_REQUIREMENTS_ROADMAP_REVISION_REPORT.md#outstanding-decisions-and-risks); hosted/security/native-speaker evidence is **H**. Earlier draft-only REQ-ADD-001–020 numbers are retired; map via feature names, not matching numerals.
 
-## 2. Verified Bug Fixes Traceability
+## Historical baseline ID crosswalk
 
-| Fix ID | V1 Issue | V2 Implementation | Database Entity | API Endpoint | UI Page | Acceptance Criteria |
-|--------|----------|-------------------|----------------|-------------|---------|---------------------|
-| FIX-001 | Hardcoded doctor PIN '123456' | Require unique PIN at doctor creation; PIN+TOTP mandatory | staff_accounts.pin_hash, credential_version | POST /api/doctors, POST /api/admin/staff | /dashboard/staff | PIN '123456' rejected; new PINs required; TOTP enrolled |
-| FIX-002 | PIN hash in StaffMember type | Separate StaffListItem type without pinHash | staff_accounts, types | GET /api/dashboard/staff | /dashboard/staff | pinHash removed from response type; internal type still has it (code smell) |
-| FIX-003 | Missing await in auth check | `await` added before `getSession(req)` in all routes | N/A (code fix) | All API route handlers | N/A | `await getSession(req)` present in all handler openings |
-| FIX-004 | Mock DB accessible in prod | Hard block when `USE_MOCK_SERVICES !== 'false'` regardless of NODE_ENV | N/A (architecture) | N/A | N/A | Mock DB unusable in production; runtime assertion in API routes |
-| FIX-005 | Non-transactional onboarding | `register_hospital` RPC with explicit transaction | hospitals, staff_accounts | POST /api/hospitals | /admin | Transactional: both hospital + staff inserted atomically; rollback on failure |
-| FIX-006 | Schema drift mock vs prod | Single source of truth; mock implements same interface as Supabase | N/A (design change) | N/A | N/A | Mock/prod schema alignment; mock implements all Supabase fields/types |
-| FIX-007 | Service-role bypasses RLS | RLS on ALL tables; service-role only for explicit RPCs | All 27 tables RLS + explicit RPCs | All API routes | N/A | RLS policies on all tables; service-role client used only in designated RPCs |
-| FIX-009 | Missing database indexes | Partial indexes with `WHERE deleted_at IS NULL` | All query-dependent indexes | N/A (design-time) | N/A | Partial indexes created; all main queries use partial indexes |
-| FIX-010 | Cascading delete risk | Soft-delete (`deleted_at`) pattern, no CASCADE on clinical data | All clinical tables have `deleted_at` | N/A (design-time) | N/A | No `ON DELETE CASCADE` on clinical tables; `deleted_at` used instead |
-| FIX-011 | No CSP headers | Comprehensive CSP in next.config.ts | N/A (code fix) | N/A | N/A | CSP header present in all responses |
-| FIX-012 | Environment validation gaps | `assertProductionConfiguration()` called at startup | N/A (code fix) | N/A | N/A | Startup validation present; exits if critical env vars missing |
+The [accepted Phase 1 requirements snapshot](https://github.com/sahillwankhade/OCAIS-V2/blob/417ccdaa1d78fa90d5b6e4fb07889b5bb134214f/docs/V2_REQUIREMENTS.md) preserves original wording and stable IDs. The following crosswalk preserves coverage/lineage, not superseded implementation hypotheses. Status, role, phase and evidence are those of the mapped current rows. Colon denotes the shared prefix; numbers and ranges expand to literal three-digit IDs.
 
----
+| Legacy requirements | Current mapping |
+| --- | --- |
+| REQ-NF:001-010 | GLB-01/03 · separate V2 foundation and release |
+| REQ-SEC:001,006,007,009 | SES-01–04/RBA-01 · signed identities and assurance |
+| REQ-SEC:002-005,011,018,019 | RBA-01–04/FLE-01–03 · tenant/role/resource/station boundaries |
+| REQ-SEC:008,012-014,020 | GLB-02/03/RBA-01 · safe inputs, responses and headers |
+| REQ-SEC:010,015-017,021 | GLB-03/RBA-04 · audit, secret boundaries, no production mocks |
+| REQ-PERF:001-007,009 | GLB-03/QUE-04/REP-03 · measured performance and database integrity |
+| REQ-PERF:008,010 | GLB-03 · restore, operational readiness and redaction |
+| REQ-MAINT:001-007 | GLB-01/03 · maintainability and typed migrations |
+| REQ-F-PAT:001-002 | PAT-01/SES-03–04 · registration, assured access, recovery |
+| REQ-F-PAT:003,011-013 | PAT-01–04 · profiles, discovery and history |
+| REQ-F-PAT:004-006 | BOO-01–02/APP-01–02 · checkout and ownership |
+| REQ-F-PAT:007,009 | NOT-01–03/QUE-05 · delivery and guidance; initially no WhatsApp |
+| REQ-F-PAT:008,010 | APP-02/RBA-03/QUE-05 · QR and safe projections |
+| REQ-F-PAT:014 | PAT-01/02, CON-02 · privacy acknowledgements and restricted optional history; general clinical forms deferred |
+| REQ-F-PAT:016 | PAT-01/02, REC-01, SES-04 · authorized walk-in linkage; historical ownership requires verified human-assisted recovery |
+| REQ-F-PAT:015 | PAT-01/GLB-02 · profile/accessible experience |
+| REQ-F-HOS:001-003,018 | SES-01/02/04/FLE-01 · staff login and reviewed recovery, not unilateral PIN reset |
+| REQ-F-HOS:004-005,010-013,015-016 | HA-01/DOC-01/CON-01/QUE-02–04 · operational console and transitions |
+| REQ-F-HOS:006,021-022 | RBA-03/QUE-05 · optional restricted stations |
+| REQ-F-HOS:007-009 | REC-01/APP-02 · walk-in, linkage and eligible arrival |
+| REQ-F-HOS:014,020 | CON-01–02 · deferred prescriptions/forms; no launch implementation |
+| REQ-F-HOS:017,019,023 | HA-01/FLE-01–03 · staff, schedules and independently approved corrections |
+| REQ-F-ADM:001 | SA-01/SES-02 · named platform operator authentication |
+| REQ-F-ADM:002-003,005 | SA-02/HOS-01–02 · onboarding and oversight, not platform-only ordinary hiring |
+| REQ-F-ADM:004 | SA-02/GLB-03/REP-01–03 · permitted platform monitoring |
+| REQ-F-RT:001-002 | RBA-03/SES-01/QUE-05 · verified issuer and Realtime |
+| REQ-F-RT:003-006 | NOT-01–03 · delivery, follow-ups and deferred WhatsApp |
+| REQ-F-PAY:001-005 | BOO-01–02/PAY-01/FIN-01–03 · fee, reservation, events and reconciliation |
+| REQ-PRO-H01, REQ-PRO-D01, REQ-PRO-P01, REQ-PRO-S01 | HOS-01–02/DOC-01/PAT-01–02/FLE-01–03 · data-minimized profiles |
+| REQ-FEE-001 | BOO-01/PAY-01/FIN-01–03 · fee and retirement |
 
-## 3. Missing V1 Features in V2
+## Legacy traceability crosswalk
 
-| V1 Feature | Status | Notes |
-|-----------|--------|-------|
-| Lab results integration | ❌ Missing | No lab integration in V1 or V2 |
-| Insurance claims | ❌ Missing | No billing module in V1 or V2 |
-| Pharmacy integration | ❌ Missing | No e-prescription module |
-| Telemedicine/video consultation | ❌ Missing | Not in V1 scope |
-| Analytics/reports (beyond daily KPIs) | ⚠️ Basic | Only daily KPIs in V1 |
-| Multi-clinic doctor (doctor at multiple hospitals) | ❌ Missing | V1: doctor tied to single hospital; V2: planned but Requires Approval |
-| Appointment reminders (pre-visit) | ⚠️ Partial | Only follow-up reminders in V1 |
-| Data export (GDPR/DPDP) | ❌ Missing | No export functionality in V1 |
-| Soft delete/archive | ❌ Missing | V1: CASCADE deletes only |
-| Audit log viewing (public) | ⚠️ Partial | Admin only via dashboard |
+Use the canonical requirement above, not old Milestones 1–4 or hypothetical API names. The duplicate legacy REQ-017 is disambiguated by its requirement label. No alias is a new approval.
 
----
+| Historical matrix IDs | Current requirement mapping |
+| --- | --- |
+| REQ-001, 002, 003 | REQ-F-PAT-001, 002, 003 respectively |
+| REQ-004, 005, 005b, 006, 007, 008, 009 | REQ-F-PAT-004, 005, 006, 007, 008, 009, 010 respectively |
+| REQ-010, 010b, 010c, 011 | REQ-F-PAT-011, 012, 013, 014 respectively |
+| REQ-012, 013, 014, 015 | REQ-F-HOS-001/003, 004, 005, 006 respectively |
+| REQ-016, 016b, 016c, 016d | REQ-F-HOS-007, 009, REQ-FEE-001 (now BOO-01/FIN-02; scoped cash approved), REQ-F-HOS-008 respectively |
+| REQ-016e, 016f, REQ-017 (doctor console), REQ-017 (staff management), 017b | REQ-F-HOS-011, 014, 010, 017, 018 respectively |
+| REQ-018, 018b, 019, 020 | REQ-F-HOS-019, 020, 021, 022 respectively |
+| REQ-021, 022, 022b, 023 | REQ-F-ADM-001, 002, 005, 004 respectively |
+| REQ-024, 025, 025b, 026 | REQ-F-HOS-021, 022, 016, 023 respectively |
+| REQ-027, 028, 029 | REQ-F-PAY-001–005 and REQ-FEE-001; REQ-F-RT-003–006; REQ-F-PAT-014 and REQ-F-HOS-020 respectively |
+| REQ-030, 031, 032 | FLE-01–03; REQ-SEC-010; REQ-PERF-010 and retention decision D17 respectively |
 
-## 4. Traceability Summary
+## V1 defect prevention
 
-| Metric | Count |
-|--------|-------|
-| Total V1 features mapped | 32 |
-| V1 features with V2 implementation | 28 |
-| V1 features requiring user approval | 4 |
-| V1 features missing from V2 | 4 |
-| Bug fixes mapped | 13 |
-| Requirement IDs assigned | 32 |
-| API endpoints mapped | 60+ |
-| UI pages mapped | 28 |
-| Milestones defined | 5 |
-| Acceptance criteria defined | 32 |
+Source: [V1 known issues](../V1_KNOWN_ISSUES.md), [V1 workflow/route evidence](../V1_WORKFLOW_DOCUMENTATION.md) and owner regression requirements. Existing FIX IDs are retained; only tested slices count as verified. Gates apply to all affected boards, with final actual database integration at 7L/8. Production approval requires zero known release blockers, not a guarantee of defect-free software.
 
----
-
-## 4. Missing Requirement Identification
-
-| Missing from V2 Proposal | Impact | Mitigation Plan |
-|-------------------------|--------|-----------------|
-| Multi-hospital doctor support | High | Requires user approval; staff_accounts per hospital; separate schedules/queues |
-| Data export (GDPR/DPDP) | Medium | Design for future; not in V1 scope |
-| Lab results / pharmacy integration | Low | Out of V1 scope; can be added in Phase 4+ |
-| Advanced analytics | Low | Beyond V1 scope; can be added in Phase 4+ |
-
----
-
-## 5. Traceability Maintenance
-
-| Activity | Frequency | Responsibility |
-|----------|-----------|----------------|
-| Matrix review | Each sprint | Lead developer |
-| Feature addition | Each new feature | Product owner |
-| Bug fix mapping | Each bug fix | QA lead |
-| Acceptance criteria update | Each sprint review | Scrum master |
-
----
-
-*Requirements traceability matrix complete. All 32 V1 features mapped to V2 implementation artifacts.*
+| IDs / defect | Status and actor | Batches / dependencies | Data and security impact | Regression acceptance |
+| --- | --- | --- | --- | --- |
+| FIX-001/002 · default doctor PIN, exposed hash | V: accepted Auth subset; A: future provisioning/API · Hospital/admin | 5D, 7B/7C, 7L · 5A/5B role/session contracts | staff_accounts, credential versions; safe DTOs | Reject weak/default credentials; queue and staff endpoints never include hashes; fresh staff login exercised. |
+| FIX-003/007/013/014 · asynchronous checks, unsafe RLS and station access | V: prior signed human cases; A: future roles/devices | 5C/5D/5E, 7L · existing tenant RLS | Policy and grant review; no privileged fallback; device role boundary | Real signed allow/deny across tenant, role, owner and device; revoke-and-reconnect negatives. |
+| FIX-004/006/012 · mock fallback, schema drift and misconfiguration | V: foundation checks; A/H: real business/release evidence · all | 7A/7L, 8/10 · validated runtime config | Single applied schema, real database integration, no production mock | Required workflows run against actual synthetic DB; release rejects improper settings and mock-only proof. |
+| FIX-005, FIX-REV-001 · incomplete onboarding and new hospital admin cannot sign in | A: business workflow · Super Admin and hospital initial admin | 7B, 7L/8 · provisioning/identity contract | hospitals, staff/membership records and audit; transaction or reconciled states | Inject partial failure, retry and ensure no orphan/duplicate; fresh approved admin authenticates; unapproved tenant not operational. |
+| FIX-REV-002 · new staff cannot sign in and stale sessions after changes | V: existing signed rotation; A: future membership/provisioning lifecycle · Hospital admin/staff | 7C, 7L/8 · 5C scope and 7B | staff_accounts, credential version, sessions | New scoped staff sign in; old role/session rejected immediately on reassignment or deactivation. |
+| FIX-REV-003 · directory not synced and frontend/database mismatch | A: business workflow · Hospital and Patient | 7C/7D/7H, 7L/8 · consistent projections and events | doctors/staff/queue state, safe retries | Authorized create/update/deactivate reflected in all appropriate views; stale event reconnect converges; no mock success. |
+| FIX-008/009 · inconsistent IDs and query performance | A: future proof; V: selected existing constraints · all maintainers | 7A, 8/9 · applied schema | Reuse existing UUIDs/FKs; query-driven indexes, no UUID-v7 conversion mandate | Mixed old/new data retains referential integrity; measure representative selective queries. |
+| FIX-010 · unsafe removal of clinical history | V: selected Phase 4 protection; A: future clinical workflows | 7A/7C/7G, 7L/8 · retention | No destructive clinical cascades from staff/profile actions | Deactivate staff/doctor and retain appointments, forms, prescriptions and audit; verify least privilege. |
+| FIX-011 · browser security headers | A: future review on release surfaces · all | 5D, 6H, 9/10 · trusted ingress | CSP and protection at portal boundaries, no unsafe content | Validate correct headers/behavior across all five production-shaped portal builds. |

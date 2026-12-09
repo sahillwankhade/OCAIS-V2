@@ -1,5 +1,7 @@
 # V2 System Architecture
 
+> Historical Phase 2 planning record. [MASTER-SPEC-001](../V2_REQUIREMENTS.md) controls future product scope, the [master roadmap](./V2_IMPLEMENTATION_ROADMAP.md) controls sequencing, and the [accepted Phase 5 identity contract](../phase-5/V2_AUTH_IDENTITY_CONTRACT.md) describes the verified implementation. See the [compatibility assessment](./V2_FUTURE_DATA_AND_SECURITY_IMPACT.md) for planned amendments. Earlier custom authentication, three-build, exact visual clone and consultation-fee proposals are superseded.
+
 ## Executive Summary
 
 This document defines the complete system architecture for OCAIS V2, a multi-tenant healthcare management platform. The architecture is designed as a **modular monolith** deployed as a single Next.js application with portal-based builds, using Supabase PostgreSQL as the database with Row Level Security (RLS) for tenant isolation.
