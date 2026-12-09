@@ -1,11 +1,11 @@
-# Phase 5 Batch B progress report
+# Phase 5 Batch B completion report
 
-**Status:** local acceptance passed. See the final section and draft PR #3 for exact-commit CI and owner review.
+**Status: engineering accepted by the owner. Hosted rollout and release prerequisites remain open.** See [formal closure](#formal-batch-b-closure--9-december-2026).
 
-## Checkpoint
+## Historical starting checkpoint
 
 - Repository root is C:/Users/Sahil/OCAIS-V2. Batch B changes are in C:/Users/Sahil/.codex/worktrees/phase-5-authentication-security/OCAIS-V2.
-- Branch is codex/phase-5-authentication-security. Local HEAD and open draft PR #3 still point to the approved Batch A commit 839f8f1b57f8196ece7097c5165d80ed422055a3.
+- Branch is codex/phase-5-authentication-security. At this starting checkpoint, local HEAD and draft PR #3 pointed to the approved Batch A commit 839f8f1b57f8196ece7097c5165d80ed422055a3.
 - The thirteen baseline migration files are unchanged. The worktree adds 20261209075634_portal_authentication_state.sql. Hosted Supabase still has twelve applied migrations, ending at 20261209061051.
 
 ## Implemented in the worktree
@@ -127,4 +127,31 @@ All five portal builds ran uncached and passed. Lint and all 14 TypeScript tasks
 
 The earlier offline archive had a valid gzip checksum and 293 tar entries, but predates the patient-factor migration. Existing backups were preserved. The source-only closure archive is tracked with the final delivery evidence. Draft PR [#3](https://github.com/sahillwankhade/OCAIS-V2/pull/3) is the record for the exact implementation commit and CI results; do not merge without owner approval.
 
-No hosted changes, real patients, live SMS, public deployment or Batch C work were performed. Human recovery-policy approval, native-speaker review and assistive-technology review remain open for rollout.
+No hosted changes, real patients, live SMS, public deployment or Batch C work were performed. At that checkpoint, owner recovery-policy direction and human reviews were still pending.
+
+## Formal Batch B closure — 9 December 2026
+
+**Engineering accepted by the owner.** Acceptance applies to implementation commit `8529cc61f96c195253d898ad608065d32a08b453` on `codex/phase-5-authentication-security`. It does not authorize hosted rollout, real patient onboarding, a PR merge, or closure of Phase 5 as a whole. The sections above retain the engineering history; this section governs current status.
+
+[Engineering CI run 48360187480](https://github.com/sahillwankhade/OCAIS-V2/actions/runs/48360187480) passed on that exact implementation commit:
+
+| CI job | Result |
+| --- | --- |
+| Lint & Typecheck | Passed |
+| Unit Tests | Passed |
+| Database Integration Tests | Passed, including signed Auth and authentication Playwright |
+| Build All Portals | Passed, including five builds and five smoke tests |
+| Dependency Review | Passed |
+| Secret Scan | Passed |
+
+The verified total was **94 passed, 0 failed, 0 skipped, 0 not run**: 59 database and signed Auth (54 database and 5 signed/integration), 22 unit, 8 authentication browser, and 5 portal smoke tests. All 15 migrations applied in isolated CI, generated database types matched, and all previously approved Batch A migrations were unchanged.
+
+Phone-only patients use **application-managed TOTP**. Supabase remains responsible for phone OTP and issuing and validating the native session; patient application assurance is bound to the verified native session and active factor version. A valid OTP-only bearer cannot read protected patient data while TOTP is enabled. The application does not claim native Supabase AAL2. This resolves the earlier phone-only provider enrollment incompatibility without depending on native provider TOTP enrollment or an upstream fix. See the [patient MFA decision](./PHASE_5_BATCH_B_PATIENT_MFA_DECISION.md) and [security review](./PHASE_5_BATCH_B_SECURITY_REVIEW.md).
+
+The owner approved human-assisted patient recovery without an SMS-only MFA bypass, hospital-assisted historical record ownership verification, same-hospital administration for staff recovery, platform oversight for hospital administrator recovery, and controlled offline platform operator recovery. All recovery requires identity verification, authorization, an audit record, old-session invalidation, and secure re-enrollment. The [recovery procedures](./V2_MFA_ENROLLMENT_AND_RECOVERY.md) distinguish approved principles from proposed controls and unresolved implementation requirements. No recovery endpoint was authorized by this decision.
+
+Backup integrity is verified, not restoration: the earlier archive passed gzip and inventory checks (293 entries) and was preserved. The closure source archive `Phase5B-20261209-224544-verified-source.tar.gz` matched all 208 source files byte for byte; SHA-256: `aafe42c1d65741e3156699c884f742cbd9927c6545afe4beb65f788af6b8ac36`. A successful, documented restore remains a Phase 5E release gate.
+
+Repository hygiene: the single newly reported trailing-whitespace finding is a 20-space blank line at line 152 of the generated database types. Official Supabase CLI 3.5.0 reproduced it on the isolated schema and matched the committed output exactly after newline serialization. Its output has seven nonempty whitespace-only lines in total. The generated file, generation command, and exact CI diff check were left unchanged; trimming the line by hand would break parity, and introducing a normalization pipeline just for this cosmetic finding is out of scope.
+
+The [security review](./PHASE_5_BATCH_B_SECURITY_REVIEW.md#outstanding-release-and-human-review-requirements) assigns the remaining work to **Phase 5D** (recovery safeguards and procedures, operational security, and key management), **Phase 5E** (hosted verification, backup restoration, and recovery readiness before real onboarding), and **Phase 6** (language and accessibility review). Draft [PR #3](https://github.com/sahillwankhade/OCAIS-V2/pull/3) remains open and unmerged; engineering evidence above is separate from CI for the documentation-only PR-head update. Batch B is ready to hand off to the separate **OCAIS V2 Requirements and Roadmap Revision** checkpoint. That checkpoint has not started here.

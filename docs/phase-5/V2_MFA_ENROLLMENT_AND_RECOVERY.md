@@ -13,3 +13,26 @@
 Reserved Supabase identities use distinct server-assigned hospital or platform aliases. The local Auth database requires a server-managed reservation marker and rejects alias and phone changes or linked non-email identities for these accounts. App metadata is checked at commit so Auth can apply administrator-supplied metadata during its creation transaction. Unmarked principals are never adopted on retry. The invitation and manual authenticator seed are shown only in the authorized exchange and must be delivered without logging.
 
 For manual clinical reconciliation, verify the person through the hospital's approved identity process before linking or amending any historical record. Retain the original clinical record and audit the reviewed association. Platform and patient support teams must refuse recovery if the appropriate identity evidence is unavailable.
+
+## Owner-approved recovery policy
+
+- Loss of a registered patient phone or authenticator requires secure, human-assisted identity verification. SMS OTP alone must never bypass an enabled authenticator.
+- Ownership of a historical patient record requires appropriate hospital-assisted verification.
+- Staff recovery requires an authorized same-hospital administrator. Hospital administrator recovery requires authorized platform oversight. Platform operator recovery requires a controlled offline procedure.
+- Every recovery requires appropriate identity verification, authorization, audit records, old-session invalidation, and secure credential or factor re-enrollment as applicable.
+
+The owner approved these principles, **not** an endpoint, hosted runbook, evidence list, or authorization to onboard patients. The procedures below specify the workflow to finalize and verify in Phase 5D before Phase 5E rollout.
+
+### Procedures to finalize and verify
+
+| Case | Responsible roles | Verification and authorized action |
+| --- | --- | --- |
+| Patient lost phone or authenticator | Authorized recovery staff with the responsible hospital identity verifier; escalation to the designated recovery approver. | Open a case and verify control of the patient identity using an approved process independent of the lost channel. Do not disclose account existence or clinical data before verification. After approval, authorize only the necessary phone or factor change; verify the replacement channel where applicable and require secure factor re-enrollment before restoring protected access. |
+| Historical patient record | Authorized hospital records or registration team and an authorized records reviewer. | Compare the verified identity with the hospital's source record. Escalate duplicates, mismatches, or contested ownership. Preserve the original record, and audit any approved link or correction. Do not link automatically because a phone number or name matches. |
+| Staff credential or factor | Authorized same-hospital administrator. | Verify staff identity, current employment and hospital scope and confirm the request through an approved independent channel. Use only the scoped reset procedure, revoke old sessions and pending recovery artifacts, and require approved credential setup and factor re-enrollment when affected. |
+| Hospital administrator | Authorized platform oversight, with the hospital's designated contact confirming the administrator's current role. | Verify the administrator and the hospital's endorsement independently. Do not permit self-approval or cross-hospital staff recovery to substitute for platform authorization. Require a scoped, audited reset and secure re-enrollment. |
+| Platform operator | Designated offline custodians and an authorized platform approver. | Use an offline identity and authorization process independent of the affected account. Record approval, run only the controlled recovery procedure, invalidate old sessions and affected credentials, and require secure re-enrollment before restoring privileged access. No public self-service recovery. |
+
+**Safeguards for every case:** Assign a case ID. Record verification outcome, authorization, actors, timestamps, affected account and scope, revocations, re-enrollment, and closure. Do not place credentials, authenticator seeds, OTPs, tokens, or unnecessary identity documents in audit records or messages. Deny or escalate incomplete or disputed cases. Use short-lived, single-use recovery artifacts delivered over an approved verified channel. Revoke affected native and app sessions and invalidate stale challenges before restoring access. Failed or ambiguous operations must not grant access; reconcile via the case record and verify that retries cannot restore stale authority. Notify the account holder through an independently verified channel when safe and available.
+
+**Still open:** Phase 5D must approve role assignments, acceptable identity evidence and fallback paths, escalation and dual-control criteria, audit access and retention, and the implementation/test cases needed to verify denial, revocation, retries and re-enrollment. Phase 5E must verify the approved procedures in the authorized hosted environment and confirm operational recovery readiness before any real patient onboarding. See the [security review](./PHASE_5_BATCH_B_SECURITY_REVIEW.md#outstanding-release-and-human-review-requirements).
