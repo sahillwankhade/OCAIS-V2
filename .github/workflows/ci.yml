@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  # Only superseded runs of this CI workflow on the same PR may be cancelled.
+  group: ${{ github.event_name == 'pull_request' && format('ocais-ci-pr-{0}', github.event.pull_request.number) || format('ocais-ci-run-{0}-{1}', github.run_id, github.run_attempt) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   NODE_VERSION: '22.x'
   PNPM_VERSION: '9.0.0'
@@ -151,7 +156,6 @@ jobs:
   build:
     name: Build All Portals
     runs-on: ubuntu-latest
-    needs: [lint-and-typecheck, unit-tests, database-tests]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
