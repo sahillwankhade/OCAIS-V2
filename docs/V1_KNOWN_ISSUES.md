@@ -6,7 +6,7 @@ Documentation of confirmed defects, suspected defects, security concerns, and un
 
 ---
 
-## 1. Confirmed Security Vulnerabilities
+## 1. Security and configuration findings from source inspection
 
 ### 1.1 Hardcoded Default Doctor PIN (HIGH)
 **Location:** `src/app/api/doctors/route.ts:40`
@@ -23,7 +23,7 @@ const pin = '123456'; // Default PIN, can be changed later
 
 ---
 
-### 1.2 Staff PIN Hash Returned in Admin API Response (MEDIUM)
+### 1.2 Staff PIN Hash in Internal Staff Object (MEDIUM)
 **Location:** `src/lib/data/clinic-workspace.ts:10-12`
 ```typescript
 type StaffRow = { id: string; hospital_id: string; full_name: string; role: StaffMember['role']; present_today: boolean; last_attendance_at: string | null; email?: string | null; pin_hash?: string | null; disabled_at?: string | null };
@@ -56,37 +56,16 @@ const session = getSession(req); // Missing await!
 
 **Evidence:** Line 19 calls `getSession(req)` without await. Line 20 accesses `session.role` which would be `undefined` on a Promise.
 
-**Verification:** CONFIRMED - The code at line 19: `const session = getSession(req);` is missing `await`. The subsequent check at line 20: `session && ['doctor', 'receptionist', 'admin'].includes(session.role)` would evaluate `session` as a truthy Promise, but `session.role` would be `undefined`, so `['doctor', 'receptionist', 'admin'].includes(undefined)` is `false`, making the entire condition `false` and the authorization check **does not execute**. This means the hospital access check is **completely bypassed** in production.
+**Verification:** CONFIRMED - The code at line 19: `const session = getSession(req);` is missing `await`. The subsequent check at line 20: `session && ['doctor', 'receptionist', 'admin'].includes(session.role)` would evaluate `session` as a truthy Promise, but `session.role` would be `undefined`, so `['doctor', 'receptionist', 'admin'].includes(undefined)` is `false`, making the entire condition `false` and the authorization check **does not execute**. This condition skips the hospital-scope comparison when evaluated against a Promise.
 
-**Impact:** In production, any authenticated doctor/receptionist/admin can access any hospital's data via the `/api/hospitals` endpoint by providing a `hospitalId` parameter, because the authorization check never triggers.
+**Runtime status:** The missing await is visible in the GET handler. Effective access depends on the request path and downstream controls. Cross-hospital disclosure has not been demonstrated.
 
 **Recommendation:** Add `await` before `getSession(req)`.
 
 ---
 
-### 1.4 Mock Database Accessible in Production (HIGH)
-**Location:** `src/lib/data/mock-db.ts:1053-1070` (Proxy) and multiple API routes
-```typescript
-export function isSupabaseDatabaseEnabled(): boolean {
-  return process.env.USE_MOCK_SERVICES === 'false';
-}
-```
-**Impact:** The mock database is used whenever `USE_MOCK_SERVICES !== 'false'`. The Proxy only throws in `NODE_ENV === 'production'`, but Next.js production builds still run with `NODE_ENV=production` only at runtime. During build time and if `USE_MOCK_SERVICES=true` is set in production, the mock database would be used.
-
-**Evidence:** 
-- `isSupabaseDatabaseEnabled()` returns `true` only when `USE_MOCK_SERVICES === 'false'`
-- The mock DB Proxy throws only when `process.env.NODE_ENV === 'production'`
-- Many API routes use conditional: `live ? await supabase... : mockDb...`
-- If `USE_MOCK_SERVICES=true` in production environment, mock DB is used
-
-**Verification:** CONFIRMED - The architecture allows mock database usage in production if `USE_MOCK_SERVICES` is not explicitly set to `'false'`. The Proxy guard only checks `NODE_ENV`, but the actual database selection logic uses `USE_MOCK_SERVICES`. These are independent environment variables.
-
-**Recommendation:** 
-1. Make mock DB completely unavailable when `USE_MOCK_SERVICES !== 'false'` regardless of NODE_ENV
-2. Add runtime assertion in API routes that fail fast if mock DB is accessed in production
-3. Consider separate build-time flags for mock vs production
-
----
+### 1.4 Production Mock Selection Can Fail
+The mock database proxy in `src/lib/data/mock-db.ts:1057-1068` throws on production access. A route selecting that proxy can therefore fail. Successful mock reads in production and deployed configuration remain unverified.
 
 ## 2. Confirmed Architecture & Reliability Issues
 
@@ -168,25 +147,17 @@ if (staffError) {
 ```
 **Impact:** Historical clinical data loss on hospital/doctor deletion. No soft-delete pattern.
 
-**Verification:** CONFIRMED - All FKs use `ON DELETE CASCADE`. Deleting a hospital would cascade delete all appointments, doctors, staff, devices, forms, holidays, and audit logs for that hospital.
+**Static evidence:** Initial migration lines 106–109 specify CASCADE for appointment references to hospitals, doctors, and patients, and SET NULL for family members. The complete deletion outcome depends on all deployed constraints. Historical record loss was not observed.
 
 ---
 
 ## 3. Suspected Issues (Require Runtime Verification)
 
-### 3.1 Patient Directory RPC Permissions
-**Location:** `src/lib/data/supabase-repository.ts:250-256`
-```typescript
-export async function searchPatientDirectory(query: string, specialty: string, offset: number, limit: number) {
-  const { data, error } = await createSupabasePublicClient().rpc('search_patient_directory', {...});
-  // Uses PUBLIC client (anon key) but searches patient directory
-}
-```
-**Concern:** Uses public Supabase client (anon key) to call RPC that searches patient directory. If RLS is not properly configured on the RPC or underlying tables, this could leak patient data across hospitals.
+### 3.1 Directory RPC and Staff Schema
 
-**Status:** UNVERIFIED - requires live Supabase testing with RLS policies. The RPC `search_patient_directory` is defined in migration 20261127001100_hospital_directory.sql.
+The directory returns doctors and hospitals. The December 7 directory migration declares a SECURITY INVOKER function joining staff_accounts and grants execution to anonymous and authenticated callers. Migration 0062 restricts staff table access. This raises a possible permission failure. The deployed grants and RPC outcome remain unverified.
 
----
+The staff_accounts definition in migration 0062 omits email. The December 7 staff seed inserts that column. A search of the available migration files found no addition of staff_accounts.email. This is a static mismatch between the seed and the table definition. The live schema was not inspected.
 
 ### 3.2 Invalid Booking Slot Times in Live Queue
 **Location:** `src/app/api/appointments/route.ts:159-162`
@@ -257,16 +228,9 @@ const { data, error } = await db.rpc('reserve_checkout', {
 
 ---
 
-## 5. Summary by Severity (Corrected)
+## 5. Evidence summary
 
-| Severity | Count | Issues |
-|----------|-------|--------|
-| HIGH | 3 | Hardcoded doctor PIN, Missing await in auth, Mock DB in prod path, Service-role bypasses RLS |
-| MEDIUM | 4 | PIN hash in type (not API), Non-transactional onboarding, Schema drift, Cascading delete risk |
-| LOW | 3 | Inconsistent ID generation, Missing indexes, CSP headers |
-| UNVERIFIED | 6 | RPC permissions, Slot times, Role constraints, Token refresh, Webhooks, Replay |
-
----
+The common doctor PIN and missing await are directly visible in source. The inspected login-list response projects three public fields. Production mock selection poses a possible availability issue. The migrations show specific cascading relationships and a staff seed/schema mismatch. Deployed permissions, actual record disclosure or loss, booking failures, and other runtime effects remain unverified.
 
 ## 6. Recommended V2 Fixes Priority
 
