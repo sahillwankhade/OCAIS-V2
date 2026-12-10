@@ -47,11 +47,21 @@ See the [patient recovery contract](../phase-5/V2_PATIENT_AUTHENTICATION.md#staf
 | PAT-01, RBA-02, D05-B | Independent same-hospital disposition for one exact historical appointment and beneficiary. No source update, automatic account merge, family/clinical reader, or ownership transfer. Exact association remains separately governed. |
 | SES-01, SES-04, GLB-03 | Durable recovery hold, old-binding and refresh invalidation, one-use exchange and fresh ordinary login. No intermediate protected access. Production evidence, delivery and custody are not represented by local verification. |
 
+## Controlled hosting amendment (HOST-001 and HOST-002)
+
+[HOST-001](./HOST_001_ARCHITECTURE_AMENDMENT.md) records the owner selection of Hostinger and the proposed five-origin topology. [HOST-002](../phase-3/HOST_002_INFRASTRUCTURE_COMPATIBILITY_AUDIT.md) establishes repository compatibility findings and local regression evidence, not hosted acceptance. No change to the 17 specification IDs, six registration groups, 19 approved additional features, ₹20 model or accepted Phase 5 decisions.
+
+| Trace | Status and required future evidence |
+| --- | --- |
+| GLB-01, GLB-03, D20 | Hostinger selected; VPS capacity, location and tooling open. Confirm five independent private listeners, DNS/TLS, isolation and runtime at 5E/10D; measure mixed load at 9B and approve sizing at 10A. |
+| SES-01/02/03/04, RBA-01/03 | Verify trusted ingress, exact origins and native-session binding, enrolled TOTP, protected live snapshot cutoff and redacted release evidence at 5E/10D. No recovery approval or token issuer changes. |
+| GLB-03, D21, NOT-01/03 | Keep managed Supabase and provider boundaries; assign monitoring and restore evidence to 9D/9E, separate release approval to 10E, and observed capacity gates to pilot/commercial operations (11/12). Preserve MSG91 delivery and Widget evidence prerequisites. |
+
 ## Normative requirements
 
 | Stable ID · source | Status / requirement | Portal and authorized role | Dependencies → batch | Database impact and authorization | Required evidence |
 | --- | --- | --- | --- | --- | --- |
-| GLB-01 · MASTER | V/A · five portals, modular stack, relevant V1 parity and recognizable identity | All · maintainers/users as scoped | 1–4 → 6A–6H, 7L, 10A | Reuse monorepo/schema; no new issuer or cross-project credentials | Five builds and authentic workflow parity; verify hosting choice, no V1 defects reproduced |
+| GLB-01 · MASTER | V/A · five portals, modular stack, relevant V1 parity and recognizable identity | All · maintainers/users as scoped | 1–4 → 6A–6H, 7L, 10A | Reuse monorepo/schema; no new issuer or cross-project credentials | Five builds and authentic workflow parity; verify Hostinger sizing and runtime, no V1 defects reproduced |
 | GLB-02 · MASTER | A/H · AM/PM, zoned timestamps, responsive WCAG 2.2 AA, EN/HI/MR, low-data | All · approved actors/users | GLB-01 → 6B–6H, 8C, 9B | Hospital day/backend timestamps; private settings; no unsafe data cache | Native-speaker Hindi/Marathi, assistive tech, desktop/tablet/mobile, DST/day boundaries, constrained network |
 | GLB-03 · MASTER | V/A/H · tenant security, integrity, audit, restore, test coverage, release quality | All · trusted maintainers and reviewers | 4, SES-01 → 5D/5E, 7L, 8A–8F, 9A–9F, 10F | RLS, server-only credentials, atomic updates, auditable admin/finance, minimize data | Signed direct-API evidence, ≥80% business logic target, concurrency/browser suites, demonstrated restore, no known release blockers |
 | SA-01 · SA-SPEC-001 | V/A · individually named private-ID/password/TOTP operators, business email contact, dashboard provisioning, lifecycle and last-admin guard | SA · separately authorized named operator | SES-02/RBA-04 → 5D, 6E, 7B | Operator identity and audit/approvals; no shared credentials or self-approved privilege | Bootstrap/recovery drill, concurrent deactivate/last-admin, approval, revoke/reactivate |

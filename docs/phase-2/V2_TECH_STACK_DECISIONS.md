@@ -1,5 +1,7 @@
 # V2 Technology Stack Decisions
 
+[HOST-001](./HOST_001_ARCHITECTURE_AMENDMENT.md) supersedes the prior hosting proposal only. This document also retains earlier stack evaluations; the [master requirements](../V2_REQUIREMENTS.md) and [accepted Phase 5 identity contract](../phase-5/V2_AUTH_IDENTITY_CONTRACT.md) govern current scope and implemented authentication, respectively.
+
 ## Evaluation Criteria
 
 | Criterion | Weight | Notes |
@@ -27,8 +29,8 @@
 - V1 successfully uses Next.js 15 App Router
 - Portal-based builds (`NEXT_PUBLIC_APP_PORTAL`) work natively
 - Server Components reduce client bundle size
-- Edge Middleware for auth validation
-- Vercel native deployment
+- Server-side Next.js route handlers for the existing portal authentication boundary
+- Standard Node.js builds; Hostinger VPS is the recommended hosting direction, pending packaged-runtime verification
 
 **Alternatives Considered:**
 - Remix: Strong but less ecosystem for Supabase integration
@@ -212,7 +214,7 @@ supabase.channel(`appointments:doctor_id=${doctorId}`)
 |--------|------|-------|
 | **Logging** | Pino (structured JSON) | Redacted sensitive fields |
 | **Metrics** | Prometheus + Grafana | Custom business metrics |
-| **Tracing** | OpenTelemetry | Vercel + Supabase integration |
+| **Tracing (candidate)** | OpenTelemetry | Evaluate redacted instrumentation across VPS ingress, Node and Supabase in 9D |
 | **Errors** | Sentry | Source maps uploaded |
 | **Uptime** | Better Uptime / Pingdom | API health checks |
 | **Audit** | `audit_logs` table + SIEM export | Clinical operations |
@@ -223,13 +225,13 @@ supabase.channel(`appointments:doctor_id=${doctorId}`)
 
 | Stage | Tool | Configuration |
 |-------|------|---------------|
-| **Source Control** | GitHub | Private repo, branch protection |
-| **CI** | GitHub Actions | Lint, typecheck, test, build |
-| **Preview** | Vercel Preview Deployments | Per PR |
-| **Production** | Vercel Production | Main branch only |
-| **Database Migrations** | Supabase CLI | `supabase db push` in CI |
-| **Secrets** | Vercel Env Vars + GitHub Secrets | Never in code |
-| **Dependency Updates** | Dependabot | Weekly, auto-merge patch |
+| **Source control and CI** | GitHub and GitHub Actions | Preserve six mandatory validation jobs; PRs do not deploy. |
+| **Staging and production hosting** | Hostinger selected; VPS, Ubuntu 24.04 LTS, Docker Compose, Nginx and Let's Encrypt are candidates | Separate targets, origin sets and Supabase projects. Verify package/runtime compatibility before deployment. |
+| **Images and release** | Candidate immutable image registry and separate GitHub Actions release authorization | Registry, trusted access, health gates and rollback design belong to 10D; 10E requires explicit deployment approval. |
+| **Database migrations** | Supabase CLI | Existing CI checks an isolated database. Hosted migrations require separately scoped approval, confirmed target, compatibility and a restore plan; never from portal startup. |
+| **Secrets** | Provider-/environment-scoped runtime injection; separate release credentials | No secrets in code, images, client artifacts or PR jobs. Custody and rotation design are release prerequisites. |
+
+See [HOST-002](../phase-3/HOST_002_INFRASTRUCTURE_COMPATIBILITY_AUDIT.md) for present runtime dependencies and future release gates.
 
 ---
 

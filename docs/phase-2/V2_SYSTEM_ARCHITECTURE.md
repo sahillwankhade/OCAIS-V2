@@ -1,10 +1,10 @@
 # V2 System Architecture
 
-> Historical Phase 2 planning record. [MASTER-SPEC-001](../V2_REQUIREMENTS.md) controls future product scope, the [master roadmap](./V2_IMPLEMENTATION_ROADMAP.md) controls sequencing, and the [accepted Phase 5 identity contract](../phase-5/V2_AUTH_IDENTITY_CONTRACT.md) describes the verified implementation. See the [compatibility assessment](./V2_FUTURE_DATA_AND_SECURITY_IMPACT.md) for planned amendments. Earlier custom authentication, three-build, exact visual clone and consultation-fee proposals are superseded.
+> Historical Phase 2 planning record with a controlled amendment to [deployment topology](#8-deployment-topology). [MASTER-SPEC-001](../V2_REQUIREMENTS.md) controls future product scope, the [master roadmap](./V2_IMPLEMENTATION_ROADMAP.md) controls sequencing, and the [accepted Phase 5 identity contract](../phase-5/V2_AUTH_IDENTITY_CONTRACT.md) describes the verified implementation. See the [compatibility assessment](./V2_FUTURE_DATA_AND_SECURITY_IMPACT.md) for planned amendments. Earlier custom authentication, three-build, exact visual clone and consultation-fee proposals are superseded.
 
 ## Executive Summary
 
-This document defines the complete system architecture for OCAIS V2, a multi-tenant healthcare management platform. The architecture is designed as a **modular monolith** deployed as a single Next.js application with portal-based builds, using Supabase PostgreSQL as the database with Row Level Security (RLS) for tenant isolation.
+OCAIS V2 is a **modular monolith** with five independent Next.js portals (Patient, Hospital, Super Admin, Display and Scan) sharing workspace packages. Tenant isolation continues to use application authorization and managed Supabase PostgreSQL with Row Level Security (RLS). Hostinger is selected to host the application tier; the hosting amendment does not change product or identity boundaries. The original component, data flow and decision diagrams below are historical where superseded by the current requirements and accepted Phase 5 contracts.
 
 ---
 
@@ -329,50 +329,9 @@ sequenceDiagram
 
 ## 8. Deployment Topology
 
-```mermaid
-graph TB
-    subgraph "Production"
-        DNS[DNS: *.ocais.in]
-        DNS -->|A/AAAA| Vercel[Vercel Edge Network]
-        
-        subgraph "Vercel Deployment"
-            PatientBuild[Patient Portal Build]
-            HospitalBuild[Hospital Portal Build]
-            AdminBuild[Admin Portal Build]
-            APIFunctions[API Route Functions]
-            Middleware[Edge Middleware]
-        end
-        
-        Vercel --> PatientBuild
-        Vercel --> HospitalBuild
-        Vercel --> AdminBuild
-        Vercel --> APIFunctions
-        Vercel --> Middleware
-        
-        APIFunctions -->|Private Network| Supabase[(Supabase PostgreSQL)]
-        APIFunctions -->|HTTPS| ExternalServices[External APIs]
-        Middleware -->|Edge| SupabaseAuth[Supabase Auth Optional]
-    end
-    
-    subgraph "Supabase Project"
-        Postgres[(PostgreSQL + RLS)]
-        Realtime[Realtime Engine]
-        Storage[File Storage]
-        Auth[Auth Optional]
-    end
-    
-    Supabase -.->|Separate Project| Postgres
-    Supabase -.->|Separate Project| Realtime
-    Supabase -.->|Separate Project| Storage
-```
+The [HOST-001 topology](./HOST_001_ARCHITECTURE_AMENDMENT.md#proposed-deployment-topology) replaces the earlier Vercel proposal. Its candidate stack is a Hostinger VPS running five private Node/Next.js services under Docker Compose behind Nginx with Let's Encrypt TLS. Map five exact HTTPS hostnames per environment to separate listeners; only the proxy exposes application ingress. Hostnames and platform details remain proposed.
 
-**Deployment Strategy:**
-- **Platform**: Vercel (native Next.js support, edge functions)
-- **Builds**: Three separate builds triggered by `NEXT_PUBLIC_APP_PORTAL`
-- **Domains**: Three distinct origins (required for cookie isolation)
-- **Database**: Supabase managed PostgreSQL (separate project from V1)
-- **Secrets**: Vercel Environment Variables (never in code)
-- **CI/CD**: GitHub Actions → Vercel preview → production on main branch
+Supabase PostgreSQL, Auth and Storage remain external managed services, with existing native and application identity bindings and protected live transport intact. GitHub Actions remains validation-only today. MSG91 and Razorpay stay behind approved provider boundaries; notification processing is a future worker, not another portal or token issuer. See the [active infrastructure plan](./V2_INFRASTRUCTURE_PLAN.md) and [compatibility audit](../phase-3/HOST_002_INFRASTRUCTURE_COMPATIBILITY_AUDIT.md) for environment isolation, operational ownership and evidence gates.
 
 ---
 

@@ -11,6 +11,8 @@
 | 3 — Infrastructure and repository | Complete; [verification](../phase-3/PHASE_3_FINAL_VERIFICATION_REPORT.md); retain monorepo/local/CI setup. |
 | 4 — Database foundation and security | Complete; [completion report](../phase-4/PHASE_4_COMPLETION_REPORT.md); no applied migration rewrites. |
 
+[HOST-001](./HOST_001_ARCHITECTURE_AMENDMENT.md) and [HOST-002](../phase-3/HOST_002_INFRASTRUCTURE_COMPATIBILITY_AUDIT.md) amend only hosting design and compatibility planning. Phases 2 and 3 remain complete. Hostinger is selected; procurement, sizing and deployments are not authorized by the amendment.
+
 ## Phase 5 — Authentication and authorization (in progress)
 
 | Batch | Prerequisites | Deliverable and exit evidence |
@@ -19,7 +21,7 @@
 | 5B — Login, MFA, Enrollment and Recovery | 5A | **Engineering accepted**; preserve [completion](../phase-5/PHASE_5_BATCH_B_COMPLETION_REPORT.md) and [security evidence](../phase-5/PHASE_5_BATCH_B_SECURITY_REVIEW.md); recovery readiness and hosted rollout remain open. |
 | 5C — Flexible Identity, Authorization, Device Security and Realtime | 5B + owner approval of [5C preparation](./V2_FUTURE_DATA_AND_SECURITY_IMPACT.md#phase-5c-implementation-preparation) | Additive identity/membership/role relations, session context/switch and revocation, resource and finance scopes, clinical/paid entitlement permission contracts, optional station identities and channel enforcement. Revise staff policy deliberately. Prove direct Data API, role switching, cross-tenant, stale socket/cache and accepted signed Auth/browser regressions. Business use cases remain with 7B–7K. |
 | 5D — Security hardening and recovery | 5C | Independent recovery/provisioning/privilege/financial approval, account/session/device revocation, abuse controls, key custody/rotation, operational security review and security regression. Prove rehearsed procedures, failure/retry, no WhatsApp/SMS-only bypass of enrolled TOTP and evidence redaction. |
-| 5E — Hosted authentication rollout and closure | 5D + separate hosted authorization | Verify target, compatibility, issuer/signing keys, hosted RLS/grants, trusted ingress, redaction, approved WhatsApp/SMS abuse controls, key custody, tested backup restoration and all auth pathways. Verify recovery before real patient onboarding; security reports + owner closure. Local 5B is not hosted verification. |
+| 5E — Hosted authentication rollout and closure | 5D + separate hosted authorization | Verify target, supported Node/container runtime and production-shaped HTTPS ingress in a separately authorized nonproduction environment, including per-portal origins, proxy client IP and protected streams. Retain issuer/signing keys, hosted RLS/grants, redaction, approved WhatsApp/SMS abuse, key custody, tested backup restoration and all-auth-pathway gates. Verify recovery before real patient onboarding; security reports + owner closure. Local 5B is not hosted verification. |
 
 [Phase 5D.4V](../phase-5/PHASE_5D_4V_VERIFICATION_REPORT.md) records the owner-selected MSG91 delivery direction and validates contracts in isolation. Changed-number and combined recovery stay disabled; Phase 5D.4C requires separate authorization and provider/revocation evidence.
 
@@ -73,28 +75,28 @@ Plan states and fixtures honestly; UI may not authorize, simulate real productio
 | Batch | Prerequisites | Deliverable and exit evidence |
 | --- | --- | --- |
 | 9A — Application and database security | 8F, 5D | Independent applicable OWASP ASVS control review; signed access, session, station and finance abuse tests. |
-| 9B — Performance and scalability | 8F; 7H/7K | Realistic workload, query plans, queue latency, prediction calibration, reporting and low-data optimization; report observed limits, not guarantees. |
+| 9B — Performance and scalability | 8F; 7H/7K | Realistic workload, query plans, queue latency, prediction calibration, reporting and low-data optimization. Measure five Node processes, proxy, concurrent streams, worker contention and Supabase limits on candidate infrastructure; report observed limits, not guarantees. |
 | 9C — Privacy and data protection | 8F, 7K | Retention and purge evidence, tenant and restricted-data denial, masked export and scope checks. |
-| 9D — Monitoring and incident response | 9A/9C control design | Redacted logs, alerting, uptime and incident runbooks; drill handoff/escalation. |
-| 9E — Backup and disaster recovery | 9C/9D policies | Verified restore in isolated environment, continuity and agreed recovery targets. |
+| 9D — Monitoring and incident response | 9A/9C control design | Redacted logs, app and independent uptime, VPS/proxy/TLS and provider alerts, and incident runbooks; drill handoff/escalation. |
+| 9E — Backup and disaster recovery | 9C/9D policies | Prove isolated restoration of Supabase database, Storage and authorized deployment configuration/recovery material; rehearse continuity against agreed recovery targets. |
 | 9F — Hardening closure | 9A–9E | Reviewed closure of blocking security/performance defects, measured evidence and residual risk. |
 
 ## Phase 10 — Production readiness and deployment
 
 | Batch | Prerequisites | Deliverable and exit evidence |
 | --- | --- | --- |
-| 10A — Production architecture review | 8F, 9F | Hosting choice/capacity, domain and environment design validated against observed load. |
+| 10A — Production architecture review | 8F, 9F | Confirm Hostinger VPS sizing, actual regions, OS, topology, domains, cost and environment choices against 9B evidence; retain owner approval of the final configuration. |
 | 10B — Commercial and compliance readiness | 8F, 9C; 7I/7J evidence | Professional review of privacy, terms, service fee, tax, cash/merchant contracts and limits; resolve rollout prerequisites. |
 | 10C — Provider onboarding | 10A/10B | Verify Razorpay, MSG91 WhatsApp/SMS and Widget account prerequisites, Meta authentication templates, SMS DLT registration, Web Push and controlled environments. |
-| 10D — Deployment preparation | 10A–10C, 9E | Verify per-portal origins, HTTPS and health checks, isolated environment configuration, secrets/custody, migrations, rollback, backup/restore, CI and operator runbooks/training. |
-| 10E — Controlled production deployment | 10D + explicit owner authorization | Controlled deployment and separately authorized live financial activation, with rollback checks. |
+| 10D — Deployment preparation | 10A–10C, 9E | Prepare reproducible versioned portal images, private-network and reverse-proxy configuration, deployment authorization and locking. Verify origins, HTTPS, health/readiness, environment/secrets, controlled migration, rollback, restore, existing CI and operator runbooks/training in staging. |
+| 10E — Controlled production deployment | 10D + explicit owner authorization | Deploy approved immutable versions to the authorized Hostinger target, with staged health, origin/auth/stream and rollback checks; live financial activation remains separately authorized. |
 | 10F — Production sign-off | 10E | Verified evidence, release approval and zero known release-blocking defects before real hospital pilot. |
 
 ## Phase 11 — Hospital pilot and validation
 
 | Batch | Prerequisites | Deliverable and exit evidence |
 | --- | --- | --- |
-| 11A — Single-hospital pilot | 10F; verified restoration and recovery readiness | One approved clinic/hospital, documented support, incidents, and baseline comparison. |
+| 11A — Single-hospital pilot | 10F; verified restoration and recovery readiness | One approved clinic/hospital, measured infrastructure and workflow baseline comparison, and documented support/incidents. |
 | 11B — Multi-hospital pilot | 11A gates passed | Approximately 3–5 hospitals; verify tenant isolation and support/cash controls at expansion. |
 | 11C — Expanded pilot | 11B + owner approval | Consider 10–20 hospitals only when operational capacity and evidence support expansion. |
 | 11D — Operational calibration | Pilot evidence from 11A–11C as applicable | Assess ETA accuracy, queue fairness, adoption, staff usability, cash remittance, digital payments, delivery, cost and incident rate; remediate material issues. |
@@ -108,7 +110,7 @@ Plan states and fixtures honestly; UI may not authorize, simulate real productio
 | 12B — Hospital onboarding and support | 12A | Repeatable permissioned onboarding, customer support and ownership handoffs. |
 | 12C — Finance and settlements | 12A | Reconciled daily settlement/remittance, exception and dispute operations. |
 | 12D — Monitoring, maintenance and updates | 12A | Incident readiness, maintenance and secure update verification. |
-| 12E — Performance and cost optimization | 12A; actual operational metrics | Measure changes in cost, performance and reliability without compromising privacy or accessibility. |
+| 12E — Performance and cost optimization | 12A; actual operational metrics | Use actual capacity, availability and cost evidence for scaling or high availability; preserve privacy and accessibility. |
 | 12F — Future expansion | 12A and separate owner approval for any scope | Evaluate WhatsApp beyond approved authentication and essential delivery, clinical and other features separately; evaluation does not authorize implementation. |
 
 ## Mandatory batch acceptance

@@ -38,7 +38,9 @@ The owner’s consolidation supplies the confirmed scope below. No separately ve
 | Display | 3003 | Restricted station; waiting-room audience receives only anonymous token, doctor and cabin projection. |
 | Scan | 3004 | Restricted station; authorized QR verification/check-in only; manual alternative in Hospital. |
 
-Preserve the modular monolith and shared packages: Next.js, React, TypeScript, Tailwind CSS, pnpm, Turborepo, Supabase PostgreSQL/Auth/Realtime/Storage, GitHub Actions, Docker and Playwright. Razorpay, MSG91 and Web Push are approved integrations, not production evidence. Vercel is proposed pending Phase 10 verification. No parallel token issuer or unnecessary microservices.
+Preserve the modular monolith and shared packages: Next.js, React, TypeScript, Tailwind CSS, pnpm, Turborepo, Supabase PostgreSQL/Auth/Realtime/Storage, GitHub Actions, Docker and Playwright. Razorpay, MSG91 and Web Push are approved integrations, not production evidence. No parallel token issuer or unnecessary microservices.
+
+Hostinger is the selected application hosting provider. Keep five independent portal origins and managed Supabase services separated by environment. The candidate VPS size, region, OS and deployment tooling remain subject to verification, measured capacity and owner approval. See [HOST-001](./phase-2/HOST_001_ARCHITECTURE_AMENDMENT.md) and [HOST-002](./phase-3/HOST_002_INFRASTRUCTURE_COMPATIBILITY_AUDIT.md).
 
 All applicable surfaces use 12-hour AM/PM displays and timezone-aware timestamps (hospital-local consultation day), English/Hindi/Marathi, desktop/tablet/mobile layouts, accessible navigation and WCAG 2.2 AA target. Minimize patient information; enforce server authorization and tenant/owner RLS, keep credentials server-only, make critical operations atomic and finance/admin actions auditable. Require protected backups and verified restoration, comprehensive functional/integration/concurrency/browser tests, at least 80% business-logic unit coverage target and zero known release-blocking defects. Preserve Phase 5 controls; never weaken authorization to pass tests.
 

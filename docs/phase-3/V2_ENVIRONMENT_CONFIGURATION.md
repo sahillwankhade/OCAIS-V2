@@ -1,12 +1,22 @@
 # V2 Environment Configuration
 
-## Overview
-This document describes the environment configuration for OCAIS V2 across all environments.
+## Current environment boundaries (HOST-002)
 
-**5D.4V messaging decision:** The direct Meta Graph API variables and examples below are historical placeholders. Do not provision them from this guide. For the selected MSG91 WhatsApp/SMS delivery and separate Widget candidate, use the [controlled configuration and live validation checklist](../phase-5/V2_MSG91_CONFIGURATION_AND_LIVE_VALIDATION_CHECKLIST.md). No production messaging variables were activated in 5D.4V.
+Use the [tracked example](../../.env.example) as an inventory, not a list of required or active production settings. For local development, keep local values in the ignored root `.env.local`; the [shared Next config](../../apps/shared/next.config.ts) reads it if present. Start from local Supabase/synthetic fixtures. Do not copy local env files or any unverified legacy setting into a hosted environment.
 
-**Date:** 2026-12-08
-**Project:** OCAIS V2
+| Boundary | Current source and future hosted requirement |
+| --- | --- |
+| Public build inputs | Only client-safe values may use `NEXT_PUBLIC_*`. The database client uses `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; each build defines its portal. Verify build-inlined public values are for the intended environment before promotion. |
+| Server-only auth | Use `SUPABASE_SERVICE_ROLE_KEY` only for authorized server calls. [Portal auth](../../apps/shared/src/portal-auth.ts) uses independent `OCAIS_AUTH_RATE_KEY`, `OCAIS_AUTH_TOKEN_KEY` and `OCAIS_AUTH_TOTP_KEY`, the active key ID, the optional complete fallback key set and an approved `OCAIS_PASSWORD_BLOCKLIST` path where required. Key custody, rotation and file mounts are future operating decisions. Do not configure a local human JWT signer or shared Super Admin PIN. |
+| Private listeners and external origins | The five dev ports are 3000–3004; the production scripts are plain `next start` and need per-process port/bind configuration. Route five approved HTTPS origins through Nginx. `OCAIS_PATIENT_ORIGIN`, `OCAIS_HOSPITAL_ORIGIN` and `OCAIS_ADMIN_ORIGIN` require an exact serialized origin in production (no path or trailing slash); Display/Scan keep separate station-scoped origins. Set `OCAIS_AUTH_IP_HEADER` to the accepted `x-ocais-client-ip` only behind ingress that replaces it with a validated address and blocks direct listener access. |
+| Environment and secret separation | Local/CI, staging and production must not share runtime credentials, targets or test modes. Keep sensitive values out of source, Docker build context, image layers, client bundles, CI logs and proxy logs. Inject narrowly scoped server secrets at runtime; approve server access and migration/release credentials separately. |
+| Messaging and providers | Supabase generates and verifies patient authentication OTPs. MSG91 WhatsApp first and user-requested SMS fallback remain delivery only; Widget is the separate, gated contact-proof candidate. Follow the [5D.4V controlled validation checklist](../phase-5/V2_MSG91_CONFIGURATION_AND_LIVE_VALIDATION_CHECKLIST.md), not the earlier direct Meta examples. No live provider values were activated. |
+
+See the [Hostinger topology](../phase-2/HOST_001_ARCHITECTURE_AMENDMENT.md#proposed-deployment-topology) and [runtime audit](./HOST_002_INFRASTRUCTURE_COMPATIBILITY_AUDIT.md) for the isolated staging and production design. The six CI jobs remain validation-only. No production configuration or deployment was created.
+
+## Archived Phase 3 examples — not operating instructions
+
+The following original file layouts, env snippets, validation templates, credential lists, Vercel settings and rotation examples are preserved for historical reference only. Do not execute or provision from them. In particular, older JWT, mock OTP, proxy header, direct Meta and Super Admin bootstrap examples do not describe the current hosted requirements.
 
 ---
 

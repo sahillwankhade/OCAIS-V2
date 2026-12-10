@@ -1,8 +1,23 @@
 # V2 Infrastructure Plan
 
-## Overview
+## Current hosting direction (HOST-001)
 
-Complete infrastructure plan for OCAIS V2 deployment, covering all environments, CI/CD, secrets management, and operational procedures.
+Hostinger is selected for application hosting. [HOST-001](./HOST_001_ARCHITECTURE_AMENDMENT.md) is the current topology, operating model and budget baseline. The candidate is an India KVM 4 VPS with Ubuntu 24.04 LTS, Docker Compose, Nginx and Let's Encrypt. Exact sizing, region, OS and deployment tooling are not approved. [HOST-002](../phase-3/HOST_002_INFRASTRUCTURE_COMPATIBILITY_AUDIT.md) classifies current runtime fit and gaps; neither report represents a deployment.
+
+| Environment | Application runtime | Data and credentials | Release boundary |
+| --- | --- | --- | --- |
+| Local development | Five separate pnpm development processes | Docker-backed local Supabase or separately authorized development target; synthetic fixtures and local server secrets | No live integration by default |
+| PR validation | Current GitHub Actions jobs; no preview deployment | Isolated synthetic Auth/database and no production credentials | Validate code, migrations, types and builds only |
+| Staging | Future isolated VPS/ingress with five staging HTTPS origins | Separate managed Supabase project and provider sandbox credentials; no production patient data | Exercise image, proxy, login, streaming, restore and rollback gates |
+| Production | Future separately authorized Hostinger target, five exact public origins, private portal listeners and a future worker with no ingress | Separate managed Supabase PostgreSQL/Auth/Storage and restricted server secrets | Digests, environment approval, deployment lock and separately controlled migrations |
+
+Use one non-public process/container per portal and exact host-based Nginx routing. Verify DNS control and certificate renewal. Only Nginx publishes application ingress. Use the [environment configuration](../phase-3/V2_ENVIRONMENT_CONFIGURATION.md) for current build and runtime boundaries. Supabase remains the sole human token issuer; [5D.4V messaging decisions](../phase-5/V2_MSG91_CONFIGURATION_AND_LIVE_VALIDATION_CHECKLIST.md) remain in force. Plan a durable notification worker on the existing roadmap; do not treat it as running. Keep Razorpay, MSG91 and Web Push behind reviewed integration boundaries.
+
+Assign owners for patching, firewall/SSH, TLS, secret custody, monitoring and incidents. Price staging, domain, managed services, operator time, monitoring and encrypted off-site backup along with VPS renewal, not a promotion alone. A shared host and ingress are single failure domains. Measure mixed portal/stream/worker load before choosing capacity; prove independent database and Storage recovery before production approval. Map work to 5E, 9B/9D/9E and 10A/10D/10E in the [roadmap](./V2_IMPLEMENTATION_ROADMAP.md).
+
+## Archived Phase 2 infrastructure examples — not operating instructions
+
+The original Phase 2 examples below are retained for traceability only. This includes the earlier Vercel/preview design, deployment and CI YAML, Supabase versions and quotas, custom JWT or bootstrap secret instructions, key rotation schedules, monitoring, backup/restore estimates and prices. They are not current configuration, verified controls or release authority. Use the plan above and accepted Phase 5 contracts instead.
 
 ---
 

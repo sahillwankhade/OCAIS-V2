@@ -66,7 +66,7 @@ All items below are **unresolved design/operational decisions**; approved produc
 | D17 | Data retention by classification, exports, evidence and restore. | 7A design/9C evidence/10B sign-off; verify deletion and retained audit without clinical loss. |
 | D18 | Reporting privacy thresholds. | 7K/9C: agree sparse cohort and independent detail policies; prove export denials. |
 | D19 | Exact aggregation refresh intervals. | 7K/9B: reconcile authoritative totals and validate freshness at load. |
-| D20 | Production hosting capacity and Vercel suitability. | 9B measurements/10A review; no unsupported capacity claims. |
+| D20 | [Hostinger selected](./phase-2/HOST_001_ARCHITECTURE_AMENDMENT.md); VPS capacity, region, exact deployment configuration and cost unapproved. | 9B measurements/10A sizing and owner approval; no unsupported capacity claims. |
 | D21 | Operational recovery targets. | 9D/9E: approve RTO/RPO and demonstrate restoration; separately satisfy 5E restore gate for hosted auth. |
 
 ## Revision checks and next gate

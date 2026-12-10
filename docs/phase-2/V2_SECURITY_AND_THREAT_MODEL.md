@@ -1,5 +1,7 @@
 # V2 Security and Threat Model
 
+> Historical Phase 2 threat assessment. [HOST-001](./HOST_001_ARCHITECTURE_AMENDMENT.md) and the [HOST-002 security checks](../phase-3/HOST_002_INFRASTRUCTURE_COMPATIBILITY_AUDIT.md#security-boundary-and-future-verification) supersede the Vercel-specific ingress, WAF, secrets, monitoring and operations assumptions. The original controls below are not evidence that hosted controls exist; preserve the [accepted Phase 5 identity boundary](../phase-5/V2_AUTH_IDENTITY_CONTRACT.md).
+
 ## Overview
 
 Comprehensive threat model and security architecture for OCAIS V2, addressing healthcare data protection requirements and V1 vulnerabilities.

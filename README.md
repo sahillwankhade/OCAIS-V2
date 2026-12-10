@@ -2,7 +2,7 @@
 
 ## Overview
 OCAIS V2 is a modular monolith healthcare management platform with five portal builds:
-- **Patient Portal** (port 3000) - Patient-facing PWA for appointment booking, queue tracking
+- **Patient Portal** (port 3000) - Patient-facing portal for appointment booking and queue tracking; PWA capabilities are planned
 - **Hospital Portal** (port 3001) - Staff dashboard for doctors, receptionists, admins
 - **Admin Portal** (port 3002) - Super admin interface for hospital onboarding
 - **Display Portal** (port 3003) - Public display boards for waiting rooms
@@ -13,7 +13,7 @@ OCAIS V2 is a modular monolith healthcare management platform with five portal b
 - **Packages**: shared, database, auth, ui, api, notifications, payments, realtime
 - **Apps**: patient, hospital, admin, display, scan, shared
 - **Database**: Supabase PostgreSQL with RLS
-- **Auth**: Custom session cookies + PIN/TOTP MFA for staff
+- **Auth**: Supabase Auth with bound application sessions; mandatory PIN + TOTP for staff
 
 ## Prerequisites
 - Node.js >= 22.12.0
@@ -51,10 +51,9 @@ pnpm --filter @ocaise/scan dev        # Port 3004
 ```bash
 # Generate TypeScript types from Supabase
 pnpm run db:generate
-
-# Push schema to Supabase (when ready)
-pnpm run db:push
 ```
+
+Use an isolated local Supabase target for development. Applying migrations to a hosted project requires separate authorization.
 
 ## Commands
 
@@ -75,36 +74,13 @@ pnpm run db:push
 | `pnpm run test:e2e` | Run E2E tests |
 | `pnpm run format` | Format code with Prettier |
 | `pnpm run db:generate` | Generate Supabase types |
-| `pnpm run db:push` | Push schema to Supabase |
+| `pnpm run db:push` | Apply migrations only to an explicitly authorized Supabase target |
 | `pnpm run db:reset` | Reset local database |
 | `pnpm run validate:env` | Validate environment variables |
 
 ## Environment Variables
 
-Copy `.env.example` to `.env.local` and fill in:
-
-```bash
-# Supabase
-NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=your-anon-key
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
-
-# Auth
-HMAC_SECRET_KEY=your-64-char-hex-key
-QR_SIGNING_KEY=your-64-char-hex-key
-
-# External services (when USE_MOCK_SERVICES=false)
-MSG91_AUTH_KEY=
-RAZORPAY_KEY_ID=
-RAZORPAY_KEY_SECRET=
-GOOGLE_MAPS_API_KEY=
-WHATSAPP_API_TOKEN=
-WHATSAPP_PHONE_NUMBER_ID=
-
-# Demo mode
-USE_MOCK_SERVICES=true
-MOCK_OTP_CODE=123456
-```
+Use the [tracked template](./.env.example) with local values and the [environment guide](./docs/phase-3/V2_ENVIRONMENT_CONFIGURATION.md) for public build inputs, server-only keys, trusted proxy settings and per-environment isolation. Do not apply historical provider or bootstrap examples to a running environment.
 
 ## Architecture
 
@@ -131,26 +107,23 @@ ocaise-v2/
 ```
 
 ### Portal Builds
-Each portal builds as a separate Next.js application with its own origin:
-- Patient: `https://patient.ocais.in`
-- Hospital: `https://hospital.ocais.in`
-- Admin: `https://admin.ocais.in`
+Patient, Hospital, Super Admin, Display and Scan build as separate Next.js applications with separate origins. The ports above are development defaults; production processes require explicit port/bind configuration. The [proposed topology](./docs/phase-2/HOST_001_ARCHITECTURE_AMENDMENT.md#proposed-deployment-topology) uses placeholder hostnames, not live domain assignments.
 
 ## Tech Stack
 - **Framework**: Next.js 15 (App Router)
 - **Language**: TypeScript 5.x (strict)
 - **Styling**: Tailwind CSS 3.4
 - **Database**: Supabase PostgreSQL
-- **Auth**: Custom session cookies + PIN/TOTP
+- **Auth**: Supabase Auth as sole human token issuer; application sessions bound to the exact native session and portal
 - **Realtime**: Supabase Realtime
 - **Testing**: Vitest + Playwright
 - **Package Manager**: pnpm 9.x
 
 ## Security
-- Custom session cookies (HttpOnly, Secure, SameSite=Strict)
-- PIN + TOTP MFA for staff (mandatory)
+- Portal-specific, host-only production session cookies (HttpOnly, Secure, SameSite=Strict)
+- Staff PIN + TOTP, Super Admin password + TOTP, and mandatory subsequent TOTP when enrolled by a patient
 - RLS on all database tables
-- CSP headers
+- Baseline security headers; portal CSP verification remains a hosted-readiness task
 - Rate limiting
 - PIN hashing with scrypt
 
@@ -170,6 +143,9 @@ pnpm run typecheck
 ```
 
 ## Deployment
+
+Hostinger is selected for future application hosting; the proposed VPS, container/ingress configuration and release plan are not deployed. CI validates but does not publish the portals. The commands below build local artifacts only. See [HOST-001](./docs/phase-2/HOST_001_ARCHITECTURE_AMENDMENT.md) and [HOST-002](./docs/phase-3/HOST_002_INFRASTRUCTURE_COMPATIBILITY_AUDIT.md).
+
 ```bash
 # Build all portals
 pnpm run build
@@ -183,9 +159,9 @@ pnpm run build:scan
 ```
 
 ## Documentation
-- [Phase 1 Documentation](../docs/phase-1/) - Reverse engineering audit
-- [Phase 2 Documentation](../docs/phase-2/) - Architecture & design
-- [Phase 3 Documentation](../docs/phase-3/) - Infrastructure setup
+- [Phase 1 audit](./docs/PHASE_1_FINAL_VERIFICATION_REPORT.md)
+- [Phase 2 architecture](./docs/phase-2/V2_SYSTEM_ARCHITECTURE.md)
+- [Phase 3 environment guide](./docs/phase-3/V2_ENVIRONMENT_CONFIGURATION.md)
 
 ## License
 Private - OCAIS Team
