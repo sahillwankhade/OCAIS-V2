@@ -75,16 +75,19 @@ async function expectLiveCutoff(stream: Awaited<ReturnType<typeof openLive>>) {
   expect(frame).toEqual({ type: 'unavailable' });
 }
 
-function expireSyntheticDisplay(device: string) {
+function syntheticBrowserSql(command: string) {
   const container = process.env.OCAIS_TEST_PSQL_CONTAINER;
   if (container !== 'supabase_db_ocais-phase5c2-proof-17af2c3d' && (container || !process.env.CI ||
-      process.env.NEXT_PUBLIC_SUPABASE_URL !== 'http://127.0.0.1:54321')) throw new Error('Expected an isolated station fixture');
-  if (!/^[a-f0-9-]{36}$/u.test(device)) throw new Error('Invalid fixture station identity');
-  const command = "UPDATE ocais_private.station_leases SET expires_at = now() - interval '1 second' WHERE device_id = '" + device + "'";
+      process.env.NEXT_PUBLIC_SUPABASE_URL !== 'http://127.0.0.1:54321')) throw new Error('Expected an isolated browser database');
   const args = ['-Xqw', '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-c', command];
   execFileSync(container ? 'docker' : 'psql',
     container ? ['exec', container, 'psql', ...args] : ['-h', '127.0.0.1', '-p', '54322', ...args],
     { env: { ...process.env, PGPASSWORD: 'postgres' }, stdio: 'pipe', timeout: 5000 });
+}
+
+function expireSyntheticDisplay(device: string) {
+  if (!/^[a-f0-9-]{36}$/u.test(device)) throw new Error('Invalid fixture station identity');
+  syntheticBrowserSql("UPDATE ocais_private.station_leases SET expires_at = now() - interval '1 second' WHERE device_id = '" + device + "'");
 }
 
 function fromBase32(value: string) {
@@ -171,7 +174,8 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   for (const [account, user] of users) {
     const portal = account === adminId ? 'admin' : 'hospital';
-    await database.rpc('invalidate_operator_sessions', { p_account_id: account, p_portal: portal, p_reset_mfa: true });
+    await database.rpc('invalidate_operator_sessions', { p_account_id: account, p_portal: portal, p_reset_mfa: false });
+    await database.from('auth_factors').delete().eq('portal', portal).eq('account_id', account);
     await database.from('auth_operator_invitations').delete().eq('account_id', account);
     await database.from(portal === 'admin' ? 'platform_operators' : 'staff_accounts').delete().eq('id', account);
     if (user) await database.auth.admin.deleteUser(user);
@@ -720,13 +724,16 @@ test('switches the approved hospital context across browser tabs without restori
   }
 });
 
-for (const reason of ['account', 'membership', 'expiration'] as const) {
+for (const reason of ['account', 'membership', 'expiration', 'authorized containment'] as const) {
   test('closes a live Hospital stream after ' + reason, async ({ context }) => {
     const id = randomUUID();
     const membership = randomUUID();
     const grant = randomUUID();
     const factorId = randomUUID();
     const { secret } = createTotp('Synthetic live revocation');
+    const responder = randomUUID();
+    const responderMapping = randomUUID();
+    const subjectMapping = randomUUID();
     async function approval(action: string, entityId: string) {
       const auditId = randomUUID();
       await ok(database.from('audit_logs').insert({
@@ -755,6 +762,33 @@ for (const reason of ['account', 'membership', 'expiration'] as const) {
         headers, data: { action: 'verify-mfa', code: code(secret) },
       })).status()).toBe(200);
       const cookie = (await context.cookies(hospital)).find((item) => item.name === 'ocais-local-hospital')!;
+      let responderHash: string | null = null;
+      if (reason === 'authorized containment') {
+        const responderFactor = randomUUID();
+        const responderSecret = createTotp('Synthetic incident authority').secret;
+        await provisionOperator(database, { portal: 'admin', accountId: responder, credential: password,
+          blocklist, operatorReference: randomUUID() });
+        await ok(database.from('auth_factors').insert({
+          id: responderFactor, portal: 'admin', account_id: responder,
+          encrypted_secret: encryptTotp(responderSecret, responderFactor, 'v1',
+            Buffer.from(process.env.OCAIS_AUTH_TOTP_KEY!, 'base64url')),
+        }));
+        syntheticBrowserSql(`
+          INSERT INTO ocais_private.verified_operators(id,person_id,staff_id,operator_id) VALUES
+            ('${responderMapping}',gen_random_uuid(),NULL,'${responder}'),
+            ('${subjectMapping}',gen_random_uuid(),'${id}',NULL);
+          INSERT INTO ocais_private.privileged_delegations(operator_mapping,hospital_id,capability)
+            VALUES ('${responderMapping}','${hospitalId}','contain');
+        `);
+        const adminHeaders = { Origin: admin, 'X-OCAIS-Request': '1' };
+        expect((await context.request.post(admin + '/api/auth', { headers: adminHeaders,
+          data: { action: 'begin', account: responder, credential: password } })).status()).toBe(200);
+        expect((await context.request.post(admin + '/api/auth', { headers: adminHeaders,
+          data: { action: 'verify-mfa', code: code(responderSecret) } })).status()).toBe(200);
+        const credentialCookie = (await context.cookies(admin)).find(item => item.name === 'ocais-local-admin');
+        expect(credentialCookie).toBeDefined();
+        responderHash = hashToken(credentialCookie!.value);
+      }
       const liveHeaders = { ...headers, Cookie: cookie.name + '=' + cookie.value };
       const stream = await openLive(hospital + '/api/live', liveHeaders);
       try {
@@ -765,8 +799,15 @@ for (const reason of ['account', 'membership', 'expiration'] as const) {
           await ok(database.from('staff_identities').update({ revoked_at: now }).eq('staff_id', id));
         } else if (reason === 'membership') {
           await ok(database.from('staff_memberships').update({ revoked_at: now }).eq('id', membership));
-        } else {
+        } else if (reason === 'expiration') {
           await ok(database.from('app_sessions').update({ expires_at: now }).eq('token_hash', hashToken(cookie.value)));
+        } else {
+          const containment = await database.rpc('contain_compromised_operator', {
+            p_actor_hash: responderHash, p_subject: subjectMapping,
+            p_hospital: hospitalId, p_evidence: randomUUID(),
+          });
+          expect(containment.error).toBeNull();
+          expect(containment.data).toBe(true);
         }
         await expectLiveCutoff(stream);
         expect((await context.request.get(hospital + '/api/live', { headers: liveHeaders })).status()).toBe(403);
@@ -777,8 +818,21 @@ for (const reason of ['account', 'membership', 'expiration'] as const) {
         stream.close();
       }
     } finally {
+      if (reason === 'authorized containment') {
+        syntheticBrowserSql(`
+          DELETE FROM ocais_private.privileged_suspensions WHERE subject_id='${subjectMapping}';
+          DELETE FROM ocais_private.privileged_delegations WHERE operator_mapping='${responderMapping}';
+          DELETE FROM ocais_private.verified_operators WHERE id IN ('${responderMapping}','${subjectMapping}');
+        `);
+        await database.rpc('invalidate_operator_sessions', { p_account_id: responder, p_portal: 'admin', p_reset_mfa: true });
+        await database.from('auth_operator_invitations').delete().eq('account_id', responder);
+        const actor = await database.from('platform_operators').select('auth_user_id').eq('id', responder).maybeSingle();
+        await database.from('platform_operators').delete().eq('id', responder);
+        if (actor.data?.auth_user_id) await database.auth.admin.deleteUser(actor.data.auth_user_id);
+      }
       await database.from('staff_identities').update({ revoked_at: new Date().toISOString() }).eq('staff_id', id);
-      await database.rpc('invalidate_operator_sessions', { p_account_id: id, p_portal: 'hospital', p_reset_mfa: true });
+      await database.rpc('invalidate_operator_sessions', { p_account_id: id, p_portal: 'hospital', p_reset_mfa: false });
+      await database.from('auth_factors').delete().eq('portal','hospital').eq('account_id', id);
     }
   });
 }

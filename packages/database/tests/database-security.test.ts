@@ -85,6 +85,33 @@ function literal(value: string) {
   return "'" + value.replaceAll("'", "''") + "'";
 }
 
+it('uses the private legacy credential target fence for both reset paths', async () => {
+  const result = await query(`
+    SELECT position('ocais_private.lock_legacy_reset_target' IN pg_get_functiondef(
+      'public.reset_hospital_operator(text,uuid,text,text,uuid)'::regprocedure)) > 0;
+    SELECT position('ocais_private.lock_legacy_reset_target' IN pg_get_functiondef(
+      'public.invalidate_operator_sessions(uuid,text,boolean)'::regprocedure)) > 0;
+  `);
+  expect(result.split(/\r?\n/u)).toEqual(['t', 't']);
+});
+
+it('keeps privileged approvals private and limits suspension operations to the backend', async () => {
+  const result = await query(`
+    SELECT coalesce((
+      SELECT relrowsecurity AND NOT has_table_privilege('authenticated', oid, 'SELECT,INSERT,UPDATE')
+             AND NOT has_table_privilege('service_role', oid, 'SELECT,INSERT,UPDATE')
+      FROM pg_class WHERE oid = to_regclass('ocais_private.privileged_suspensions')
+    ), false);
+    SELECT coalesce((
+      SELECT has_function_privilege('service_role', oid, 'EXECUTE')
+             AND NOT has_function_privilege('authenticated', oid, 'EXECUTE')
+             AND NOT has_function_privilege('anon', oid, 'EXECUTE')
+      FROM pg_proc WHERE oid = to_regprocedure('public.execute_operator_suspension(text,uuid,uuid)')
+    ), false);
+  `);
+  expect(result.split(/\r?\n/u)).toEqual(['t', 't']);
+});
+
 it('retains legacy staff cutoffs and applies the exact version-two windows', async () => {
   const result = await query(`
     WITH example AS (

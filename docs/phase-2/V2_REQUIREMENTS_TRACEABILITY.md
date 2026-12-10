@@ -16,6 +16,16 @@ See the [final Batch C boundary](../phase-5/PHASE_5C_SECURITY_CLOSURE_REPORT.md#
 | SES-04, RBA-04, SA-01/D04 | Independent recovery, privileged approval, provisioning and exceptional access require owner decisions and Phase 5D controls; do not treat existing protected evidence as completed workflows. |
 | All six registration field sets | Source and coverage are preserved in the [field register](../V2_REGISTRATION_FIELDS.md); identity and role preconditions do not constitute full enrollment, registration or onboarding. |
 
+## Phase 5D.2 boundary
+
+See the [approved decisions](../phase-5/V2_PHASE_5D_OWNER_DECISIONS.md) and [local security review](../phase-5/PHASE_5D_2_SECURITY_REVIEW.md). This implements only the following foundation; it is not hosted evidence.
+
+| Requirement | 5D.2 implementation and remaining scope |
+| --- | --- |
+| SES-04, HA-01 | Authoritative Hospital-local reset denial for Administrator and canonical targets. Limited unmapped Doctor/Receptionist compatibility remains until 5D.5; patient assisted recovery and exact historical association are 5D.4. |
+| RBA-04, SA-01, D04 | Fixed, private operator suspension decisions, independently verified scoped actors, proof/version expiry, single execution and serialized last-eligible checks. Separate one-way authorized containment. Full operator provisioning and offline continuity remain 5D.3. |
+| GLB-03, RBA-01/03 | Existing native and application binding, station leases and per-snapshot authorization govern access cutoff. No new money/clinical authority, customer evidence intake or hosted rollout. |
+
 ## Normative requirements
 
 | Stable ID · source | Status / requirement | Portal and authorized role | Dependencies → batch | Database impact and authorization | Required evidence |

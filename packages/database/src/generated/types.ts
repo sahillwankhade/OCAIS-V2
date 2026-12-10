@@ -665,6 +665,9 @@ isOneToOne: false
 "consume_patient_mfa_challenge":
 { Args: { "p_access_expires": string,"p_encrypted_state": string,"p_factor_id": string,"p_pending_hash": string,"p_session_hash": string,"p_step": number }; Returns: string
                            },
+"contain_compromised_operator":
+{ Args: { "p_actor_hash": string,"p_evidence": string,"p_hospital": string,"p_subject": string }; Returns: boolean
+                           },
 "create_patient_mfa_challenge":
 { Args: { "p_pending_hash": string }; Returns: boolean
                            },
@@ -685,6 +688,9 @@ isOneToOne: false
                            },
 "enroll_patient_auth_factor":
 { Args: { "p_encrypted_factor": string,"p_factor_id": string,"p_session_hash": string }; Returns: boolean
+                           },
+"execute_operator_suspension":
+{ Args: { "p_actor_hash": string,"p_case": string,"p_execution": string }; Returns: string
                            },
 "finish_enrolled_operator_login":
 { Args: { "p_auth_session_id": string,"p_challenge_hash": string,"p_factor_id": string,"p_portal": string,"p_step": number,"p_token_hash": string }; Returns: string
@@ -754,11 +760,20 @@ isOneToOne: false
               "admin_staff_id": string,"hospital_id": string
             }[]
                            },
+"request_operator_suspension":
+{ Args: { "p_actor_hash": string,"p_evidence": string,"p_hospital": string,"p_subject": string }; Returns: string
+                           },
 "reset_hospital_operator":
 { Args: { "p_actor_session_hash": string,"p_invitation_hash": string,"p_new_hash": string,"p_request_id": string,"p_target_id": string }; Returns: boolean
                            },
 "resolve_staff_login_grant":
 { Args: { "p_hospital_id": string,"p_role": string,"p_staff_id": string }; Returns: string
+                           },
+"review_operator_suspension":
+{ Args: { "p_actor_hash": string,"p_approve": boolean,"p_case": string,"p_revision": number }; Returns: boolean
+                           },
+"revise_operator_suspension":
+{ Args: { "p_actor_hash": string,"p_case": string,"p_evidence": string }; Returns: boolean
                            },
 "revoke_auth_session":
 { Args: { "p_portal": string,"p_token_hash": string }; Returns: boolean

@@ -117,7 +117,8 @@ afterAll(async () => {
   await database.from('appointments').delete().in('id', [stationAppointment, unrelatedAppointment, familyAppointment]);
   await database.from('family_members').delete().eq('id', familyMember);
   await database.from('patients').delete().eq('id', externalPatient);
-  await database.rpc('invalidate_operator_sessions', { p_account_id: staffId, p_portal: 'hospital', p_reset_mfa: true });
+  await database.rpc('invalidate_operator_sessions', { p_account_id: staffId, p_portal: 'hospital', p_reset_mfa: false });
+  await database.from('auth_factors').delete().eq('id', factorId);
   // Retain the synthetic device enrollment audit anchors; disable their issuer.
   await database.from('staff_accounts').update({ disabled_at: new Date().toISOString() }).eq('id', staffId);
   if (patientUser) {
@@ -772,8 +773,9 @@ describe('shared staff context (real Supabase-issued bearers)', () => {
     // Canonical history intentionally cannot be removed by the service role.
     // Disable the synthetic credential and invalidate its native sessions.
     await database.from('staff_identities').update({ revoked_at: new Date().toISOString() }).in('staff_id', [anchor, secondary]);
-    await database.rpc('invalidate_operator_sessions', { p_account_id: anchor, p_portal: 'hospital', p_reset_mfa: true });
-    await database.rpc('invalidate_operator_sessions', { p_account_id: secondary, p_portal: 'hospital', p_reset_mfa: true });
+    await database.rpc('invalidate_operator_sessions', { p_account_id: anchor, p_portal: 'hospital', p_reset_mfa: false });
+    await database.rpc('invalidate_operator_sessions', { p_account_id: secondary, p_portal: 'hospital', p_reset_mfa: false });
+    await database.from('auth_factors').delete().eq('portal', 'hospital').in('account_id', [anchor, secondary]);
     await database.from('platform_operators').update({ disabled_at: new Date().toISOString() }).eq('id', approver);
   });
 
@@ -999,4 +1001,265 @@ describe('shared staff context (real Supabase-issued bearers)', () => {
     expect((await operations(second.accessToken)).data).toBeNull();
     expect(await auth.getSession(second.token, 'hospital')).toBeNull();
   }, 45_000);
+});
+
+function policyFixtureSql(sql: string) {
+  const container = process.env.OCAIS_TEST_PSQL_CONTAINER;
+  const args = ['-XqAtw', '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-c', sql];
+  try {
+    return execFileSync(container ? 'docker' : (process.env.OCAIS_TEST_PSQL ?? 'psql'),
+      container ? ['exec', container, 'psql', ...args] : ['-h', '127.0.0.1', '-p', '54322', ...args],
+      { encoding: 'utf8', env: { ...process.env, PGPASSWORD: 'postgres' }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 8000 },
+    ).trim();
+  } catch {
+    throw new Error('Synthetic privileged policy fixture SQL failed');
+  }
+}
+
+describe('Phase 5D.2 privileged boundaries with signed Supabase identities', () => {
+  const credential = 'synthetic research gardens near a quiet harbor';
+  const hospitalPin = '39716284';
+
+  async function principal(portal: 'admin' | 'hospital') {
+    const id = randomUUID();
+    const user = await database.auth.admin.createUser({
+      email: portal + '-' + id + '@staff.ocais.invalid', password: randomBytes(32).toString('base64url'),
+      email_confirm: true, app_metadata: { ocais_reserved: 'v1' },
+    });
+    expect(user.error).toBeNull();
+    const userId = user.data.user!.id;
+    const created = portal === 'admin'
+      ? await database.from('platform_operators').insert({
+        id, auth_user_id: userId, password_hash: await hashPassword(credential, async () => false),
+      })
+      : await database.from('staff_accounts').insert({
+        id, auth_user_id: userId, hospital_id: own, role: 'admin', full_name: 'Synthetic privileged subject',
+        pin_hash: await hashPin(hospitalPin),
+      });
+    expect(created.error).toBeNull();
+    const factor = randomUUID();
+    const { secret: factorSecret } = createTotp('Synthetic privileged factor');
+    expect((await database.from('auth_factors').insert({
+      id: factor, account_id: id, portal, encrypted_secret: encryptTotp(factorSecret, factor, 'test', key),
+    })).error).toBeNull();
+    return {
+      id, factor, userId, portal,
+      nextCode: () => totpCode(factorSecret, Date.now() + 30_000),
+      async signIn() {
+        const ip = portal === 'admin' ? '192.0.2.152' : '192.0.2.153';
+        const start = await auth.beginOperatorChallenge(portal, id, portal === 'admin' ? credential : hospitalPin, ip);
+        expect(start).not.toBeNull();
+        const session = await auth.completeOperatorChallenge(portal, start!, totpCode(factorSecret), ip);
+        expect(session).not.toBeNull();
+        return session!;
+      },
+      async close() {
+        await database.rpc('invalidate_operator_sessions', { p_account_id: id, p_portal: portal, p_reset_mfa: false });
+        await database.from('auth_factors').delete().eq('id', factor);
+        await database.from(portal === 'admin' ? 'platform_operators' : 'staff_accounts').delete().eq('id', id);
+        await database.auth.admin.deleteUser(userId);
+      },
+    };
+  }
+
+  it('denies both local resets and trusted MFA reset for a legacy administrator without changing their factor or access', async () => {
+    const actor = await principal('hospital');
+    const subject = await principal('hospital');
+    try {
+      const signed = await actor.signIn();
+      const protectedSession = await subject.signIn();
+      const args = { p_actor_session_hash: hashToken(signed.token), p_target_id: subject.id };
+      const saved = async () => (await database.from('staff_accounts').select('credential_version,pin_hash').eq('id', subject.id).single()).data;
+      const before = await saved();
+      for (const factorReset of [false, true]) {
+        const result = await database.rpc('reset_hospital_operator', {
+          ...args, p_new_hash: factorReset ? null : await hashPin('49631582'),
+          p_invitation_hash: factorReset ? randomBytes(32).toString('hex') : null, p_request_id: randomUUID(),
+        });
+        expect(result.error).toBeNull();
+        expect(result.data).toBe(false);
+      }
+      const direct = await database.rpc('invalidate_operator_sessions', {
+        p_account_id: subject.id, p_portal: 'hospital', p_reset_mfa: true,
+      });
+      expect(direct.error).toBeNull();
+      expect(direct.data).toBe(false);
+      expect(await saved()).toEqual(before);
+      expect((await database.from('auth_factors').select('id').eq('id', subject.factor).single()).data?.id).toBe(subject.factor);
+      expect(await auth.getSession(protectedSession.token, 'hospital')).not.toBeNull();
+    } finally {
+      await actor.close();
+      await subject.close();
+    }
+  }, 30_000);
+
+  it('binds an independent scoped decision and revocations, serializes suspension, and contains at zero', async () => {
+    const requester = await principal('admin');
+    const reviewer = await principal('admin');
+    const alternate = await principal('admin');
+    const outsider = await principal('admin');
+    const target = await principal('hospital');
+    const replacement = await principal('hospital');
+    const entries = [requester, reviewer, alternate, outsider, target, replacement];
+    const maps = entries.map(() => randomUUID());
+    const people = entries.map(() => randomUUID());
+    people[2] = people[0];
+    const delegations: string[] = [];
+    const add = (index: number, site: string, caps: string[]) => {
+      for (const cap of caps) delegations.push("('" + maps[index] + "','" + site + "','" + cap + "')");
+    };
+    add(0, own, ['request','review','execute','contain']);
+    add(1, own, ['review']);
+    add(2, own, ['review']);
+    add(3, other, ['review']);
+    delegations.push("('" + maps[0] + "',NULL,'contain')");
+    const reviewerGrant = randomUUID();
+    const quotedMaps = maps.map(id => "'" + id + "'").join(',');
+    try {
+      const rows = entries.map((actor,index) =>
+        "('" + maps[index] + "','" + people[index] + "'," +
+        (actor.portal === 'admin' ? "NULL,'" + actor.id + "'" : "'" + actor.id + "',NULL") + ')');
+      policyFixtureSql(`
+        INSERT INTO ocais_private.verified_operators(id,person_id,staff_id,operator_id) VALUES ${rows.join(',')};
+        INSERT INTO ocais_private.privileged_delegations(operator_mapping,hospital_id,capability) VALUES ${delegations.join(',')};
+        UPDATE ocais_private.privileged_delegations SET id='${reviewerGrant}' WHERE operator_mapping='${maps[1]}';
+      `);
+      const sponsor = await requester.signIn();
+      const decision = await reviewer.signIn();
+      const samePerson = await alternate.signIn();
+      const wrongTenant = await outsider.signIn();
+      const oldTarget = await target.signIn();
+      const oldReplacement = await replacement.signIn();
+      const sponsorHash = hashToken(sponsor.token)!;
+      const reviewerHash = hashToken(decision.token)!;
+      const request = async (subject = maps[4]) => {
+        const result = await database.rpc('request_operator_suspension', {
+          p_actor_hash: sponsorHash, p_subject: subject, p_hospital: own, p_evidence: randomUUID(),
+        });
+        expect(result.error).toBeNull();
+        expect(result.data).toMatch(/^[0-9a-f-]{36}$/u);
+        return result.data as string;
+      };
+      const review = async (id: string, actorHash = reviewerHash, revision = 1) => {
+        const result = await database.rpc('review_operator_suspension', {
+          p_actor_hash: actorHash, p_case: id, p_revision: revision, p_approve: true,
+        });
+        expect(result.error).toBeNull();
+        return result.data;
+      };
+      const execute = async (id: string, op = randomUUID()) => {
+        const result = await database.rpc('execute_operator_suspension', { p_actor_hash: sponsorHash, p_case: id, p_execution: op });
+        expect(result.error).toBeNull();
+        return result.data;
+      };
+      const setReady = (mapping: string) => policyFixtureSql(
+        "UPDATE ocais_private.verified_operators SET ready_at=clock_timestamp() WHERE id='" + mapping + "'",
+      );
+
+      const revised = await request();
+      expect(await execute(revised)).toBeNull();
+      const wrongAction = await database.rpc('execute_operator_suspension', {
+        p_actor_hash: reviewerHash, p_case: revised, p_execution: randomUUID(),
+      });
+      expect(wrongAction.error).toBeNull();
+      expect(wrongAction.data).toBeNull();
+      expect(await review(revised, sponsorHash)).toBe(false);
+      expect(await review(revised, hashToken(samePerson.token)!)).toBe(false);
+      expect(await review(revised, hashToken(wrongTenant.token)!)).toBe(false);
+      expect(await review(revised, hashToken(oldTarget.token)!)).toBe(false);
+      expect((await asBearer(decision.accessToken).rpc('review_operator_suspension', {
+        p_actor_hash: reviewerHash, p_case: revised, p_revision: 1, p_approve: true,
+      })).error).not.toBeNull();
+      expect(await review(revised)).toBe(true);
+      expect((await database.rpc('revise_operator_suspension', {
+        p_actor_hash: sponsorHash, p_case: revised, p_evidence: randomUUID(),
+      })).data).toBe(true);
+      expect(await execute(revised)).toBeNull();
+      expect(await review(revised)).toBe(false);
+      expect(await review(revised, reviewerHash, 2)).toBe(true);
+      policyFixtureSql("UPDATE ocais_private.privileged_delegations SET revoked_at=now() WHERE id='" + reviewerGrant + "'");
+      expect(await execute(revised)).toBeNull();
+      policyFixtureSql("UPDATE ocais_private.privileged_delegations SET revoked_at=NULL WHERE id='" + reviewerGrant + "'");
+      expect(await execute(revised)).toBeNull();
+
+      const expired = await request();
+      expect(await review(expired)).toBe(true);
+      policyFixtureSql("UPDATE ocais_private.privileged_suspensions SET approved_until=now()-interval '1 second' WHERE id='" + expired + "'");
+      expect(await execute(expired)).toBeNull();
+
+      setReady(maps[4]);
+      const last = await request();
+      expect(await review(last)).toBe(true);
+      expect(await execute(last)).toBeNull();
+      expect(await auth.getSession(oldTarget.token, 'hospital')).not.toBeNull();
+
+      setReady(maps[5]);
+      const targetCase = await request();
+      const replacementCase = await request(maps[5]);
+      expect(await review(targetCase)).toBe(true);
+      expect(await review(replacementCase)).toBe(true);
+      const targetOp = randomUUID();
+      const replacementOp = randomUUID();
+      const outcomes = await Promise.all([
+        execute(targetCase,targetOp), execute(replacementCase,replacementOp),
+        execute(targetCase,targetOp), execute(replacementCase,replacementOp),
+      ]);
+      expect(outcomes.filter(x => x === 'consumed')).toHaveLength(1);
+      expect(outcomes.filter(x => x === 'already_consumed')).toHaveLength(1);
+      const targetWon = outcomes[0] === 'consumed' || outcomes[2] === 'consumed';
+      const caseId = targetWon ? targetCase : replacementCase;
+      const losingCase = targetWon ? replacementCase : targetCase;
+      const gone = targetWon ? oldTarget : oldReplacement;
+      const survivor = targetWon ? oldReplacement : oldTarget;
+      const survivorMapping = maps[targetWon ? 5 : 4];
+      expect(await execute(caseId,targetWon ? targetOp : replacementOp)).toBe('already_consumed');
+      expect(await execute(caseId)).toBeNull();
+      expect(await auth.getSession(gone.token, 'hospital')).toBeNull();
+      expect((await asBearer(gone.accessToken).rpc('read_hospital_operations', { p_hospital_id: own })).data).toBeNull();
+      expect((await publicClient().auth.refreshSession({refresh_token: gone.refreshToken})).data.session).toBeNull();
+      expect(await auth.getSession(survivor.token, 'hospital')).not.toBeNull();
+      expect(policyFixtureSql("SELECT state FROM ocais_private.privileged_suspensions WHERE id='" + losingCase + "'")).toBe('failed');
+
+      const pending = await request(survivorMapping);
+      expect(await review(pending)).toBe(true);
+      expect(await auth.revokeSession(decision.token, 'admin')).toBe(true);
+      expect(await execute(pending)).toBeNull();
+      const survivorAccount = targetWon ? replacement : target;
+      const priorChallenge = await auth.beginOperatorChallenge('hospital',survivorAccount.id,hospitalPin,'192.0.2.154');
+      expect(priorChallenge).not.toBeNull();
+      const unauthorized = await database.rpc('contain_compromised_operator', {
+        p_actor_hash: hashToken(wrongTenant.token), p_subject: survivorMapping, p_hospital: own, p_evidence: randomUUID(),
+      });
+      expect(unauthorized.data).toBe(false);
+      const contained = await database.rpc('contain_compromised_operator', {
+        p_actor_hash: sponsorHash, p_subject: survivorMapping, p_hospital: own, p_evidence: randomUUID(),
+      });
+      expect(contained.error).toBeNull();
+      expect(contained.data).toBe(true);
+      expect(await auth.getSession(survivor.token, 'hospital')).toBeNull();
+      expect((await asBearer(survivor.accessToken).rpc('read_hospital_operations', { p_hospital_id: own })).data).toBeNull();
+      const containedId = survivorAccount.id;
+      expect(await auth.completeOperatorChallenge('hospital',priorChallenge!,survivorAccount.nextCode(),'192.0.2.154')).toBeNull();
+      expect(await auth.beginOperatorChallenge('hospital',containedId,hospitalPin,'192.0.2.154')).toBeNull();
+      expect((await database.from('auth_operator_invitations').select('account_id').eq('account_id', containedId)).data).toEqual([]);
+
+      setReady(maps[3]);
+      const lastOperator = await database.from('platform_operators').update({ disabled_at: new Date().toISOString() }).eq('id', outsider.id);
+      expect(lastOperator.error?.code).toBe('P5001');
+      expect(await auth.getSession(wrongTenant.token,'admin')).not.toBeNull();
+      const platformContainment = await database.rpc('contain_compromised_operator', {
+        p_actor_hash: sponsorHash, p_subject: maps[3], p_hospital: null, p_evidence: randomUUID(),
+      });
+      expect(platformContainment.error).toBeNull();
+      expect(platformContainment.data).toBe(true);
+      expect(await auth.getSession(wrongTenant.token,'admin')).toBeNull();
+    } finally {
+      policyFixtureSql(`
+        DELETE FROM ocais_private.privileged_suspensions WHERE subject_id IN (${quotedMaps});
+        DELETE FROM ocais_private.privileged_delegations WHERE operator_mapping IN (${quotedMaps});
+        DELETE FROM ocais_private.verified_operators WHERE id IN (${quotedMaps});
+      `);
+      for (const actor of entries) await actor.close();
+    }
+  }, 60_000);
 });
