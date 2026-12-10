@@ -140,6 +140,18 @@ describe('native Auth and application session binding', () => {
     ]);
     expect(results.filter(Boolean)).toHaveLength(1);
     const session = results.find((result) => result !== null)!;
+    const staffClocks = async () => (await database.from('app_sessions')
+      .select('created_at,last_active_at,expires_at').eq('token_hash', hashToken(session.token)).single()).data!;
+    const clocks = await staffClocks();
+    expect(Date.parse(clocks.expires_at) - Date.parse(clocks.created_at)).toBe(16 * 60 * 60_000);
+    await database.from('app_sessions').update({ last_active_at: new Date(Date.now() - 30 * 60_000).toISOString() })
+      .eq('token_hash', hashToken(session.token));
+    const idle = await staffClocks();
+    expect(await auth.getSession(session.token, 'hospital')).not.toBeNull();
+    expect(await staffClocks()).toEqual(idle);
+    expect((await asBearer(session.accessToken).rpc('record_staff_activity', { p_token_hash: hashToken(session.token) })).error).not.toBeNull();
+    expect((await database.rpc('record_staff_activity', { p_token_hash: hashToken(session.token) })).data).toBe(true);
+    expect(Date.parse((await staffClocks()).last_active_at)).toBeGreaterThan(Date.parse(idle.last_active_at));
     expect(await auth.getSession(session.token, 'admin')).toBeNull();
     expect(await auth.getSession(session.token, 'hospital')).toMatchObject({
       identity: { role: 'admin', hospitalId: own, staffId }, portal: 'hospital',
@@ -251,6 +263,19 @@ describe('native Auth and application session binding', () => {
     }
 
     expect(await auth.revokeSession(session.token, 'admin')).toBe(false);
+    const realtime = publicClient();
+    await realtime.realtime.setAuth(session.accessToken);
+    try {
+      const denied = await new Promise<{ status: string; reason?: string }>((resolve) => {
+        realtime.channel('ocais-hospital-' + own, { config: { private: true } })
+          .on('broadcast', { event: 'snapshot' }, () => {})
+          .subscribe((status, error) => resolve({ status, reason: error?.message }), 12_000);
+      });
+      expect(denied.status).toBe('CHANNEL_ERROR');
+      expect(denied.reason).toMatch(/unauthorized|permissions/i);
+    } finally {
+      await realtime.removeAllChannels();
+    }
     expect(await auth.revokeSession(session.token, 'hospital')).toBe(true);
     expect(await auth.getSession(session.token, 'hospital')).toBeNull();
     const revoked = await updateHospital(session.accessToken, own);

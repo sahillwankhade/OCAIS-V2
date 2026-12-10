@@ -5,6 +5,8 @@ import { useEffect, useState } from 'react';
 export type AuthLanguage = 'en' | 'hi' | 'mr';
 const translations: Record<'hi' | 'mr', Record<string, string>> = {
   hi: {
+    'Keep session active': 'सत्र सक्रिय रखें', 'Lock session': 'सत्र लॉक करें',
+    'Checking session. Protected access is paused.': 'सत्र की जाँच हो रही है। सुरक्षित पहुँच रुकी हुई है।',
     'Hospital and role': 'अस्पताल और भूमिका',
     'Select hospital and role': 'अस्पताल और भूमिका चुनें',
     'Switch context': 'अस्पताल या भूमिका बदलें',
@@ -63,6 +65,8 @@ const translations: Record<'hi' | 'mr', Record<string, string>> = {
     'Sign-in was interrupted. Start again.': 'साइन इन बाधित हुआ। फिर से शुरू करें।',
   },
   mr: {
+    'Keep session active': 'सत्र सक्रिय ठेवा', 'Lock session': 'सत्र लॉक करा',
+    'Checking session. Protected access is paused.': 'सत्र तपासत आहे. सुरक्षित प्रवेश थांबवला आहे.',
     'Hospital and role': 'रुग्णालय आणि भूमिका',
     'Select hospital and role': 'रुग्णालय आणि भूमिका निवडा',
     'Switch context': 'रुग्णालय किंवा भूमिका बदला',

@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import QRCode from 'qrcode';
 import { isId } from '@ocaise/auth';
@@ -8,6 +8,7 @@ import {
 } from '@ocaise/auth/server';
 import { createIsolatedAuthClient, getServerClient } from '@ocaise/database';
 import type { StaffContextOption } from './staff-context-switcher';
+import { liveStream } from './live-stream';
 
 export type HumanPortal = 'patient' | 'hospital' | 'admin';
 const origins = { patient: 'OCAIS_PATIENT_ORIGIN', hospital: 'OCAIS_HOSPITAL_ORIGIN', admin: 'OCAIS_ADMIN_ORIGIN' } as const;
@@ -70,6 +71,35 @@ export async function loadPortalSession(portal: HumanPortal, header: string) {
     return token ? await store.get(token, portal) : null;
   } catch {
     return null;
+  }
+}
+
+export function staffContextVersion(nativeId: string) {
+  return createHash('sha256').update('hospital-live:' + nativeId).digest('hex');
+}
+
+export async function hospitalLive(request: Request) {
+  try {
+    const { store, origin, transport } = runtime('hospital');
+    const source = request.headers.get('origin');
+    if ((source !== null && source !== origin) || request.headers.get('x-ocais-request') !== '1') {
+      return response({ error: 'Invalid request.' }, 403);
+    }
+    const token = readSessionToken(request.headers.get('cookie') ?? '', 'hospital', transport);
+    const query = new URL(request.url).searchParams;
+    const resource = query.get('appointment');
+    if (!token || query.size > 1 || (query.size === 1 && !isId(resource))) return response({ error: 'Not authorized.' }, 403);
+    return liveStream(request, async (signal) => {
+      const current = await store.get(token, 'hospital');
+      if (current === 'refreshing') throw new Error('Refreshing live session');
+      if (!current || signal.aborted) return null;
+      if (!resource) return { expiresAt: current.session.expiresAt, context: staffContextVersion(current.nativeId) };
+      const { data, error } = await createIsolatedAuthClient(current.tokens.accessToken)
+        .rpc('read_appointment_operations', { p_appointment_id: resource }).abortSignal(signal);
+      return error ? null : data;
+    });
+  } catch {
+    return response({ error: 'Live session unavailable.' }, 503);
   }
 }
 
@@ -162,10 +192,12 @@ export async function portalAuthPost(request: Request, portal: HumanPortal) {
       return completed(portal, transport, state);
     }
 
-    if (input.action === 'logout') {
+    if (input.action === 'logout' || (portal === 'hospital' && input.action === 'lock')) {
       if (sessionToken) {
         const current = await store.get(sessionToken, portal);
-        if (current && current !== 'refreshing') await db.auth.admin.signOut(current.tokens.accessToken, 'local');
+        if (input.action === 'logout' && current && current !== 'refreshing') {
+          await db.auth.admin.signOut(current.tokens.accessToken, 'local').catch(() => {});
+        }
         await auth.revokeSession(sessionToken, portal);
         await auth.recordAudit({ action: 'session_revoked', role: current && current !== 'refreshing' ? current.session.identity.role : 'unknown',
           requestId: randomUUID() }).catch(() => console.error('Portal logout audit write failed', { portal }));
@@ -174,6 +206,16 @@ export async function portalAuthPost(request: Request, portal: HumanPortal) {
       clearState(res, portal, transport, 'session');
       clearState(res, portal, transport, 'challenge');
       return res;
+    }
+
+    if (portal === 'hospital' && input.action === 'record-activity') {
+      const digest = sessionToken && hashToken(sessionToken);
+      if (!sessionToken || !digest) return denied();
+      const current = await store.get(sessionToken, portal);
+      if (current === 'refreshing') return response({ error: 'Session refresh in progress. Try again.' }, 503);
+      if (!current || input.context !== staffContextVersion(current.nativeId)) return denied();
+      const { data, error } = await db.rpc('record_staff_activity', { p_token_hash: digest });
+      return !error && data === true ? response({ ok: true }) : denied();
     }
 
     const ip = requestIp(request, transport === 'local-http', process.env.OCAIS_AUTH_IP_HEADER);

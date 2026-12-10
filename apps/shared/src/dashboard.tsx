@@ -1,6 +1,7 @@
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { loadPortalSession, loadStaffContexts, type HumanPortal } from './portal-auth';
+import { loadPortalSession, loadStaffContexts, staffContextVersion, type HumanPortal } from './portal-auth';
+import { StaffSession } from './staff-session';
 import { SignOut } from './sign-out';
 import { HospitalRecovery, PatientMfaSettings } from './security-settings';
 import { AuthLanguagePicker, LocalizedText } from './auth-localization';
@@ -22,16 +23,19 @@ export async function PortalDashboard({ portal }: { portal: HumanPortal }) {
   );
   if (!current) redirect('/login?expired=1');
   const staffContexts = portal === 'hospital' ? await loadStaffContexts(cookie) : [];
+  const content = <>
+    <h1 className="mt-10 text-3xl font-semibold tracking-tight"><LocalizedText value={headings[current.session.identity.role]} /></h1>
+    {staffContexts.length > 0 && <StaffContextSwitcher contexts={staffContexts} />}
+    {current.session.identity.role === 'patient' && <PatientMfaSettings />}
+    {current.session.identity.role === 'admin' && <HospitalRecovery />}
+  </>;
   return (
     <main className="min-h-screen bg-slate-50 px-5 py-8 text-slate-950 sm:px-10 sm:py-12">
       <div className="mx-auto max-w-5xl">
         <header className="flex items-center justify-between gap-4 border-b border-slate-300 pb-5">
           <a className="font-semibold" href="/">OCAIS V2</a><div className="flex flex-wrap items-center gap-3"><AuthLanguagePicker /><SignOut /></div>
         </header>
-        <h1 className="mt-10 text-3xl font-semibold tracking-tight"><LocalizedText value={headings[current.session.identity.role]} /></h1>
-        {staffContexts.length > 0 && <StaffContextSwitcher contexts={staffContexts} />}
-        {current.session.identity.role === 'patient' && <PatientMfaSettings />}
-        {current.session.identity.role === 'admin' && <HospitalRecovery />}
+        {portal === 'hospital' ? <StaffSession version={staffContextVersion(current.nativeId)}>{content}</StaffSession> : content}
       </div>
     </main>
   );

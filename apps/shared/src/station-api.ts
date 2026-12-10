@@ -2,6 +2,7 @@ import 'server-only';
 
 import { isId } from '@ocaise/auth';
 import { getServerClient } from '@ocaise/database';
+import { liveStream } from './live-stream';
 
 const headers = {
   'Cache-Control': 'private, no-store',
@@ -18,6 +19,12 @@ export async function stationRequest(request: Request, capability: 'scan' | 'dis
     const database = getServerClient();
     const params = { p_device_id: device, p_credential: token };
     if (capability === 'display') {
+      if (new URL(request.url).searchParams.get('live') === '1') {
+        return liveStream(request, async (signal) => {
+          const { data, error } = await database.rpc('read_station_display', params).abortSignal(signal);
+          return error ? null : data;
+        });
+      }
       const { data, error } = await database.rpc('read_station_display', params);
       return error || !data ? denied() : Response.json(data, { headers });
     }

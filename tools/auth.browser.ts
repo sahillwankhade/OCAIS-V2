@@ -1,4 +1,5 @@
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { writeFile, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,6 +13,7 @@ import { openEnvelope, sealEnvelope } from '../packages/auth/src/token-storage';
 const patient = 'http://127.0.0.1:4390';
 const hospital = 'http://127.0.0.1:4391';
 const admin = 'http://127.0.0.1:4392';
+const display = 'http://127.0.0.1:4393';
 const database = getServerClient();
 const hospitalId = randomUUID();
 const foreignHospitalId = randomUUID();
@@ -35,6 +37,54 @@ const users = new Map<string, string>();
 
 async function ok(result: PromiseLike<{ error: unknown }>) {
   expect((await result).error).toBeNull();
+}
+
+async function openLive(url: string, headers: Record<string, string>) {
+  const abort = new AbortController();
+  const result = await fetch(url, { headers: { ...headers, 'X-OCAIS-Request': '1' },
+    signal: AbortSignal.any([abort.signal, AbortSignal.timeout(20_000)]) });
+  expect(result.status).toBe(200);
+  expect(result.headers.get('cache-control')).toContain('no-store');
+  const reader = result.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  return {
+    async next() {
+      while (!buffer.includes('\n')) {
+        const chunk = await reader.read();
+        if (chunk.done) throw new Error('Live response closed without a frame');
+        buffer += chunk.value;
+      }
+      const end = buffer.indexOf('\n');
+      const event = JSON.parse(buffer.slice(0, end));
+      buffer = buffer.slice(end + 1);
+      return event;
+    },
+    close: () => abort.abort(),
+  };
+}
+
+async function expectLiveCutoff(stream: Awaited<ReturnType<typeof openLive>>) {
+  const acknowledgedAt = Date.now();
+  let frame = await stream.next();
+  while (frame.type === 'snapshot') {
+    // The transport may already have authorized and queued a frame before the
+    // mutation returned. A new protected frame after that cutoff is a failure.
+    expect(frame.checkedAt).toBeLessThanOrEqual(acknowledgedAt);
+    frame = await stream.next();
+  }
+  expect(frame).toEqual({ type: 'unavailable' });
+}
+
+function expireSyntheticDisplay(device: string) {
+  const container = process.env.OCAIS_TEST_PSQL_CONTAINER;
+  if (container !== 'supabase_db_ocais-phase5c2-proof-17af2c3d' && (container || !process.env.CI ||
+      process.env.NEXT_PUBLIC_SUPABASE_URL !== 'http://127.0.0.1:54321')) throw new Error('Expected an isolated station fixture');
+  if (!/^[a-f0-9-]{36}$/u.test(device)) throw new Error('Invalid fixture station identity');
+  const command = "UPDATE ocais_private.station_leases SET expires_at = now() - interval '1 second' WHERE device_id = '" + device + "'";
+  const args = ['-Xqw', '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-c', command];
+  execFileSync(container ? 'docker' : 'psql',
+    container ? ['exec', container, 'psql', ...args] : ['-h', '127.0.0.1', '-p', '54322', ...args],
+    { env: { ...process.env, PGPASSWORD: 'postgres' }, stdio: 'pipe', timeout: 5000 });
 }
 
 function fromBase32(value: string) {
@@ -358,7 +408,94 @@ for (const account of staff) {
     expect((await page.request.get(admin + '/api/auth')).status()).toBe(401);
     const headers = { Origin: hospital, 'X-OCAIS-Request': '1' };
     const recovery = { action: 'reset-pin', target: staff[1].id, confirmation: credential, newPin: '63819527' };
+    if (account.role === 'doctor') {
+      expect((await page.request.post(hospital + '/api/auth', { headers, data: recovery })).status()).toBe(401);
+      const cookie = (await page.context().cookies(hospital)).find((item) => item.name === 'ocais-local-hospital')!;
+      const hash = hashToken(cookie.value)!;
+      const clocks = async () => (await database.from('app_sessions').select('created_at,expires_at,last_active_at')
+        .eq('token_hash', hash).single()).data;
+      const before = await clocks();
+      const stream = await openLive(hospital + '/api/live', { Cookie: cookie.name + '=' + cookie.value });
+      try {
+        expect(await stream.next()).toMatchObject({ type: 'snapshot', sequence: 1 });
+        expect(await stream.next()).toMatchObject({ type: 'snapshot', sequence: 2 });
+        expect(await clocks()).toEqual(before);
+        await page.context().setOffline(true);
+        await expect(page.getByRole('heading', { name: account.heading })).toHaveCount(0);
+        await page.context().setOffline(false);
+        await expect(page.getByRole('heading', { name: account.heading })).toBeVisible();
+        expect(await clocks()).toEqual(before);
+        expect((await page.request.post(hospital + '/api/auth', {
+          headers: { ...headers, Origin: 'https://wrong.example' }, data: { action: 'record-activity' },
+        })).status()).toBe(403);
+        await page.getByRole('button', { name: 'Keep session active' }).click();
+        await expect.poll(async () => (await clocks())?.last_active_at).not.toBe(before?.last_active_at);
+        expect((await clocks())?.expires_at).toBe(before?.expires_at);
+        const tab = await page.context().newPage();
+        await tab.goto(hospital + '/dashboard');
+        await tab.bringToFront();
+        await expect(tab.getByRole('heading', { name: account.heading })).toBeVisible();
+        await page.bringToFront();
+        await page.getByRole('button', { name: 'Lock session' }).click();
+        await expectLiveCutoff(stream);
+        await expect(page).toHaveURL(hospital + '/login?expired=1');
+        await tab.bringToFront();
+        await expect(tab).toHaveURL(hospital + '/login?expired=1');
+        expect((await page.request.get(hospital + '/api/auth')).status()).toBe(401);
+      } finally {
+        stream.close();
+      }
+      return;
+    }
     if (account.role === 'admin') {
+      const device = randomUUID();
+      const otherDevice = randomUUID();
+      await ok(database.from('hospital_devices').insert([
+        { device_id: device, hospital_id: hospitalId, doctor_id: doctorId, device_type: 'DISPLAY' },
+        { device_id: otherDevice, hospital_id: hospitalId, doctor_id: doctorId, device_type: 'SCAN' },
+      ]));
+      const station = async (operation: string) => {
+        const result = await page.request.post(hospital + '/api/auth', {
+          headers, data: { action: 'manage-station', resource: device, operation },
+        });
+        expect(result.status()).toBe(200);
+        return (await result.json()).result;
+      };
+      const liveUrl = display + '/api/station?live=1';
+      const enrolled = await station('enroll');
+      const stationHeaders = { Authorization: 'Bearer ' + enrolled.credential, 'X-OCAIS-Device': device };
+      expect((await page.request.get(liveUrl)).status()).toBe(403);
+      expect((await page.request.get(liveUrl, { headers: { ...stationHeaders, 'X-OCAIS-Device': otherDevice } })).status()).toBe(403);
+      const old = await openLive(liveUrl, stationHeaders);
+      try {
+        expect(await old.next()).toMatchObject({ type: 'snapshot', sequence: 1, data: {
+          doctorName: 'Synthetic doctor', cabin: 'B-01', currentToken: null, upcomingTokens: [], delayMinutes: 0,
+        } });
+        const renewed = await station('renew');
+        await expectLiveCutoff(old);
+        expect((await page.request.get(liveUrl, { headers: stationHeaders })).status()).toBe(403);
+        const current = await openLive(liveUrl, { ...stationHeaders, Authorization: 'Bearer ' + renewed.credential });
+        try {
+          const active = await current.next();
+          expect(Object.keys(active.data).sort()).toEqual(['cabin', 'currentToken', 'delayMinutes', 'doctorName', 'upcomingTokens']);
+          expireSyntheticDisplay(device);
+          await expectLiveCutoff(current);
+        } finally {
+          current.close();
+        }
+        const rekeyed = await station('renew');
+        const revocable = await openLive(liveUrl, { ...stationHeaders, Authorization: 'Bearer ' + rekeyed.credential });
+        try {
+          expect(await revocable.next()).toMatchObject({ type: 'snapshot', sequence: 1 });
+          await station('revoke');
+          await expectLiveCutoff(revocable);
+        } finally {
+          revocable.close();
+        }
+      } finally {
+        old.close();
+        await database.from('hospital_devices').delete().eq('device_id', otherDevice);
+      }
       const receptionistIdentity = await database.from('staff_accounts')
         .select('credential_version,auth_user_id').eq('id', staff[1].id).single();
       expect(receptionistIdentity.error).toBeNull();
@@ -439,8 +576,16 @@ for (const account of staff) {
     } else {
       expect((await page.request.post(hospital + '/api/auth', { headers, data: recovery })).status()).toBe(401);
     }
-    await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-    await expect(page).toHaveURL(hospital + '/login');
+    const cookie = (await page.context().cookies(hospital)).find((item) => item.name === 'ocais-local-hospital')!;
+    const live = await openLive(hospital + '/api/live', { Cookie: cookie.name + '=' + cookie.value });
+    try {
+      expect(await live.next()).toMatchObject({ type: 'snapshot', sequence: 1 });
+      await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+      await expect(page).toHaveURL(hospital + '/login');
+      await expectLiveCutoff(live);
+    } finally {
+      live.close();
+    }
   });
 }
 
@@ -449,6 +594,9 @@ test('switches the approved hospital context across browser tabs without restori
   const id = randomUUID();
   const factorId = randomUUID();
   const { secret } = createTotp('Synthetic shared staff');
+  const patientId = randomUUID();
+  const appointment = randomUUID();
+  let foreignGrant: string | undefined;
   async function evidence(action: string, entityId: string, branch: string) {
     const auditId = randomUUID();
     await ok(database.from('audit_logs').insert({ id: auditId, user_id: adminId, role: 'superadmin',
@@ -456,6 +604,14 @@ test('switches the approved hospital context across browser tabs without restori
     return auditId;
   }
   try {
+    await ok(database.from('patients').insert({
+      id: patientId, full_name: 'Synthetic live patient', age: 30, phone: 'fixture-' + patientId, prn: patientId,
+    }));
+    await ok(database.from('appointments').insert({
+      id: appointment, hospital_id: hospitalId, doctor_id: doctorId, patient_id: patientId, token_number: 901,
+      slot_date: new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()),
+      slot_start_time: '23:00', slot_end_time: '23:15', notes: 'Not permitted in a live projection',
+    }));
     await ok(database.from('staff_accounts').insert({ id, hospital_id: hospitalId, full_name: 'Synthetic shared staff',
       role: 'receptionist', pin_hash: 'pending_phase_5' }));
     await provisionOperator(database, { accountId: id, portal: 'hospital', hospitalId, credential, operatorReference: randomUUID() });
@@ -466,6 +622,7 @@ test('switches the approved hospital context across browser tabs without restori
     for (const [branch, role] of [[hospitalId, 'receptionist'], [foreignHospitalId, 'admin']]) {
       const membership = randomUUID();
       const grant = randomUUID();
+      if (branch === foreignHospitalId) foreignGrant = grant;
       await ok(database.from('staff_memberships').insert({ id: membership, staff_id: id, hospital_id: branch,
         employee_id: 'SYN-' + id, approval_audit_id: await evidence('staff_membership_approved', membership, branch!) }));
       await ok(database.from('staff_role_grants').insert({ id: grant, membership_id: membership, hospital_id: branch,
@@ -485,27 +642,120 @@ test('switches the approved hospital context across browser tabs without restori
     await otherTab.goto(hospital + '/dashboard');
     await expect(otherTab.getByRole('heading', { name: 'Reception dashboard' })).toBeVisible();
     const original = await page.request.get(hospital + '/api/auth').then((result) => result.json());
-    await page.getByRole('combobox', { name: 'Hospital and role', exact: true }).selectOption(foreignHospitalId + ':admin');
-    await page.getByRole('button', { name: 'Switch context' }).click();
-    for (const tab of [page, otherTab]) {
-      await expect(tab.getByRole('heading', { name: 'Hospital administration' })).toBeVisible();
-    }
-    const active = await page.request.get(hospital + '/api/auth').then((result) => result.json());
-    expect(active.session.identity).toMatchObject({ hospitalId: foreignHospitalId, role: 'admin', staffId: id });
-    expect(active.session.authenticatedAt).toBe(original.session.authenticatedAt);
-    expect(active.session.expiresAt).toBe(original.session.expiresAt);
     const oldHeaders = { Cookie: oldCookie!.name + '=' + oldCookie!.value };
-    expect((await request.get(hospital + '/api/auth', { headers: oldHeaders })).status()).toBe(401);
-    const logout = await request.post(hospital + '/api/auth', {
-      headers: { ...oldHeaders, Origin: hospital, 'X-OCAIS-Request': '1' }, data: { action: 'logout' },
-    });
-    expect(logout.ok()).toBe(true);
-    expect((await page.request.get(hospital + '/api/auth')).status()).toBe(401);
+    const appointmentLive = hospital + '/api/live?appointment=' + appointment;
+    expect((await request.get(appointmentLive, { headers: { 'X-OCAIS-Request': '1' } })).status()).toBe(403);
+    const oldLive = await openLive(appointmentLive, oldHeaders);
+    try {
+      const first = await oldLive.next();
+      expect(first).toMatchObject({ type: 'snapshot', sequence: 1, data: { id: appointment, tokenNumber: 901, manualArrivalEligible: true } });
+      expect(Object.keys(first.data).sort()).toEqual(['doctorId', 'id', 'manualArrivalEligible', 'slotDate', 'state', 'tokenNumber']);
+      await page.bringToFront();
+      await page.getByRole('combobox', { name: 'Hospital and role', exact: true }).selectOption(foreignHospitalId + ':admin');
+      await page.getByRole('button', { name: 'Switch context' }).click();
+      for (const tab of [page, otherTab]) {
+        await tab.bringToFront();
+        await expect(tab.getByRole('heading', { name: 'Hospital administration' })).toBeVisible();
+      }
+      const active = await page.request.get(hospital + '/api/auth').then((result) => result.json());
+      expect(active.session.identity).toMatchObject({ hospitalId: foreignHospitalId, role: 'admin', staffId: id });
+      expect(active.session.authenticatedAt).toBe(original.session.authenticatedAt);
+      expect(active.session.expiresAt).toBe(original.session.expiresAt);
+      expect((await request.get(hospital + '/api/auth', { headers: oldHeaders })).status()).toBe(401);
+      expect((await request.get(hospital + '/api/live', { headers: { ...oldHeaders, 'X-OCAIS-Request': '1' } })).status()).toBe(403);
+      await expectLiveCutoff(oldLive);
+      const newCookie = (await context.cookies(hospital)).find((item) => item.name === 'ocais-local-hospital')!;
+      const newHeaders = { Cookie: newCookie.name + '=' + newCookie.value, 'X-OCAIS-Request': '1' };
+      expect((await request.get(appointmentLive, { headers: newHeaders })).status()).toBe(403);
+      const newLive = await openLive(hospital + '/api/live', newHeaders);
+      try {
+        expect(await newLive.next()).toMatchObject({ type: 'snapshot', sequence: 1 });
+        const revocation = await evidence('staff_role_revoked', foreignGrant!, foreignHospitalId);
+        await ok(database.from('staff_role_grants').update({
+          revoked_at: new Date().toISOString(), revocation_audit_id: revocation,
+        }).eq('id', foreignGrant!));
+        await expectLiveCutoff(newLive);
+      } finally {
+        newLive.close();
+      }
+      const logout = await request.post(hospital + '/api/auth', {
+        headers: { ...oldHeaders, Origin: hospital, 'X-OCAIS-Request': '1' }, data: { action: 'logout' },
+      });
+      expect(logout.ok()).toBe(true);
+      expect((await page.request.get(hospital + '/api/auth')).status()).toBe(401);
+    } finally {
+      oldLive.close();
+    }
   } finally {
+    await database.from('appointments').delete().eq('id', appointment);
+    await database.from('patients').delete().eq('id', patientId);
     await database.from('staff_identities').update({ revoked_at: new Date().toISOString() }).eq('staff_id', id);
     await database.rpc('invalidate_operator_sessions', { p_account_id: id, p_portal: 'hospital', p_reset_mfa: true });
   }
 });
+
+for (const reason of ['account', 'membership', 'expiration'] as const) {
+  test('closes a live Hospital stream after ' + reason, async ({ context }) => {
+    const id = randomUUID();
+    const membership = randomUUID();
+    const grant = randomUUID();
+    const factorId = randomUUID();
+    const { secret } = createTotp('Synthetic live revocation');
+    async function approval(action: string, entityId: string) {
+      const auditId = randomUUID();
+      await ok(database.from('audit_logs').insert({
+        id: auditId, user_id: adminId, role: 'superadmin', action,
+        entity_type: 'authentication', entity_id: entityId, hospital_id: hospitalId,
+      }));
+      return auditId;
+    }
+    try {
+      await ok(database.from('staff_accounts').insert({ id, hospital_id: hospitalId, full_name: 'Synthetic revocation',
+        role: 'receptionist', pin_hash: 'pending_phase_5' }));
+      await provisionOperator(database, { accountId: id, portal: 'hospital', hospitalId, credential, operatorReference: randomUUID() });
+      await ok(database.from('auth_factors').insert({ id: factorId, account_id: id, portal: 'hospital',
+        encrypted_secret: encryptTotp(secret, factorId, 'v1', Buffer.from(process.env.OCAIS_AUTH_TOTP_KEY!, 'base64url')) }));
+      await ok(database.from('staff_identities').insert({ staff_id: id,
+        verified_audit_id: await approval('staff_identity_verified', id) }));
+      await ok(database.from('staff_memberships').insert({ id: membership, staff_id: id, hospital_id: hospitalId,
+        employee_id: 'SYN-' + id, approval_audit_id: await approval('staff_membership_approved', membership) }));
+      await ok(database.from('staff_role_grants').insert({ id: grant, membership_id: membership, hospital_id: hospitalId,
+        role: 'receptionist', approval_audit_id: await approval('staff_role_approved', grant) }));
+      const headers = { Origin: hospital, 'X-OCAIS-Request': '1' };
+      expect((await context.request.post(hospital + '/api/auth', {
+        headers, data: { action: 'begin', account: id, credential, role: 'receptionist', hospital: hospitalId },
+      })).status()).toBe(200);
+      expect((await context.request.post(hospital + '/api/auth', {
+        headers, data: { action: 'verify-mfa', code: code(secret) },
+      })).status()).toBe(200);
+      const cookie = (await context.cookies(hospital)).find((item) => item.name === 'ocais-local-hospital')!;
+      const liveHeaders = { ...headers, Cookie: cookie.name + '=' + cookie.value };
+      const stream = await openLive(hospital + '/api/live', liveHeaders);
+      try {
+        const admitted = await stream.next();
+        expect(admitted).toMatchObject({ type: 'snapshot', sequence: 1 });
+        const now = new Date().toISOString();
+        if (reason === 'account') {
+          await ok(database.from('staff_identities').update({ revoked_at: now }).eq('staff_id', id));
+        } else if (reason === 'membership') {
+          await ok(database.from('staff_memberships').update({ revoked_at: now }).eq('id', membership));
+        } else {
+          await ok(database.from('app_sessions').update({ expires_at: now }).eq('token_hash', hashToken(cookie.value)));
+        }
+        await expectLiveCutoff(stream);
+        expect((await context.request.get(hospital + '/api/live', { headers: liveHeaders })).status()).toBe(403);
+        expect((await context.request.post(hospital + '/api/auth', {
+          headers, data: { action: 'record-activity', context: admitted.data.context },
+        })).status()).toBe(401);
+      } finally {
+        stream.close();
+      }
+    } finally {
+      await database.from('staff_identities').update({ revoked_at: new Date().toISOString() }).eq('staff_id', id);
+      await database.rpc('invalidate_operator_sessions', { p_account_id: id, p_portal: 'hospital', p_reset_mfa: true });
+    }
+  });
+}
 
 test('platform operator signs in with password and mandatory MFA', async ({ page }) => {
   await page.goto(admin + '/login');

@@ -8,6 +8,8 @@ Rows group clauses only where the named roles, evidence and delivery path apply 
 
 The [5C.3 resource permission matrix](../phase-5/PHASE_5C_3_SECURITY_REVIEW.md#implemented-permission-matrix) records the current local authorization boundary for both canonical and legacy staff. It distinguishes the safe projections and station leases from the full clinical, finance, delegated booking, paid tracking and queue workflows still planned below. The [5C.3 completion report](../phase-5/PHASE_5C_3_COMPLETION_REPORT.md) records verification separately. RBA-03 does not claim Realtime revocation or completed arrival.
 
+For FLE-02, SES-01 and RBA-03, the [5C.4 transport decision and session contract](../phase-5/PHASE_5C_4_SECURITY_REVIEW.md) distinguish server-mediated open-stream revocation and versioned staff clocks from native Broadcast behavior, hosted verification, and the still-deferred private patient, arrival and queue workflows.
+
 ## Normative requirements
 
 | Stable ID · source | Status / requirement | Portal and authorized role | Dependencies → batch | Database impact and authorization | Required evidence |

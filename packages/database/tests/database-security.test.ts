@@ -85,6 +85,29 @@ function literal(value: string) {
   return "'" + value.replaceAll("'", "''") + "'";
 }
 
+it('retains legacy staff cutoffs and applies the exact version-two windows', async () => {
+  const result = await query(`
+    WITH example AS (
+      SELECT jsonb_populate_record(NULL::public.app_sessions, jsonb_build_object(
+        'portal', 'hospital', 'created_at', '2026-01-01T00:00:00Z', 'last_active_at', '2026-01-01T00:00:00Z',
+        'expires_at', '2026-01-01T08:00:00Z', 'staff_policy_version', 1)) AS old,
+        jsonb_populate_record(NULL::public.app_sessions, jsonb_build_object(
+        'portal', 'hospital', 'created_at', '2026-01-01T00:00:00Z', 'last_active_at', '2026-01-01T00:00:00Z',
+        'expires_at', '2026-01-01T16:00:00Z', 'staff_policy_version', 2)) AS revised
+    )
+    SELECT ocais_private.staff_clock_valid(old, '2026-01-01T00:14:59Z'),
+           ocais_private.staff_clock_valid(old, '2026-01-01T00:15:00Z'),
+           ocais_private.staff_clock_valid(revised, '2026-01-01T01:59:59Z'),
+           ocais_private.staff_clock_valid(revised, '2026-01-01T02:00:00Z'),
+           ocais_private.staff_clock_valid(jsonb_populate_record(old,
+             '{"last_active_at":"2026-01-01T07:59:59Z","expires_at":"2026-01-01T16:00:00Z"}'), '2026-01-01T08:00:00Z'),
+           ocais_private.staff_clock_valid(jsonb_populate_record(revised,
+             '{"last_active_at":"2026-01-01T15:59:59Z"}'), '2026-01-01T16:00:00Z')
+    FROM example;
+  `);
+  expect(result).toBe('t|f|t|f|f|f');
+});
+
 describe('Privileged function execution', () => {
   const serverFunctions = [
     'allow_auth_attempt', 'cleanup_expired_auth_attempts', 'validate_staff_session',

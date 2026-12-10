@@ -7,14 +7,14 @@ export type Database = {
           Tables: {
             "app_sessions": {
                   Row: {
-                    "assurance": string | null,"auth_session_id": string | null,"created_at": string,"expires_at": string,"identity": NonNullable<Json>,"last_active_at": string,"operator_epoch": string | null,"portal": string | null,"staff_id": string | null,"staff_version": string | null,"token_hash": string
+                    "assurance": string | null,"auth_session_id": string | null,"created_at": string,"expires_at": string,"identity": NonNullable<Json>,"last_active_at": string,"operator_epoch": string | null,"portal": string | null,"staff_id": string | null,"staff_policy_version": number,"staff_version": string | null,"token_hash": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "assurance"?: string | null,"auth_session_id"?: string | null,"created_at"?: string,"expires_at": string,"identity": NonNullable<Json>,"last_active_at"?: string,"operator_epoch"?: string | null,"portal"?: string | null,"staff_id"?: string | null,"staff_version"?: string | null,"token_hash": string
+                    "assurance"?: string | null,"auth_session_id"?: string | null,"created_at"?: string,"expires_at": string,"identity": NonNullable<Json>,"last_active_at"?: string,"operator_epoch"?: string | null,"portal"?: string | null,"staff_id"?: string | null,"staff_policy_version"?: number,"staff_version"?: string | null,"token_hash": string
                   }
                   Update: {
-                    "assurance"?: string | null,"auth_session_id"?: string | null,"created_at"?: string,"expires_at"?: string,"identity"?: NonNullable<Json>,"last_active_at"?: string,"operator_epoch"?: string | null,"portal"?: string | null,"staff_id"?: string | null,"staff_version"?: string | null,"token_hash"?: string
+                    "assurance"?: string | null,"auth_session_id"?: string | null,"created_at"?: string,"expires_at"?: string,"identity"?: NonNullable<Json>,"last_active_at"?: string,"operator_epoch"?: string | null,"portal"?: string | null,"staff_id"?: string | null,"staff_policy_version"?: number,"staff_version"?: string | null,"token_hash"?: string
                   }
                   Relationships: [
                     {
@@ -745,6 +745,9 @@ isOneToOne: false
                            },
 "read_station_display":
 { Args: { "p_credential": string,"p_device_id": string }; Returns: Json
+                           },
+"record_staff_activity":
+{ Args: { "p_token_hash": string }; Returns: boolean
                            },
 "register_hospital":
 { Args: { "p_address": string,"p_admin_email": string,"p_admin_name": string,"p_city": string,"p_departments"?: (string)[],"p_email": string,"p_name": string,"p_phone": string,"p_pincode": string,"p_state": string }; Returns: {
