@@ -38,11 +38,11 @@ See the [platform contract](../phase-5/V2_SUPER_ADMIN_AUTHENTICATION.md), [secur
 
 ## Phase 5D.4 boundary
 
-See the [patient recovery contract](../phase-5/V2_PATIENT_AUTHENTICATION.md#staffed-recovery) and [security review](../phase-5/PHASE_5D_4_SECURITY_REVIEW.md).
+See the [patient recovery contract](../phase-5/V2_PATIENT_AUTHENTICATION.md#staffed-recovery), [security review](../phase-5/PHASE_5D_4_SECURITY_REVIEW.md) and [5D.4R corrective verification](../phase-5/PHASE_5D_4R_CORRECTIVE_REPORT.md).
 
 | Requirement | 5D.4 implementation and remaining scope |
 | --- | --- |
-| PAT-01, SES-04, RBA-04 | Neutral intake, separate verified identity and unchanged-contact evidence, scoped independent decision, exact patient-session containment and application TOTP replacement. Changed-number and combined contact/factor change remain disabled pending sufficient provider proof. |
+| PAT-01, SES-04, RBA-04 | Neutral intake, separate verified identity and unchanged-contact evidence, scoped independent decision, exact patient-session containment and application TOTP replacement. Changed-number and combined contact/factor change remain disabled pending independently verified replacement contact and end-to-end provider reconciliation under hold. See the [contact capability report](../phase-5/V2_PATIENT_CONTACT_RECOVERY_CAPABILITY_REPORT.md); the documented MSG91 candidate is not delivery or authorization evidence. |
 | PAT-01, RBA-02, D05-B | Independent same-hospital disposition for one exact historical appointment and beneficiary. No source update, automatic account merge, family/clinical reader, or ownership transfer. Exact association remains separately governed. |
 | SES-01, SES-04, GLB-03 | Durable recovery hold, old-binding and refresh invalidation, one-use exchange and fresh ordinary login. No intermediate protected access. Production evidence, delivery and custody are not represented by local verification. |
 

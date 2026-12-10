@@ -2,6 +2,8 @@
 
 **Status: PARTIAL.** Staffed unchanged-number patient recovery and historical disposition-only handling are implemented locally. Changed-number and combined changed-number/TOTP recovery are disabled because supported pre-change contact verification did not pass. See the [security review](./PHASE_5D_4_SECURITY_REVIEW.md) and [patient contract](./V2_PATIENT_AUTHENTICATION.md#staffed-recovery). This is not production or hosted acceptance.
 
+**5D.4R follow-up:** See the [corrective verification report](./PHASE_5D_4R_CORRECTIVE_REPORT.md) for the signed-Auth CI fixture correction and rerun. The [contact capability report](./V2_PATIENT_CONTACT_RECOVERY_CAPABILITY_REPORT.md) distinguishes signed-in Supabase phone change from lost-channel recovery and recommends a separate MSG91 capability check. Neither contact-changing path was enabled; the status remains **PARTIAL**.
+
 ## Checkpoint and backup
 
 - Verified the registered authorized worktree, `codex/phase-5-authentication-security`, origin/upstream, and clean starting commit `530fdfe3d17f88e9ecd7888021aed5876806e576`. Verified ancestry of `6e7c4e259ae4fe52e01e96b106d5dcc64ab4a3c6` and `56b8ac61ad4ac176eb2052cc42f5b2bf4873e8c5`. [PR #3](https://github.com/sahillwankhade/OCAIS-V2/pull/3) was open, draft and unmerged. The [starting exact-head run](https://github.com/sahillwankhade/OCAIS-V2/actions/runs/48535006506) completed with six successful jobs.

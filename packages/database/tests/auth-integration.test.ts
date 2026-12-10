@@ -1086,18 +1086,20 @@ describe('Independent privileged actions with signed Supabase identities', () =>
     const recovery = createPatientRecovery(config, rate);
     const receipts: string[] = [];
     let userId: string | undefined;
-    let lastSend = 0;
+    let nextOtpAt = 0;
     const ip = '192.0.2.188';
 
-    async function waitForOtp() {
-      const delay = lastSend + 5_100 - Date.now();
+    async function spacedOtp<T>(send: () => Promise<T>) {
+      const delay = nextOtpAt - performance.now();
       if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
-      lastSend = Date.now();
+      const result = await send();
+      // GoTrue starts its resend window at the server-side send, not the start of our request.
+      nextOtpAt = performance.now() + 5_100;
+      return result;
     }
     async function sendOtp() {
-      await waitForOtp();
       const client = publicClient();
-      expect((await client.auth.signInWithOtp({ phone: mobile })).error).toBeNull();
+      expect((await spacedOtp(() => client.auth.signInWithOtp({ phone: mobile }))).error).toBeNull();
       return client;
     }
     async function intake(lane: number) {
@@ -1230,8 +1232,7 @@ describe('Independent privileged actions with signed Supabase identities', () =>
       })).toBe(false);
       expect(await recovery.prepare(receipt.reference, originalInvite, '968214', ip)).toBeNull();
       expect(await recovery.prepare(issueOpaqueToken().value, activeInvite, '968214', ip)).toBeNull();
-      await waitForOtp();
-      await recovery.requestOtp(receipt.reference, activeInvite, ip);
+      await spacedOtp(() => recovery.requestOtp(receipt.reference, activeInvite, ip));
       expect(await recovery.prepare(receipt.reference, activeInvite, '709214', ip)).toBeNull();
       expect(policyFixtureSql("SELECT holds FROM ocais_private.patient_recovery_cases WHERE id='" + caseId + "'")).toBe('t');
       const staged = await recovery.prepare(receipt.reference, activeInvite, '968214', ip);
