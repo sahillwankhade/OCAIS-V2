@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createAuthService } from '../../auth/src/service';
 import { createTotp, decryptTotp, encryptTotp } from '../../auth/src/totp';
 import { createPatientPortal } from '../../auth/src/patient-portal';
+import { createPatientRecovery, deliverPatientRecoveryInvitation } from '../../auth/src/patient-recovery';
 import { createPortalSessionStore } from '../../auth/src/portal-session';
 import { hashToken, issueOpaqueToken } from '../../auth/src/sessions';
 import { platformEnrollment } from '../../auth/src/platform-enrollment';
@@ -1004,11 +1005,11 @@ function policyFixtureSql(sql: string) {
   return syntheticAuthSql(keys.API_URL, sql);
 }
 
-describe('Phase 5D.2 privileged boundaries with signed Supabase identities', () => {
+describe('Independent privileged actions with signed Supabase identities', () => {
   const credential = 'synthetic research gardens near a quiet harbor';
   const hospitalPin = '39716284';
 
-  async function principal(portal: 'admin' | 'hospital') {
+  async function principal(portal: 'admin' | 'hospital', hospitalId = own) {
     const id = randomUUID();
     const user = await database.auth.admin.createUser({
       email: portal + '-' + id + '@staff.ocais.invalid', password: randomBytes(32).toString('base64url'),
@@ -1019,7 +1020,7 @@ describe('Phase 5D.2 privileged boundaries with signed Supabase identities', () 
     const created = portal === 'admin'
       ? { error: null }
       : await database.from('staff_accounts').insert({
-        id, auth_user_id: userId, hospital_id: own, role: 'admin', full_name: 'Synthetic privileged subject',
+        id, auth_user_id: userId, hospital_id: hospitalId, role: 'admin', full_name: 'Synthetic privileged subject',
         pin_hash: await hashPin(hospitalPin),
       });
     expect(created.error).toBeNull();
@@ -1042,11 +1043,11 @@ describe('Phase 5D.2 privileged boundaries with signed Supabase identities', () 
     return {
       id, factor, userId, portal,
       nextCode: () => totpCode(factorSecret, Date.now() + 30_000),
-      async signIn() {
+      async signIn(offset = 0) {
         const ip = portal === 'admin' ? '192.0.2.152' : '192.0.2.153';
         const start = await auth.beginOperatorChallenge(portal, id, portal === 'admin' ? credential : hospitalPin, ip);
         expect(start).not.toBeNull();
-        const session = await auth.completeOperatorChallenge(portal, start!, totpCode(factorSecret), ip);
+        const session = await auth.completeOperatorChallenge(portal, start!, totpCode(factorSecret, Date.now() + offset), ip);
         expect(session).not.toBeNull();
         return session!;
       },
@@ -1061,6 +1062,384 @@ describe('Phase 5D.2 privileged boundaries with signed Supabase identities', () 
       },
     };
   }
+
+
+  it('requires independent patient authority and replaces only the enrolled factor behind a durable recovery hold', async () => {
+    const mobile = '+15550100124';
+    const patientId = randomUUID();
+    const requester = await principal('admin');
+    const alternate = await principal('admin');
+    const reviewer = await principal('admin');
+    const actors = [requester, alternate, reviewer];
+    const actorIds = actors.map(actor => fixtureLiteral(actor.id)).join(',');
+    const proof = await requester.signIn();
+    const alternateProof = await alternate.signIn();
+    const decision = await reviewer.signIn();
+    const requestHash = hashToken(proof.token);
+    let reviewHash = hashToken(decision.token);
+    const person = randomUUID();
+    const config = { service: database, createAuthClient: publicClient, issuer: keys.API_URL + '/auth/v1',
+      keyId: 'test', keys: { test: randomBytes(32) }, totpKeys: { test: key } };
+    const rate = randomBytes(32);
+    const store = createPortalSessionStore(config, auth);
+    const patient = createPatientPortal(config, store, rate);
+    const recovery = createPatientRecovery(config, rate);
+    const receipts: string[] = [];
+    let userId: string | undefined;
+    let lastSend = 0;
+    const ip = '192.0.2.188';
+
+    async function waitForOtp() {
+      const delay = lastSend + 5_100 - Date.now();
+      if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay));
+      lastSend = Date.now();
+    }
+    async function sendOtp() {
+      await waitForOtp();
+      const client = publicClient();
+      expect((await client.auth.signInWithOtp({ phone: mobile })).error).toBeNull();
+      return client;
+    }
+    async function intake(lane: number) {
+      const reference = await recovery.intake('192.0.2.' + lane);
+      const hash = hashToken(reference);
+      if (!reference || !hash) throw new Error('Synthetic case could not be created');
+      receipts.push(fixtureLiteral(hash));
+      return { reference, hash };
+    }
+    const request = (digest: string, action = 'replace_factor') => database.rpc('request_patient_recovery', {
+      p_actor_hash: requestHash, p_intake_hash: digest, p_patient: patientId, p_action: action,
+      p_hospital: null, p_appointment: null, p_method: 'attended', p_evidence: randomUUID(), p_corroboration: randomUUID(),
+    });
+    const approve = (id: string, revision: number, actor = reviewHash, disposition = 'approve') =>
+      database.rpc('review_patient_recovery', { p_actor_hash: actor, p_case: id, p_revision: revision, p_decision: disposition });
+    const execute = (id: string, execution: string) => database.rpc('execute_patient_recovery', {
+      p_actor_hash: requestHash, p_case: id, p_execution: execution,
+    });
+    async function invite(id: string) {
+      let value = '';
+      expect(await deliverPatientRecoveryInvitation(database, proof.token, id, async delivery => {
+        expect(delivery.phone === mobile).toBe(true);
+        value = delivery.invitation;
+      })).toBe(true);
+      if (!value) throw new Error('Synthetic delivery not confirmed');
+      return value;
+    }
+
+    try {
+      const signed = await (await sendOtp()).auth.verifyOtp({ phone: mobile, token: '968214', type: 'sms' });
+      expect(signed.error).toBeNull();
+      const native = signed.data.session!;
+      userId = native.user.id;
+      expect((await database.from('patients').insert({
+        id: patientId, user_id: userId, phone: mobile, prn: randomUUID(), full_name: 'Synthetic held patient', age: 32,
+      })).error).toBeNull();
+      const oldSession = (await auth.openPatientSession(native.access_token, false))!;
+      expect(await store.save(oldSession.token, 'patient', {
+        accessToken: native.access_token, refreshToken: native.refresh_token,
+      })).toBe(true);
+      const initialFactor = await store.changePatientFactor(oldSession.token, 'enroll');
+      if (initialFactor?.kind !== 'setup') throw new Error('Existing factor not staged');
+      const oldEnvelope = await database.from('auth_challenges').select('encrypted_factor').eq('factor_id', initialFactor.factorId).single();
+      const oldSecret = decryptTotp(oldEnvelope.data!.encrypted_factor, initialFactor.factorId, { test: key })!;
+      expect((await store.changePatientFactor(oldSession.token, 'verify', initialFactor.factorId,
+        totpCode(oldSecret, Date.now() - 30_000)))?.kind).toBe('verified');
+
+      policyFixtureSql("INSERT INTO ocais_private.verified_operators(person_id,operator_id) VALUES " +
+        ["'" + person + "','" + requester.id + "'", "'" + person + "','" + alternate.id + "'",
+          "gen_random_uuid(),'" + reviewer.id + "'"].map(value => '(' + value + ')').join(',') + ';\n' +
+        "INSERT INTO ocais_private.privileged_delegations(operator_mapping,capability) SELECT id,'patient_recovery_review' " +
+          "FROM ocais_private.verified_operators WHERE operator_id IN (" + actorIds + ");\n" +
+        "INSERT INTO ocais_private.privileged_delegations(operator_mapping,capability) SELECT id,'patient_recovery_request' " +
+          "FROM ocais_private.verified_operators WHERE operator_id='" + requester.id + "';");
+      const receipt = await intake(189);
+      expect((await request(receipt.hash)).data).toBeNull();
+      expect(await auth.getSession(oldSession.token, 'patient')).not.toBeNull();
+      expect((await asBearer(native.access_token).from('patients').select('id').eq('id', patientId).maybeSingle()).data?.id).toBe(patientId);
+      policyFixtureSql("INSERT INTO ocais_private.patient_recovery_people(patient_id,person_id,verification_ref) VALUES ('" +
+        patientId + "',gen_random_uuid(),gen_random_uuid())");
+      expect((await request(receipt.hash, 'change_contact')).data).toBeNull();
+      const caseId = (await request(receipt.hash)).data as string;
+      expect(caseId).toMatch(/^[0-9a-f-]{36}$/u);
+      expect((await approve(caseId, 1, requestHash)).data).toBe(false);
+      expect((await approve(caseId, 1, hashToken(alternateProof.token))).data).toBe(false);
+      expect((await asBearer(native.access_token).rpc('review_patient_recovery', {
+        p_actor_hash: requestHash, p_case: caseId, p_revision: 1, p_decision: 'approve',
+      })).error).not.toBeNull();
+
+      expect((await approve(caseId, 1)).data).toBe(true);
+      policyFixtureSql("UPDATE ocais_private.patient_recovery_cases SET approved_until=clock_timestamp()-interval '1 second' WHERE id='" + caseId + "'");
+      expect((await execute(caseId, randomUUID())).data).toBe(false);
+      expect((await request(receipt.hash)).data).toBe(caseId);
+      expect((await approve(caseId, 1)).data).toBe(false);
+      expect((await approve(caseId, 2)).data).toBe(true);
+      policyFixtureSql("UPDATE ocais_private.privileged_delegations SET revoked_at=clock_timestamp() WHERE operator_mapping=(SELECT id " +
+        "FROM ocais_private.verified_operators WHERE operator_id='" + reviewer.id + "')");
+      expect((await execute(caseId, randomUUID())).data).toBe(false);
+      policyFixtureSql("UPDATE ocais_private.privileged_delegations SET revoked_at=NULL WHERE operator_mapping=(SELECT id " +
+        "FROM ocais_private.verified_operators WHERE operator_id='" + reviewer.id + "')");
+      expect((await execute(caseId, randomUUID())).data).toBe(false);
+      expect((await request(receipt.hash)).data).toBe(caseId);
+      expect((await approve(caseId, 3)).data).toBe(true);
+      expect(await auth.revokeSession(decision.token, 'admin')).toBe(true);
+      expect((await execute(caseId, randomUUID())).data).toBe(false);
+      reviewHash = hashToken((await reviewer.signIn(30_000)).token);
+      expect((await request(receipt.hash)).data).toBe(caseId);
+      expect((await approve(caseId, 4)).data).toBe(true);
+
+      await sendOtp();
+      const pending = await patient.verifyOtp(mobile, '968214', true, ip);
+      expect(pending?.result?.next).toBe('mfa');
+      expect(() => policyFixtureSql(`
+        BEGIN;
+        CREATE FUNCTION ocais_private.synthetic_recovery_audit_failure() RETURNS trigger
+        LANGUAGE plpgsql SET search_path = '' AS $$
+        BEGIN RAISE EXCEPTION 'Synthetic audit refusal'; END;
+        $$;
+        CREATE TRIGGER synthetic_recovery_audit_failure BEFORE INSERT ON ocais_private.patient_recovery_audit
+        FOR EACH ROW EXECUTE FUNCTION ocais_private.synthetic_recovery_audit_failure();
+        SELECT public.execute_patient_recovery('${requestHash}','${caseId}',gen_random_uuid());
+        ROLLBACK;
+      `)).toThrow('(P0001)');
+      expect(await auth.getSession(oldSession.token, 'patient')).not.toBeNull();
+      expect(policyFixtureSql("SELECT state FROM ocais_private.patient_recovery_cases WHERE id='" + caseId + "'")).toBe('approved');
+      const operations = [randomUUID(), randomUUID()];
+      const executions = await Promise.all(operations.map(operation => execute(caseId, operation)));
+      expect(executions.map(result => result.data).sort()).toEqual([false, true]);
+      expect((await execute(caseId, operations[executions.findIndex(result => result.data)])).data).toBe(true);
+      expect(await auth.getSession(oldSession.token, 'patient')).toBeNull();
+      expect((await asBearer(native.access_token).from('patients').select('id').eq('id', patientId).maybeSingle()).data).toBeNull();
+      expect((await publicClient().auth.refreshSession({ refresh_token: native.refresh_token })).data.session).toBeNull();
+      expect(await patient.verifyMfa(pending!.token, totpCode(oldSecret), ip)).toBeNull();
+
+      const heldNative = (await (await sendOtp()).auth.verifyOtp({ phone: mobile, token: '968214', type: 'sms' })).data.session!;
+      expect(Boolean(heldNative)).toBe(true);
+      expect(await auth.openPatientSession(heldNative.access_token, true)).toBeNull();
+      expect((await asBearer(heldNative.access_token).from('patients').select('id').eq('id', patientId).maybeSingle()).data).toBeNull();
+      const heldProof = (await publicClient().auth.getClaims(heldNative.access_token)).data!.claims;
+      expect((await database.from('auth_patient_pending').insert({
+        auth_session_id: heldProof.session_id, auth_user_id: userId, encrypted_state: 'synthetic-pending-probe',
+        remember: true, token_hash: issueOpaqueToken().hash,
+      })).error?.code).toBe('42501');
+      const originalInvite = await invite(caseId);
+      await invite(caseId);
+      await invite(caseId);
+      const activeInvite = await invite(caseId);
+      expect(await deliverPatientRecoveryInvitation(database, proof.token, caseId, async () => {
+        throw new Error('Exceeded permitted reissues');
+      })).toBe(false);
+      expect(await recovery.prepare(receipt.reference, originalInvite, '968214', ip)).toBeNull();
+      expect(await recovery.prepare(issueOpaqueToken().value, activeInvite, '968214', ip)).toBeNull();
+      await waitForOtp();
+      await recovery.requestOtp(receipt.reference, activeInvite, ip);
+      expect(await recovery.prepare(receipt.reference, activeInvite, '709214', ip)).toBeNull();
+      expect(policyFixtureSql("SELECT holds FROM ocais_private.patient_recovery_cases WHERE id='" + caseId + "'")).toBe('t');
+      const staged = await recovery.prepare(receipt.reference, activeInvite, '968214', ip);
+      if (!staged) throw new Error('Verified joined contact could not prepare');
+      expect(await recovery.prepare(receipt.reference, activeInvite, '968214', ip)).toBeNull();
+      const [factorId, envelope] = policyFixtureSql("SELECT factor_id,encrypted_factor FROM ocais_private.patient_recovery_cases WHERE id='" + caseId + "'").split('|');
+      const newSecret = decryptTotp(envelope, factorId, { test: key })!;
+      const confirmation = await Promise.all([1, 2].map(() => recovery.confirm(receipt.reference, staged.enrollment, totpCode(newSecret), ip)));
+      expect(confirmation.sort()).toEqual([false, true]);
+      expect(await recovery.confirm(receipt.reference, staged.enrollment, totpCode(newSecret), ip)).toBe(false);
+      expect(await auth.openPatientSession(heldNative.access_token, true)).toBeNull();
+      expect((await publicClient().auth.refreshSession({ refresh_token: heldNative.refresh_token })).data.session).toBeNull();
+      expect((await database.from('patients').select('id,user_id,phone').eq('id', patientId).single()).data)
+        .toEqual({ id: patientId, user_id: userId, phone: mobile });
+
+      await sendOtp();
+      const fresh = await patient.verifyOtp(mobile, '968214', false, ip);
+      expect(fresh?.result?.next).toBe('mfa');
+      const newCode = totpCode(newSecret, Date.now() + 30_000);
+      const oldCode = totpCode(oldSecret);
+      expect(await patient.verifyMfa(fresh!.token, oldCode === newCode ? '000000' : oldCode, ip)).toBeNull();
+      expect((await patient.verifyMfa(fresh!.token, newCode, ip))?.next).toBe('dashboard');
+      expect(policyFixtureSql("SELECT count(*) FROM ocais_private.patient_recovery_audit WHERE case_id='" + caseId +
+        "' AND event IN ('hold_applied','contact_proved_enrollment_prepared','factor_replaced')")).toBe('3');
+
+      const rejection = await intake(190);
+      const rejected = (await request(rejection.hash, 'contain')).data as string;
+      expect((await approve(rejected, 1, reviewHash, 'dispute')).data).toBe(true);
+      policyFixtureSql("UPDATE ocais_private.patient_recovery_cases SET decided_at=clock_timestamp()-interval '8 days' WHERE id='" + rejected + "'");
+      await recovery.appeal(rejection.reference, ip);
+      expect(policyFixtureSql("SELECT appealed_at IS NULL FROM ocais_private.patient_recovery_cases WHERE id='" + rejected + "'")).toBe('t');
+      policyFixtureSql("UPDATE ocais_private.patient_recovery_cases SET decided_at=clock_timestamp()-interval '1 day' WHERE id='" + rejected + "'");
+      await recovery.appeal(rejection.reference, ip);
+      expect(policyFixtureSql("SELECT appealed_at IS NOT NULL FROM ocais_private.patient_recovery_cases WHERE id='" + rejected + "'")).toBe('t');
+      expect((await execute(rejected, randomUUID())).data).toBe(false);
+
+      const containment = (await request((await intake(191)).hash, 'contain')).data as string;
+      expect((await approve(containment, 1)).data).toBe(true);
+      expect((await execute(containment, randomUUID())).data).toBe(true);
+      expect((await database.from('auth_factors').select('id').eq('portal', 'patient').eq('patient_id', patientId).single()).data?.id)
+        .toBe(factorId);
+
+      const stalled = await intake(192);
+      const stalledId = (await request(stalled.hash)).data as string;
+      expect((await approve(stalledId, 1)).data).toBe(true);
+      expect((await execute(stalledId, randomUUID())).data).toBe(true);
+      const stalledInvite = await invite(stalledId);
+      for (let attempt = 1; attempt <= 6; attempt++) {
+        const claim = await database.rpc('take_patient_recovery_attempt', {
+          p_intake_hash: stalled.hash, p_proof_hash: hashToken(stalledInvite), p_prepared: false,
+        });
+        expect(claim.data?.attempt ?? null).toBe(attempt <= 5 ? attempt : null);
+      }
+      expect(await deliverPatientRecoveryInvitation(database, proof.token, stalledId, async () => {
+        throw new Error('Attempt limit must deny reissue');
+      })).toBe(false);
+      policyFixtureSql("UPDATE ocais_private.patient_recovery_cases SET approved_until=clock_timestamp()-interval '1 second'," +
+        "invitation_until=clock_timestamp()-interval '2 seconds' WHERE id='" + stalledId + "'");
+      expect(policyFixtureSql("SELECT holds FROM ocais_private.patient_recovery_cases WHERE id='" + stalledId + "'")).toBe('t');
+
+      const renewed = await intake(193);
+      const renewalId = (await request(renewed.hash)).data as string;
+      expect((await approve(renewalId, 1)).data).toBe(true);
+      expect((await execute(renewalId, randomUUID())).data).toBe(true);
+      expect(policyFixtureSql("SELECT state||':'||holds::text FROM ocais_private.patient_recovery_cases WHERE id='" + stalledId + "'"))
+        .toBe('revoked:false');
+      const renewalInvite = await invite(renewalId);
+      const mismatch = await database.auth.admin.updateUserById(userId!, { phone: '+15550100126', phone_confirm: true });
+      expect(mismatch.error).toBeNull();
+      expect((await database.rpc('patient_recovery_otp_destination', {
+        p_intake_hash: renewed.hash, p_invitation_hash: hashToken(renewalInvite),
+      })).data).toBeNull();
+      expect(await recovery.prepare(renewed.reference, renewalInvite, '968214', ip)).toBeNull();
+      expect(policyFixtureSql("SELECT holds FROM ocais_private.patient_recovery_cases WHERE id='" + renewalId + "'")).toBe('t');
+    } finally {
+      policyFixtureSql(
+        (receipts.length ? "DELETE FROM ocais_private.patient_recovery_audit WHERE case_id IN (SELECT id FROM ocais_private.patient_recovery_cases WHERE intake_hash IN (" + receipts.join(',') + "));" +
+          "DELETE FROM ocais_private.patient_recovery_cases WHERE intake_hash IN (" + receipts.join(',') + ");" : '') +
+        "DELETE FROM ocais_private.patient_recovery_people WHERE patient_id='" + patientId + "';" +
+        "DELETE FROM ocais_private.privileged_delegations WHERE operator_mapping IN (SELECT id FROM ocais_private.verified_operators WHERE operator_id IN (" + actorIds + "));" +
+        "DELETE FROM ocais_private.verified_operators WHERE operator_id IN (" + actorIds + ");");
+      await database.from('patients').delete().eq('id', patientId);
+      if (userId) await database.auth.admin.deleteUser(userId);
+      for (const actor of actors) await actor.close();
+    }
+  }, 125_000);
+
+
+  it('records only an exact historical disposition with independent same-hospital review', async () => {
+    const sponsor = await principal('hospital');
+    const reviewer = await principal('hospital');
+    const outsider = await principal('hospital', other);
+    const actors = [sponsor, reviewer, outsider];
+    const ids = actors.map(actor => fixtureLiteral(actor.id)).join(',');
+    const sponsorLogin = await sponsor.signIn();
+    const reviewerLogin = await reviewer.signIn();
+    const outsiderLogin = await outsider.signIn();
+    const beneficiary = randomUUID();
+    const claimant = randomUUID();
+    const source = randomUUID();
+    const record = randomUUID();
+    const adult = randomUUID();
+    const familyRecord = randomUUID();
+    const mobile = '+15550100124';
+    const otherMobile = '+15550100125';
+    const ownedUsers: string[] = [];
+    const intakeHashes: string[] = [];
+    const start = async () => {
+      const reference = issueOpaqueToken();
+      expect((await database.rpc('intake_patient_recovery', { p_intake_hash: reference.hash })).data).toBe(true);
+      intakeHashes.push(fixtureLiteral(reference.hash));
+      return reference.hash;
+    };
+    const request = (digest: string, patientId: string, hospitalId = own, appointmentId = record) =>
+      database.rpc('request_patient_recovery', {
+        p_actor_hash: hashToken(sponsorLogin.token), p_intake_hash: digest, p_patient: patientId,
+        p_action: 'historical_disposition', p_hospital: hospitalId, p_appointment: appointmentId,
+        p_method: 'attended', p_evidence: randomUUID(), p_corroboration: randomUUID(),
+      });
+    const review = (caseId: string, token = reviewerLogin.token) => database.rpc('review_patient_recovery', {
+      p_actor_hash: hashToken(token), p_case: caseId, p_revision: 1, p_decision: 'approve',
+    });
+    const execute = (caseId: string, execution = randomUUID()) => database.rpc('execute_patient_recovery', {
+      p_actor_hash: hashToken(sponsorLogin.token), p_case: caseId, p_execution: execution,
+    });
+
+    try {
+      const native = publicClient();
+      expect((await native.auth.signInWithOtp({ phone: mobile })).error).toBeNull();
+      const login = await native.auth.verifyOtp({ phone: mobile, token: '968214', type: 'sms' });
+      expect(login.error).toBeNull();
+      const owner = login.data.user!.id;
+      ownedUsers.push(owner);
+      const competitor = await database.auth.admin.createUser({ phone: otherMobile, phone_confirm: true });
+      expect(competitor.error).toBeNull();
+      const challenger = competitor.data.user!.id;
+      ownedUsers.push(challenger);
+
+      expect((await database.from('patients').insert([
+        { id: beneficiary, user_id: owner, phone: mobile, prn: randomUUID(), full_name: 'Synthetic claimant', age: 29 },
+        { id: claimant, user_id: challenger, phone: otherMobile, prn: randomUUID(), full_name: 'Synthetic second claimant', age: 31 },
+        { id: source, phone: ' +1 555-010-0124 ', prn: randomUUID(), full_name: 'Synthetic historical record', age: 34 },
+      ])).error).toBeNull();
+      expect((await database.from('appointments').insert({ id: record, hospital_id: own, doctor_id: stationDoctor,
+        patient_id: source, token_number: 87, slot_date: '2051-02-01', slot_start_time: '09:20', slot_end_time: '09:35',
+      })).error).toBeNull();
+      expect((await database.from('family_members').insert({ id: adult, primary_patient_id: source,
+        full_name: 'Synthetic adult family member', relationship: 'SPOUSE', age: 38,
+      })).error).toBeNull();
+      expect((await database.from('appointments').insert({ id: familyRecord, hospital_id: own, doctor_id: stationDoctor,
+        patient_id: source, family_member_id: adult, token_number: 88, slot_date: '2051-02-01',
+        slot_start_time: '09:35', slot_end_time: '09:50',
+      })).error).toBeNull();
+      const access = login.data.session!.access_token;
+      const binding = await auth.openPatientSession(access, false);
+      expect(binding).not.toBeNull();
+
+      policyFixtureSql(`
+        INSERT INTO ocais_private.patient_recovery_people(patient_id,person_id,verification_ref)
+         VALUES ('${beneficiary}',gen_random_uuid(),gen_random_uuid()),('${claimant}',gen_random_uuid(),gen_random_uuid());
+        INSERT INTO ocais_private.verified_operators(person_id,staff_id)
+         VALUES (gen_random_uuid(),'${sponsor.id}'),(gen_random_uuid(),'${reviewer.id}'),(gen_random_uuid(),'${outsider.id}');
+        INSERT INTO ocais_private.privileged_delegations(operator_mapping,hospital_id,capability)
+        SELECT id,CASE WHEN staff_id='${outsider.id}' THEN '${other}'::uuid ELSE '${own}'::uuid END,
+            CASE WHEN staff_id='${sponsor.id}' THEN 'patient_history_request' ELSE 'patient_history_review' END
+        FROM ocais_private.verified_operators WHERE staff_id IN (${ids});
+      `);
+      const intake = await start();
+      expect((await request(intake, beneficiary, other)).data).toBeNull();
+      expect((await request(intake, beneficiary, own, randomUUID())).data).toBeNull();
+      expect((await request(intake, beneficiary, own, familyRecord)).data).toBeNull();
+      const accepted = (await request(intake, beneficiary)).data as string;
+      expect(accepted).toMatch(/^[0-9a-f-]{36}$/u);
+      expect((await review(accepted, outsiderLogin.token)).data).toBe(false);
+      expect((await review(accepted)).data).toBe(true);
+      expect((await execute(accepted)).data).toBe(true);
+      expect(await auth.getSession(binding!.token, 'patient')).not.toBeNull();
+      expect((await asBearer(access).from('patients').select('id').eq('id', source).maybeSingle()).data).toBeNull();
+      expect((await asBearer(access).from('appointments').select('id').eq('id', record).maybeSingle()).data).toBeNull();
+      expect((await asBearer(access).from('family_members').select('id').eq('id', adult).maybeSingle()).data).toBeNull();
+      expect((await asBearer(access).from('appointments').select('id').eq('id', familyRecord).maybeSingle()).data).toBeNull();
+      expect((await database.from('appointments').select('patient_id,hospital_id').eq('id', record).single()).data)
+        .toEqual({ patient_id: source, hospital_id: own });
+      expect((await database.from('patients').select('user_id,phone').eq('id', source).single()).data)
+        .toEqual({ user_id: null, phone: ' +1 555-010-0124 ' });
+
+      const conflicting = (await request(await start(), claimant)).data as string;
+      expect((await review(conflicting)).data).toBe(true);
+      const operation = randomUUID();
+      expect((await execute(conflicting, operation)).data).toBe(false);
+      expect((await execute(conflicting, operation)).data).toBe(false);
+      expect(policyFixtureSql("SELECT state FROM ocais_private.patient_recovery_cases WHERE id='" + conflicting + "'")).toBe('disputed');
+      expect((await asBearer(access).schema('ocais_private').from('patient_recovery_cases').select('id')).error).not.toBeNull();
+    } finally {
+      const receipts = intakeHashes.join(',');
+      if (receipts) policyFixtureSql("DELETE FROM ocais_private.patient_recovery_audit WHERE case_id IN (SELECT id FROM " +
+        "ocais_private.patient_recovery_cases WHERE intake_hash IN (" + receipts + "));" +
+        "DELETE FROM ocais_private.patient_recovery_cases WHERE intake_hash IN (" + receipts + ");");
+      policyFixtureSql("DELETE FROM ocais_private.patient_recovery_people WHERE patient_id IN ('" + beneficiary + "','" + claimant + "');" +
+        "DELETE FROM ocais_private.privileged_delegations WHERE operator_mapping IN (SELECT id FROM ocais_private.verified_operators WHERE staff_id IN (" + ids + "));" +
+        "DELETE FROM ocais_private.verified_operators WHERE staff_id IN (" + ids + ");");
+      await database.from('appointments').delete().in('id', [record, familyRecord]);
+      await database.from('family_members').delete().eq('id', adult);
+      await database.from('patients').delete().in('id', [beneficiary, claimant, source]);
+      for (const user of ownedUsers) await database.auth.admin.deleteUser(user);
+      for (const actor of actors) await actor.close();
+    }
+  }, 50_000);
 
   it('denies both local resets and trusted MFA reset for a legacy administrator without changing their factor or access', async () => {
     const actor = await principal('hospital');

@@ -11,5 +11,6 @@ export * from './portal-security';
 export * from './portal-session';
 export * from './token-storage';
 export * from './patient-portal';
+export * from './patient-recovery';
 export * from './operator-provision';
 export { platformEnrollment, deliverPlatformInvitation } from './platform-enrollment';

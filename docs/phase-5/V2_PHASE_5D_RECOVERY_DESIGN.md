@@ -23,6 +23,8 @@ Name, phone, email, employee ID, PRN, caller ID, an appointment fact or a claima
 
 ## Patient recovery
 
+**5D.4 implementation boundary:** [same-number containment and application authenticator replacement](./V2_PATIENT_AUTHENTICATION.md#staffed-recovery) are implemented. The provider evidence and limits are in the [5D.4 security review](./PHASE_5D_4_SECURITY_REVIEW.md). Changed-number and combined contact/factor transitions remain disabled. For a historical appointment this phase records only a private disposition: no association, reader, payment or family entitlement is created.
+
 | Incident | Verification and authority | Proposed scoped outcome |
 | --- | --- | --- |
 | Lost handset, same number | If the number is legitimately restored and all required factors are available, ordinary login remains available. For a theft/revocation request, independently verify identity via a staffed case; SIM possession alone does not qualify. | Revoke superseded sessions when authorized. No automatic phone/factor change. |

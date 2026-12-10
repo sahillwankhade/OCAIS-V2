@@ -24,3 +24,9 @@ Provider contact behavior, last-administrator concurrency, key rotation and back
 The owner authorized named platform appointments and a separately witnessed synthetic two-of-three continuity drill. Approval of that mechanism does not designate real custodians, operators, witnesses, identity verifiers or successors. No production roster, key custody or platform recovery was authorized.
 
 Before any hosted enablement, appoint and verify the named parties and alternatives; agree on the independently governed official-contact proof and invitation delivery channels; select secret and evidence custody, retention and audit-access rules; and rehearse unavailable quorum, ambiguous provider issuance and restoration in an authorized environment. Cooldown and operational reassignment policies remain outstanding. [5D.3 security limits](./PHASE_5D_3_SECURITY_REVIEW.md) and [local verification](./PHASE_5D_3_COMPLETION_REPORT.md) are not production approvals.
+
+## 5D.4 authorization and open operational prerequisites
+
+D05-A/D05-B authorize independently corroborated patient recovery and exact historical dispositions, not automatic phone changes, transfers or reader grants. [5D.4](./PHASE_5D_4_SECURITY_REVIEW.md) implements the unchanged-number paths. Changing the registered number, including combined contact and factor loss, still requires a supported pre-change contact proof and independently verifiable reconciliation; the local provider probe did not meet that condition. Do not create a placeholder Auth principal or attest `phone_confirm` as a substitute for verified control.
+
+Still outstanding: appointed patient and hospital records verifiers and reviewers, independently sourced evidence and contact-delivery procedures, operational notice/appeal handling, custody and retention, cooldown or reassignment policy, key lifecycle, and hosted acceptance. A synthetic fixture is not a production appointment or evidence.

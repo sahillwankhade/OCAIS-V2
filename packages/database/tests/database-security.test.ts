@@ -102,6 +102,26 @@ it('limits platform succession to fixed backend routines and private operator st
   expect(result.split(/\r?\n/u)).toEqual(['t','t','t']);
 });
 
+it('keeps patient recovery decisions and evidence private and requires recovery fences for patient authority', async () => {
+  const result = await query(`
+    SELECT count(*) FROM pg_class WHERE oid IN (
+        to_regclass('ocais_private.patient_recovery_cases'),to_regclass('ocais_private.patient_recovery_people'),
+        to_regclass('ocais_private.patient_recovery_audit'))
+      AND relrowsecurity AND NOT has_table_privilege('service_role',oid,'SELECT,INSERT,UPDATE,DELETE')
+      AND NOT has_table_privilege('authenticated',oid,'SELECT,INSERT,UPDATE,DELETE');
+    SELECT count(*) FROM pg_proc WHERE oid IN (
+        to_regprocedure('public.review_patient_recovery(text,uuid,integer,text)'),
+        to_regprocedure('public.execute_patient_recovery(text,uuid,uuid)'),
+        to_regprocedure('public.finish_patient_recovery_enrollment(text,text,integer,uuid,bigint)'))
+      AND has_function_privilege('service_role',oid,'EXECUTE')
+      AND NOT has_function_privilege('authenticated',oid,'EXECUTE')
+      AND NOT has_function_privilege('anon',oid,'EXECUTE');
+    SELECT position('patient_recovery_cases' IN pg_get_functiondef(
+        'ocais_private.patient_assurance(uuid,uuid,boolean)'::regprocedure)) > 0;
+  `);
+  expect(result.split(/\r?\n/u)).toEqual(['3','3','t']);
+});
+
 it('uses the private legacy credential target fence for both reset paths', async () => {
   const result = await query(`
     SELECT position('ocais_private.lock_legacy_reset_target' IN pg_get_functiondef(

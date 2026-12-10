@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import QRCode from 'qrcode';
 import { isId } from '@ocaise/auth';
 import {
-  clearCookieOptions, cookieOptions, createAuthService, createPatientPortal, createPortalSessionStore,
+  clearCookieOptions, cookieOptions, createAuthService, createPatientPortal, createPatientRecovery, createPortalSessionStore,
   allowAuthAttempt, hashPin, hashToken, issueOpaqueToken, platformEnrollment, readAuthRequest, readSessionToken, requestIp, verifyPin, type CookieTransport,
 } from '@ocaise/auth/server';
 import { createIsolatedAuthClient, getServerClient } from '@ocaise/database';
@@ -62,7 +62,7 @@ function runtime(portal: HumanPortal) {
   const store = createPortalSessionStore(options, auth);
   return { auth, store, db, rateKey, origin: configured, transport: transportFor(configured),
     enrollment: platformEnrollment(db, totpKeys, keyId, process.env.OCAIS_PASSWORD_BLOCKLIST ?? ''),
-    patient: createPatientPortal(options, store, rateKey) };
+    patient: createPatientPortal(options, store, rateKey), recovery: createPatientRecovery(options, rateKey) };
 }
 
 export async function loadPortalSession(portal: HumanPortal, header: string) {
@@ -177,10 +177,44 @@ export async function portalAuthGet(request: Request, portal: HumanPortal) {
 export async function portalAuthPost(request: Request, portal: HumanPortal) {
   const denied = () => response({ error: 'We could not verify the details. Try again or use account recovery.' }, 401);
   try {
-    const { auth, origin, transport, patient, store, db, rateKey, enrollment } = runtime(portal);
+    const { auth, origin, transport, patient, store, db, rateKey, enrollment, recovery } = runtime(portal);
     const input = await readAuthRequest(request, origin);
     if (!input) return response({ error: 'Invalid authentication request.' }, 403);
     const sessionToken = readSessionToken(request.headers.get('cookie') ?? '', portal, transport);
+    if (portal !== 'patient' && input.action === 'request-patient-recovery') {
+      const actor = hashToken(sessionToken);
+      const reference = hashToken(input.reference);
+      const operation = input.operation;
+      if (!actor || !reference || !isId(input.patient) || !isId(input.evidence) || !isId(input.corroboration) ||
+          (input.method !== 'attended' && input.method !== 'remote') ||
+          (portal === 'admin' && operation !== 'contain' && operation !== 'replace_factor') ||
+          (portal === 'hospital' && (operation !== 'historical_disposition' || !isId(input.hospital) || !isId(input.appointment)))) return denied();
+      const result = await db.rpc('request_patient_recovery', {
+        p_actor_hash: actor, p_intake_hash: reference, p_patient: input.patient, p_action: operation,
+        p_hospital: portal === 'hospital' ? input.hospital : null, p_appointment: portal === 'hospital' ? input.appointment : null,
+        p_method: input.method, p_evidence: input.evidence, p_corroboration: input.corroboration,
+      });
+      return !result.error && isId(result.data) ? response({ caseId: result.data }) : denied();
+    }
+    if (portal !== 'patient' && (input.action === 'review-patient-recovery' ||
+        input.action === 'execute-patient-recovery' || input.action === 'revoke-patient-recovery')) {
+      const actor = hashToken(sessionToken);
+      if (!actor || !isId(input.caseId)) return denied();
+      const proof = { p_actor_hash: actor, p_case: input.caseId };
+      if (input.action === 'review-patient-recovery') {
+        const revision = input.revision;
+        const decision = input.decision;
+        if (typeof revision !== 'number' || !Number.isInteger(revision) || revision < 1 || revision > 2147483647 ||
+            (decision !== 'approve' && decision !== 'reject' && decision !== 'dispute')) return denied();
+        const result = await db.rpc('review_patient_recovery', { ...proof, p_revision: revision, p_decision: decision });
+        return !result.error && result.data === true ? response({ recorded: true }) : denied();
+      }
+      if (input.action === 'execute-patient-recovery' && !isId(input.execution)) return denied();
+      const result = input.action === 'execute-patient-recovery'
+        ? await db.rpc('execute_patient_recovery', { ...proof, p_execution: input.execution })
+        : await db.rpc('revoke_patient_recovery', proof);
+      return !result.error && result.data === true ? response({ recorded: true }) : denied();
+    }
     if (portal === 'admin' && (input.action === 'prepare-appointment-enrollment' || input.action === 'confirm-appointment-enrollment')) {
       const ip = requestIp(request, transport === 'local-http', process.env.OCAIS_AUTH_IP_HEADER);
       const proof = hashToken(input.action === 'prepare-appointment-enrollment' ? input.invitation : input.enrollment);
@@ -292,6 +326,26 @@ export async function portalAuthPost(request: Request, portal: HumanPortal) {
       return state ? completed(portal, transport, state) : denied();
     }
     if (portal === 'patient') {
+      if (input.action === 'recovery-intake') {
+        const reference = await recovery.intake(ip);
+        return reference ? response({ reference }, 202) : response({ error: 'This request could not be completed. Try again.' }, 429);
+      }
+      if (input.action === 'recovery-appeal' || input.action === 'recovery-status' || input.action === 'recovery-otp') {
+        if (input.action === 'recovery-appeal') await recovery.appeal(input.reference, ip);
+        if (input.action === 'recovery-otp') await recovery.requestOtp(input.reference, input.invitation, ip);
+        return response({ received: true }, 202);
+      }
+      if (input.action === 'recovery-prepare') {
+        const setup = await recovery.prepare(input.reference, input.invitation, input.code, ip);
+        if (!setup) return denied();
+        return response({ next: 'recovery-mfa', enrollment: setup.enrollment,
+          secret: new URL(setup.uri).searchParams.get('secret'),
+          qr: await QRCode.toDataURL(setup.uri, { margin: 2, width: 220 }) });
+      }
+      if (input.action === 'recovery-confirm') {
+        return await recovery.confirm(input.reference, input.enrollment, input.code, ip)
+          ? response({ next: 'login' }) : denied();
+      }
       if (input.action === 'enroll-factor' || input.action === 'verify-factor' || input.action === 'remove-factor') {
         if (!sessionToken) return denied();
         const active = await store.get(sessionToken, portal);

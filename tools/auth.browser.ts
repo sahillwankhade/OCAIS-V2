@@ -5,6 +5,7 @@ import { provisionOperator } from '../packages/auth/src/operator-provision';
 import { createTotp, encryptTotp } from '../packages/auth/src/totp';
 import { hashToken, issueOpaqueToken } from '../packages/auth/src/sessions';
 import { deliverPlatformInvitation } from '../packages/auth/src/platform-enrollment';
+import { deliverPatientRecoveryInvitation } from '../packages/auth/src/patient-recovery';
 import { openEnvelope, sealEnvelope } from '../packages/auth/src/token-storage';
 import { hashPassword } from '../packages/auth/src/credentials';
 import { removeSyntheticPlatformOperator, syntheticAuthSql, syntheticPlatformOperator } from './synthetic-platform';
@@ -1041,5 +1042,146 @@ test('independently appoints a platform operator and requires a fresh password a
     for (const user of [reviewerUser, nomineeUser, conflictingUser]) if (user) await database.auth.admin.deleteUser(user);
     await reviewerPage.close();
     await nomineePage.close();
+  }
+});
+
+
+test('replaces a patient authenticator only after a staffed case, then requires ordinary OTP and the new factor', async ({ page, browser }) => {
+  test.setTimeout(110_000);
+  const requester = randomUUID();
+  const reviewer = randomUUID();
+  const claimant = await browser.newPage();
+  const requesterPage = await browser.newPage();
+  const reviewerPage = await browser.newPage();
+  const operatorUsers: string[] = [];
+  let patientId = '';
+  let receiptHash = '';
+  const headers = (origin: string) => ({ origin, 'x-ocais-request': '1' });
+  const post = (actor: Page, origin: string, data: Record<string, unknown>) =>
+    actor.request.post(origin + '/api/auth', { headers: headers(origin), data });
+  async function signInOperator(page: Page, id: string) {
+    const factor = createTotp('Synthetic recovery reviewer');
+    const factorId = randomUUID();
+    operatorUsers.push(await syntheticPlatformOperator(database, browserApi, id, await hashPassword(password, async () => false),
+      { id: factorId, encrypted: encryptTotp(factor.secret, factorId, 'v1', Buffer.from(process.env.OCAIS_AUTH_TOTP_KEY!, 'base64url')) }));
+    await page.goto(admin + '/login');
+    await page.getByLabel('Administrator account ID').fill(id);
+    await page.getByLabel('Password', { exact: true }).fill(password);
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await confirm(page, factor.secret);
+    await expect(page.getByRole('heading', { name: 'Platform administration' })).toBeVisible();
+  }
+
+  try {
+    await signInOperator(requesterPage, requester);
+    await signInOperator(reviewerPage, reviewer);
+    const profile = await database.from('patients').select('id').eq('phone', phone).maybeSingle();
+    expect(profile.error).toBeNull();
+    patientId = profile.data?.id ?? randomUUID();
+    if (!profile.data) {
+      const owner = await database.auth.admin.createUser({ phone, phone_confirm: true });
+      expect(owner.error).toBeNull();
+      await ok(database.from('patients').insert({
+        id: patientId, user_id: owner.data.user!.id, phone, prn: randomUUID(), full_name: 'Synthetic recovery patient', age: 32,
+      }));
+    }
+    // Ordinary enrollment is covered above and its account limit persists across tests.
+    const oldFactor = randomUUID();
+    const { secret: oldSecret } = createTotp('Synthetic already-enrolled patient');
+    await ok(database.from('auth_factors').insert({
+      id: oldFactor, portal: 'patient', patient_id: patientId,
+      encrypted_secret: encryptTotp(oldSecret, oldFactor, 'v1', Buffer.from(process.env.OCAIS_AUTH_TOTP_KEY!, 'base64url')),
+    }));
+    const firstSend = Date.now();
+    await beginPatient(page, phone, '709214');
+    await expect(page.getByRole('heading', { name: 'Enter your authenticator code' })).toBeVisible();
+    await confirm(page, oldSecret);
+    const dashboard = page.getByRole('heading', { name: 'Patient dashboard' });
+    await expect(dashboard).toBeVisible();
+    const identity = await (await page.request.get(patient + '/api/auth')).json();
+    expect(identity.session.identity.patientId).toBe(patientId);
+
+    await claimant.goto(patient + '/login');
+    await claimant.getByRole('button', { name: 'Get help recovering your account' }).click();
+    await claimant.getByRole('button', { name: 'Create recovery reference' }).click();
+    const referenceInput = claimant.getByLabel('Recovery reference');
+    await expect(referenceInput).toHaveValue(/^[A-Za-z0-9_-]{43}$/u);
+    const reference = await referenceInput.inputValue();
+    receiptHash = hashToken(reference)!;
+    const unknown = issueOpaqueToken().value;
+    for (const action of ['recovery-status','recovery-appeal']) {
+      const responses = await Promise.all([reference, unknown].map(ref => post(claimant, patient, { action, reference: ref })));
+      expect(responses.map(result => result.status())).toEqual([202,202]);
+      for (const result of responses) expect(await result.json()).toEqual({ received: true });
+    }
+    expect((await page.request.get(patient + '/api/auth')).status()).toBe(200);
+
+    syntheticBrowserSql(`
+      INSERT INTO ocais_private.patient_recovery_people(patient_id,person_id,verification_ref)
+      VALUES ('${patientId}',gen_random_uuid(),gen_random_uuid());
+      INSERT INTO ocais_private.verified_operators(person_id,operator_id)
+      VALUES (gen_random_uuid(),'${requester}'),(gen_random_uuid(),'${reviewer}');
+      INSERT INTO ocais_private.privileged_delegations(operator_mapping,capability)
+      SELECT id,CASE WHEN operator_id='${requester}' THEN 'patient_recovery_request' ELSE 'patient_recovery_review' END
+      FROM ocais_private.verified_operators WHERE operator_id IN ('${requester}','${reviewer}');
+    `);
+    const requested = await post(requesterPage, admin, {
+      action: 'request-patient-recovery', reference, patient: patientId, operation: 'replace_factor',
+      method: 'attended', evidence: randomUUID(), corroboration: randomUUID(),
+    });
+    expect(requested.status()).toBe(200);
+    const { caseId } = await requested.json();
+    expect((await post(reviewerPage, admin, {
+      action: 'review-patient-recovery', caseId, decision: 'approve', revision: 1,
+    })).status()).toBe(200);
+    expect((await post(requesterPage, admin, {
+      action: 'execute-patient-recovery', caseId, execution: randomUUID(),
+    })).status()).toBe(200);
+    expect((await page.request.get(patient + '/api/auth')).status()).toBe(401);
+    await page.goto(patient + '/dashboard');
+    await expect(page).toHaveURL(new RegExp(patient + '/login'));
+
+    const cookie = (await requesterPage.context().cookies(admin)).find(item => item.name === 'ocais-local-admin');
+    let invitation = '';
+    expect(await deliverPatientRecoveryInvitation(database, cookie!.value, caseId, async delivery => {
+      expect(delivery.phone === phone).toBe(true);
+      invitation = delivery.invitation;
+    })).toBe(true);
+    const wait = firstSend + 5_300 - Date.now();
+    if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+    await claimant.getByLabel('Enrollment invitation').fill(invitation);
+    await claimant.getByRole('button', { name: 'Send code' }).click();
+    await claimant.getByLabel('Six-digit code').fill('709214');
+    await claimant.getByRole('button', { name: 'Verify code' }).click();
+    await expect(claimant.getByRole('img', { name: 'QR code for authenticator setup' })).toBeVisible();
+    expect((await claimant.request.get(patient + '/api/auth')).status()).toBe(401);
+    const key = fromBase32((await claimant.locator('code').textContent())!.trim());
+    await confirm(claimant, key);
+    await expect(claimant.getByRole('heading', { name: 'Sign in with your mobile number' })).toBeVisible();
+    expect((await claimant.request.get(patient + '/api/auth')).status()).toBe(401);
+
+    const ordinaryCooldown = firstSend + 30_500 - Date.now();
+    if (ordinaryCooldown > 0) await new Promise(resolve => setTimeout(resolve, ordinaryCooldown));
+    await beginPatient(claimant, phone, '709214');
+    await expect(claimant.getByRole('heading', { name: 'Enter your authenticator code' })).toBeVisible();
+    expect((await claimant.request.get(patient + '/api/auth')).status()).toBe(401);
+    await claimant.getByLabel('Six-digit code').fill(code(key, Date.now() + 30_000));
+    await claimant.getByRole('button', { name: 'Verify code' }).click();
+    await expect(claimant.getByRole('heading', { name: 'Patient dashboard' })).toBeVisible();
+  } finally {
+    if (receiptHash) syntheticBrowserSql("DELETE FROM ocais_private.patient_recovery_audit WHERE case_id IN (SELECT id FROM " +
+      "ocais_private.patient_recovery_cases WHERE intake_hash='" + receiptHash + "');" +
+      "DELETE FROM ocais_private.patient_recovery_cases WHERE intake_hash='" + receiptHash + "';");
+    if (patientId) syntheticBrowserSql("DELETE FROM ocais_private.patient_recovery_people WHERE patient_id='" + patientId + "'");
+    syntheticBrowserSql(`
+      DELETE FROM ocais_private.privileged_delegations WHERE operator_mapping IN
+        (SELECT id FROM ocais_private.verified_operators WHERE operator_id IN ('${requester}','${reviewer}'));
+      DELETE FROM ocais_private.verified_operators WHERE operator_id IN ('${requester}','${reviewer}');
+    `);
+    for (const actor of [requester, reviewer]) removeSyntheticPlatformOperator(browserApi, actor);
+    for (const user of operatorUsers) await database.auth.admin.deleteUser(user);
+    await claimant.close();
+    await requesterPage.close();
+    await reviewerPage.close();
   }
 });

@@ -4,7 +4,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { HumanPortal } from './portal-auth';
 import { AuthLanguagePicker, useAuthLanguage } from './auth-localization';
 
-type Step = 'phone' | 'otp' | 'begin' | 'mfa' | 'profile' | 'enrollment' | 'appointment' | 'appointment-mfa';
+type Step = 'phone' | 'otp' | 'begin' | 'mfa' | 'profile' | 'enrollment' | 'appointment' | 'appointment-mfa'
+  | 'recovery' | 'recovery-code' | 'recovery-mfa';
 interface Hospital { id: string; name: string; city: string; }
 
 const label = 'grid gap-2 text-sm font-medium text-slate-800';
@@ -21,6 +22,9 @@ const titles: Record<Step, string> = {
   enrollment: 'Set up your authenticator',
   appointment: 'Set up an approved account',
   'appointment-mfa': 'Set up your authenticator',
+  recovery: 'Get help recovering your account',
+  'recovery-code': 'Enter the recovery code, if you received one',
+  'recovery-mfa': 'Set up your authenticator',
 };
 
 export function AuthScreen({ portal, expired }: { portal: HumanPortal; expired: boolean }) {
@@ -33,8 +37,11 @@ export function AuthScreen({ portal, expired }: { portal: HumanPortal; expired: 
   const [resendAt, setResendAt] = useState(0);
   const [seconds, setSeconds] = useState(0);
   const [message, setMessage] = useState('');
+  const [notice, setNotice] = useState('');
   const [enrollment, setEnrollment] = useState<{ secret: string; qr: string } | null>(null);
   const [appointment, setAppointment] = useState<{ id: string; receipt: string } | null>(null);
+  const [recoveryReference, setRecoveryReference] = useState('');
+  const [recoveryProof, setRecoveryProof] = useState('');
   const [hospitals, setHospitals] = useState<Hospital[] | null>(null);
   const [directoryError, setDirectoryError] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -65,6 +72,7 @@ export function AuthScreen({ portal, expired }: { portal: HumanPortal; expired: 
     if (pending) return;
     setPending(true);
     setMessage('');
+    setNotice('');
     try {
       const result = await fetch('/api/auth', { method: 'POST', cache: 'no-store',
         headers: { 'Content-Type': 'application/json', 'X-OCAIS-Request': '1' }, body: JSON.stringify(data) });
@@ -81,6 +89,22 @@ export function AuthScreen({ portal, expired }: { portal: HumanPortal; expired: 
       if (payload.next === 'login') {
         window.location.replace('/login');
         return;
+      }
+      if (data.action === 'recovery-intake' && typeof payload.reference === 'string') {
+        setRecoveryReference(payload.reference);
+        setNotice(t('Give this reference to authorized hospital staff. You can still request care without account access.'));
+      }
+      if (data.action === 'recovery-appeal') {
+        setNotice(t('An eligible appeal will be reviewed. You can ask the hospital for help in person.'));
+      }
+      if (data.action === 'recovery-otp' && typeof data.invitation === 'string') {
+        setRecoveryProof(data.invitation);
+        setStep('recovery-code');
+      }
+      if (payload.next === 'recovery-mfa') {
+        setRecoveryProof(payload.enrollment);
+        setEnrollment({ secret: payload.secret, qr: payload.qr });
+        setStep('recovery-mfa');
       }
       if (payload.next === 'appointment-mfa' && typeof data.appointment === 'string') {
         setAppointment({ id: data.appointment, receipt: payload.enrollment });
@@ -109,6 +133,11 @@ export function AuthScreen({ portal, expired }: { portal: HumanPortal; expired: 
       account: form.get('account'), password: form.get('credential'), invitation: form.get('invitation'), contactProof: form.get('contact') });
     if (step === 'appointment-mfa' && appointment) void submit({ action: 'confirm-appointment-enrollment',
       appointment: appointment.id, enrollment: appointment.receipt, code: form.get('code') });
+    if (step === 'recovery') void submit({ action: 'recovery-otp', reference: recoveryReference, invitation: form.get('invitation') });
+    if (step === 'recovery-code') void submit({ action: 'recovery-prepare', reference: recoveryReference,
+      invitation: recoveryProof, code: form.get('code') });
+    if (step === 'recovery-mfa') void submit({ action: 'recovery-confirm', reference: recoveryReference,
+      enrollment: recoveryProof, code: form.get('code') });
     if (step === 'profile') void submit({ action: 'register', name: form.get('name'), age: Number(form.get('age')), gender: form.get('gender') });
     if (step === 'begin') void submit({ action: 'begin', account: form.get('account'), credential: form.get('credential'),
       role: form.get('role'), hospital: form.get('hospital'), invitation: form.get('invitation') });
@@ -126,8 +155,12 @@ export function AuthScreen({ portal, expired }: { portal: HumanPortal; expired: 
         {step === 'phone' && <p className="mt-3 leading-relaxed text-slate-700">{t('We’ll send you a one-time code by SMS.')}</p>}
         {step === 'otp' && <p className="mt-3 leading-relaxed text-slate-700">{t('Use the six-digit code sent to {phone}.', { phone })}</p>}
         {step === 'mfa' && <p className="mt-3 leading-relaxed text-slate-700">{t('Open your authenticator app and enter the current six-digit code.')}</p>}
+        {step === 'recovery' && <p className="mt-3 leading-relaxed text-slate-700">
+          {t('Create a reference for staffed help. If you have an approved invitation, use it with your reference.')}
+        </p>}
         {expired && <p className="mt-4 text-sm text-slate-800" role="status">{t('Your session ended. Sign in again to continue.')}</p>}
         {message && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-900" role="alert">{message}</p>}
+        {notice && <p className="mt-4 text-sm text-slate-800" role="status">{notice}</p>}
         <form key={step} className="mt-7 space-y-5" onSubmit={onSubmit} aria-busy={pending}>
           {step === 'phone' && <>
             <label className={label}>{t('Mobile number')}
@@ -179,12 +212,22 @@ export function AuthScreen({ portal, expired }: { portal: HumanPortal; expired: 
               </label>
             </>}
           </>}
-          {(step === 'enrollment' || step === 'appointment-mfa') && enrollment && <div className="space-y-3">
+          {step === 'recovery' && <>
+            <label className={label}>{t('Recovery reference')}
+              <input name="reference" className={field} value={recoveryReference}
+                onChange={event => setRecoveryReference(event.target.value)} autoComplete="off" maxLength={43} required />
+            </label>
+            <label className={label}>{t('Enrollment invitation')}
+              <input name="invitation" className={field} type="password" autoComplete="off" maxLength={43} required />
+            </label>
+          </>}
+          {(step === 'enrollment' || step === 'appointment-mfa' || step === 'recovery-mfa') && enrollment && <div className="space-y-3">
             {/* The QR is generated internally and rendered as an inert image. */}
             <img src={enrollment.qr} width="184" height="184" alt={t('QR code for authenticator setup')} />
             <p className="text-sm text-slate-800">{t('Manual setup key')} <code className="block break-all font-semibold">{enrollment.secret}</code></p>
           </div>}
-          {(step === 'otp' || step === 'mfa' || step === 'enrollment' || step === 'appointment-mfa') &&
+          {(step === 'otp' || step === 'mfa' || step === 'enrollment' || step === 'appointment-mfa' ||
+              step === 'recovery-code' || step === 'recovery-mfa') &&
             <label className={label}>{t('Six-digit code')}
               <input key={step} className={field + ' tabular-nums tracking-widest'} name="code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required />
             </label>}
@@ -196,13 +239,23 @@ export function AuthScreen({ portal, expired }: { portal: HumanPortal; expired: 
             </select></label>
           </>}
           <button className={primary} type="submit" disabled={pending || (portal === 'hospital' && step === 'begin' && !hospitals?.length)}>
-            {t(pending ? 'Please wait…' : step === 'phone' ? 'Send code' : step === 'profile' ? 'Create profile'
+            {t(pending ? 'Please wait…' : step === 'phone' || step === 'recovery' ? 'Send code' : step === 'profile' ? 'Create profile'
               : step === 'begin' || step === 'appointment' ? 'Continue' : 'Verify code')}
           </button>
         </form>
         {portal === 'admin' && step === 'begin' && <button type="button" className={link + ' mt-3'} disabled={pending}
           onClick={() => { setVisible(false); setMessage(''); setStep('appointment'); }}>{t('Set up an approved account')}</button>}
         {portal === 'admin' && (step === 'appointment' || step === 'appointment-mfa') &&
+          <a href="/login" className={link + ' mt-3 inline-flex items-center'}>{t('Back to sign in')}</a>}
+        {portal === 'patient' && step === 'phone' && <button type="button" className={link + ' mt-3'} disabled={pending}
+          onClick={() => { setMessage(''); setStep('recovery'); }}>{t('Get help recovering your account')}</button>}
+        {step === 'recovery' && <div className="mt-3 flex flex-wrap gap-2">
+          <button type="button" className={link} disabled={pending}
+            onClick={() => void submit({ action: 'recovery-intake' })}>{t('Create recovery reference')}</button>
+          <button type="button" className={link} disabled={pending || !recoveryReference}
+            onClick={() => void submit({ action: 'recovery-appeal', reference: recoveryReference })}>{t('Submit an appeal')}</button>
+        </div>}
+        {(step === 'recovery' || step === 'recovery-code' || step === 'recovery-mfa') &&
           <a href="/login" className={link + ' mt-3 inline-flex items-center'}>{t('Back to sign in')}</a>}
         {step === 'otp' && <div className="mt-3 flex flex-wrap justify-between gap-2">
           <button className={link + ' disabled:text-slate-600'} type="button" disabled={pending || seconds > 0}
