@@ -4,7 +4,7 @@ import QRCode from 'qrcode';
 import { isId } from '@ocaise/auth';
 import {
   clearCookieOptions, cookieOptions, createAuthService, createPatientPortal, createPortalSessionStore,
-  allowAuthAttempt, hashPin, hashToken, issueOpaqueToken, readAuthRequest, readSessionToken, requestIp, verifyPin, type CookieTransport,
+  allowAuthAttempt, hashPin, hashToken, issueOpaqueToken, platformEnrollment, readAuthRequest, readSessionToken, requestIp, verifyPin, type CookieTransport,
 } from '@ocaise/auth/server';
 import { createIsolatedAuthClient, getServerClient } from '@ocaise/database';
 import type { StaffContextOption } from './staff-context-switcher';
@@ -61,6 +61,7 @@ function runtime(portal: HumanPortal) {
   const auth = createAuthService({ ...options, rateLimitKey: rateKey, totpKeyId: keyId });
   const store = createPortalSessionStore(options, auth);
   return { auth, store, db, rateKey, origin: configured, transport: transportFor(configured),
+    enrollment: platformEnrollment(db, totpKeys, keyId, process.env.OCAIS_PASSWORD_BLOCKLIST ?? ''),
     patient: createPatientPortal(options, store, rateKey) };
 }
 
@@ -176,10 +177,53 @@ export async function portalAuthGet(request: Request, portal: HumanPortal) {
 export async function portalAuthPost(request: Request, portal: HumanPortal) {
   const denied = () => response({ error: 'We could not verify the details. Try again or use account recovery.' }, 401);
   try {
-    const { auth, origin, transport, patient, store, db, rateKey } = runtime(portal);
+    const { auth, origin, transport, patient, store, db, rateKey, enrollment } = runtime(portal);
     const input = await readAuthRequest(request, origin);
     if (!input) return response({ error: 'Invalid authentication request.' }, 403);
     const sessionToken = readSessionToken(request.headers.get('cookie') ?? '', portal, transport);
+    if (portal === 'admin' && (input.action === 'prepare-appointment-enrollment' || input.action === 'confirm-appointment-enrollment')) {
+      const ip = requestIp(request, transport === 'local-http', process.env.OCAIS_AUTH_IP_HEADER);
+      const proof = hashToken(input.action === 'prepare-appointment-enrollment' ? input.invitation : input.enrollment);
+      if (!isId(input.appointment) || !ip || !proof ||
+          !await allowAuthAttempt(db, rateKey, 'platformEnrollment', proof, ip)) return denied();
+      if (input.action === 'prepare-appointment-enrollment') {
+        if (!isId(input.account)) return denied();
+        const setup = await enrollment.prepare(input.appointment, input.account, input.invitation, input.contactProof, input.password);
+        if (!setup) return denied();
+        const secret = new URL(setup.uri).searchParams.get('secret');
+        return response({ next: 'appointment-mfa', enrollment: setup.enrollment, secret,
+          qr: await QRCode.toDataURL(setup.uri, { margin: 2, width: 220 }) });
+      }
+      const outcome = await enrollment.confirm(input.appointment, input.enrollment, input.code);
+      if (outcome === 'pending') return response({ next: 'reconcile' }, 409);
+      return outcome === 'activated' ? response({ next: 'login' }) : denied();
+    }
+
+    if (portal === 'admin' && input.action === 'request-appointment') {
+      const proof = hashToken(sessionToken);
+      if (!proof || !isId(input.nominee) || !isId(input.evidence)) return denied();
+      const result = await db.rpc('request_platform_appointment', {
+        p_actor_hash: proof, p_nominee: input.nominee, p_evidence: input.evidence,
+      });
+      return !result.error && isId(result.data) ? response({ appointment: result.data }) : denied();
+    }
+    if (portal === 'admin' && (input.action === 'review-appointment' || input.action === 'revise-appointment')) {
+      const proof = hashToken(sessionToken);
+      if (!proof || !isId(input.appointment)) return denied();
+      if (input.action === 'review-appointment') {
+        if (typeof input.revision !== 'number' || !Number.isInteger(input.revision) ||
+            input.revision < 1 || input.revision > 2147483647 || typeof input.approve !== 'boolean') return denied();
+        const result = await db.rpc('review_platform_appointment', {
+          p_actor_hash: proof, p_case: input.appointment, p_revision: input.revision, p_approve: input.approve,
+        });
+        return !result.error && result.data === true ? response({ recorded: true }) : denied();
+      }
+      if (input.evidence !== null && !isId(input.evidence)) return denied();
+      const result = await db.rpc('revise_platform_appointment', {
+        p_actor_hash: proof, p_case: input.appointment, p_evidence: input.evidence,
+      });
+      return !result.error && result.data === true ? response({ recorded: true }) : denied();
+    }
     async function signedIn(state: { token: string; expires: Date }) {
       const active = await auth.getSession(state.token, portal);
       if (!active) return denied();
@@ -325,7 +369,7 @@ export async function portalAuthPost(request: Request, portal: HumanPortal) {
       const token = await auth.beginOperatorChallenge(portal, input.account, input.credential, ip, scope);
       if (!token) return denied();
       let res = response({ next: 'mfa' });
-      if (typeof input.invitation === 'string' && input.invitation.length > 0) {
+      if (portal === 'hospital' && typeof input.invitation === 'string' && input.invitation.length > 0) {
         const setup = await auth.prepareOperatorEnrollment(portal, token, input.invitation);
         if (!setup) return denied();
         const secret = new URL(setup.uri).searchParams.get('secret');

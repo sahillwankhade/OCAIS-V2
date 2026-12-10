@@ -18,3 +18,9 @@
 | PLAN | Approved [sequence](./V2_PHASE_5D_IMPLEMENTATION_PLAN.md): commit the reviewed design separately; implement and verify only 5D.2, then push both commits together to the existing branch. | No hosted, deployment, later batch, real data, payment or clinical changes. |
 
 Provider contact behavior, last-administrator concurrency, key rotation and backup/evidence restoration require independent [acceptance evidence](./V2_PHASE_5D_THREAT_MODEL_AND_TEST_PLAN.md). Do not invent production appointments, retention periods or secret-management arrangements.
+
+## 5D.3 authorization and open operational prerequisites
+
+The owner authorized named platform appointments and a separately witnessed synthetic two-of-three continuity drill. Approval of that mechanism does not designate real custodians, operators, witnesses, identity verifiers or successors. No production roster, key custody or platform recovery was authorized.
+
+Before any hosted enablement, appoint and verify the named parties and alternatives; agree on the independently governed official-contact proof and invitation delivery channels; select secret and evidence custody, retention and audit-access rules; and rehearse unavailable quorum, ambiguous provider issuance and restoration in an authorized environment. Cooldown and operational reassignment policies remain outstanding. [5D.3 security limits](./PHASE_5D_3_SECURITY_REVIEW.md) and [local verification](./PHASE_5D_3_COMPLETION_REPORT.md) are not production approvals.

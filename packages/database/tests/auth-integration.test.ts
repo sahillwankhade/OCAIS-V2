@@ -1,5 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { writeFile, unlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createClient } from '@supabase/supabase-js';
 import { isolatedAuthFetch } from '../src';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -7,8 +10,10 @@ import { createAuthService } from '../../auth/src/service';
 import { createTotp, decryptTotp, encryptTotp } from '../../auth/src/totp';
 import { createPatientPortal } from '../../auth/src/patient-portal';
 import { createPortalSessionStore } from '../../auth/src/portal-session';
-import { hashToken } from '../../auth/src/sessions';
+import { hashToken, issueOpaqueToken } from '../../auth/src/sessions';
+import { platformEnrollment } from '../../auth/src/platform-enrollment';
 import { hashPassword, hashPin } from '../../auth/src/credentials';
+import { fixtureLiteral, removeSyntheticPlatformOperator, syntheticAuthSql, syntheticAuthSqlAsync, syntheticPlatformOperator } from '../../../tools/synthetic-platform';
 
 function localKeys() {
   const env = process.env;
@@ -285,24 +290,14 @@ describe('native Auth and application session binding', () => {
     expect(data.session).toBeNull();
   }, 45_000);
 
-  it('invalidates platform sessions on an operator epoch change and resets the factor atomically', async () => {
+  it('invalidates platform sessions on an epoch change without permitting a service-only factor reset', async () => {
     const id = randomUUID();
     const factor = randomUUID();
     const password = 'synthetic orchard clouds across a quiet valley';
-    const created = await database.auth.admin.createUser({
-      email: 'admin-' + id + '@staff.ocais.invalid', password: randomBytes(32).toString('base64url'), email_confirm: true, app_metadata: { ocais_reserved: 'v1' },
+    const owner = await syntheticPlatformOperator(database, keys.API_URL, id, await hashPassword(password, async () => false), {
+      id: factor, encrypted: encryptTotp(secret, factor, 'test', key),
     });
-    expect(created.error).toBeNull();
-    const owner = created.data.user!.id;
     try {
-      const { error: operatorError } = await database.from('platform_operators').insert({
-        id, auth_user_id: owner, password_hash: await hashPassword(password, async () => false),
-      });
-      expect(operatorError).toBeNull();
-      const { error: factorError } = await database.from('auth_factors').insert({
-        id: factor, portal: 'admin', account_id: id, encrypted_secret: encryptTotp(secret, factor, 'test', key),
-      });
-      expect(factorError).toBeNull();
       const ip = '192.0.2.25';
       const challenge = await auth.beginOperatorChallenge('admin', id, password, ip);
       expect(challenge).not.toBeNull();
@@ -319,21 +314,22 @@ describe('native Auth and application session binding', () => {
       expect((await platform.from('prescriptions').select('id')).error?.code).toBe('42501');
       expect((await platform.from('audit_logs').select('metadata')).error?.code).toBe('42501');
 
-      const { error: epochError } = await database.from('platform_operators').update({ epoch: randomUUID() }).eq('id', id);
-      expect(epochError).toBeNull();
+      expect((await database.from('platform_operators').update({ epoch: randomUUID() }).eq('id', id)).error).not.toBeNull();
+      policyFixtureSql("UPDATE public.platform_operators SET epoch=gen_random_uuid() WHERE id=" + fixtureLiteral(id));
       expect(await auth.getSession(session!.token, 'admin')).toBeNull();
       const afterEpoch = await updateHospital(session!.accessToken, own);
       expect(afterEpoch.status).toBe(200);
       expect(await afterEpoch.json()).toEqual([]);
 
-      expect(await auth.revokeOperatorSessions(id, 'admin', true)).toBe(true);
+      expect(await auth.revokeOperatorSessions(id, 'admin', true)).toBe(false);
+      expect(await auth.revokeOperatorSessions(id, 'admin')).toBe(true);
       const { data: factorRow } = await database.from('auth_factors').select('id').eq('id', factor).maybeSingle();
-      expect(factorRow).toBeNull();
+      expect(factorRow?.id).toBe(factor);
       const { data: refreshed } = await publicClient().auth.refreshSession({ refresh_token: session!.refreshToken });
       expect(refreshed.session).toBeNull();
     } finally {
-      await auth.revokeOperatorSessions(id, 'admin', true);
-      await database.from('platform_operators').delete().eq('id', id);
+      await auth.revokeOperatorSessions(id, 'admin');
+      removeSyntheticPlatformOperator(keys.API_URL, id);
       await database.auth.admin.deleteUser(owner);
     }
   }, 30_000);
@@ -701,7 +697,8 @@ describe('shared staff context (real Supabase-issued bearers)', () => {
     });
     const operator = await addUser('admin', approver);
     expect(operator.error).toBeNull();
-    await ok(database.from('platform_operators').insert({ id: approver, auth_user_id: operator.data.user!.id, password_hash: 'synthetic-no-login' }));
+    policyFixtureSql("INSERT INTO public.platform_operators(id,auth_user_id,password_hash) VALUES (" +
+      fixtureLiteral(approver) + "," + fixtureLiteral(operator.data.user!.id) + ",'synthetic-no-login')");
     await ok(database.from('hospitals').insert([{ id: siteA, ...siteDetails }, { id: siteB, ...siteDetails }]));
     await ok(database.from('doctors').insert({ id: doctor, hospital_id: siteA, full_name: 'Scoped synthetic doctor',
       specialization: 'Fixture', qualifications: 'Fixture', cabin_number: 'C-1' }));
@@ -776,7 +773,7 @@ describe('shared staff context (real Supabase-issued bearers)', () => {
     await database.rpc('invalidate_operator_sessions', { p_account_id: anchor, p_portal: 'hospital', p_reset_mfa: false });
     await database.rpc('invalidate_operator_sessions', { p_account_id: secondary, p_portal: 'hospital', p_reset_mfa: false });
     await database.from('auth_factors').delete().eq('portal', 'hospital').in('account_id', [anchor, secondary]);
-    await database.from('platform_operators').update({ disabled_at: new Date().toISOString() }).eq('id', approver);
+    policyFixtureSql("UPDATE public.platform_operators SET disabled_at=clock_timestamp() WHERE id=" + fixtureLiteral(approver));
   });
 
   it('enforces employee IDs, tenant-local doctor assignments, protected approval and unresolved identity handling', async () => {
@@ -1004,16 +1001,7 @@ describe('shared staff context (real Supabase-issued bearers)', () => {
 });
 
 function policyFixtureSql(sql: string) {
-  const container = process.env.OCAIS_TEST_PSQL_CONTAINER;
-  const args = ['-XqAtw', '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-c', sql];
-  try {
-    return execFileSync(container ? 'docker' : (process.env.OCAIS_TEST_PSQL ?? 'psql'),
-      container ? ['exec', container, 'psql', ...args] : ['-h', '127.0.0.1', '-p', '54322', ...args],
-      { encoding: 'utf8', env: { ...process.env, PGPASSWORD: 'postgres' }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 8000 },
-    ).trim();
-  } catch {
-    throw new Error('Synthetic privileged policy fixture SQL failed');
-  }
+  return syntheticAuthSql(keys.API_URL, sql);
 }
 
 describe('Phase 5D.2 privileged boundaries with signed Supabase identities', () => {
@@ -1029,9 +1017,7 @@ describe('Phase 5D.2 privileged boundaries with signed Supabase identities', () 
     expect(user.error).toBeNull();
     const userId = user.data.user!.id;
     const created = portal === 'admin'
-      ? await database.from('platform_operators').insert({
-        id, auth_user_id: userId, password_hash: await hashPassword(credential, async () => false),
-      })
+      ? { error: null }
       : await database.from('staff_accounts').insert({
         id, auth_user_id: userId, hospital_id: own, role: 'admin', full_name: 'Synthetic privileged subject',
         pin_hash: await hashPin(hospitalPin),
@@ -1039,9 +1025,20 @@ describe('Phase 5D.2 privileged boundaries with signed Supabase identities', () 
     expect(created.error).toBeNull();
     const factor = randomUUID();
     const { secret: factorSecret } = createTotp('Synthetic privileged factor');
-    expect((await database.from('auth_factors').insert({
-      id: factor, account_id: id, portal, encrypted_secret: encryptTotp(factorSecret, factor, 'test', key),
-    })).error).toBeNull();
+    const encrypted = encryptTotp(factorSecret, factor, 'test', key);
+    if (portal === 'admin') {
+      const digest = await hashPassword(credential, async () => false);
+      policyFixtureSql(`
+        INSERT INTO public.platform_operators(id,auth_user_id,password_hash)
+        VALUES ('${id}','${userId}',${fixtureLiteral(digest)});
+        INSERT INTO public.auth_factors(id,portal,account_id,encrypted_secret)
+        VALUES ('${factor}','admin','${id}',${fixtureLiteral(encrypted)});
+      `);
+    } else {
+      expect((await database.from('auth_factors').insert({
+        id: factor, account_id: id, portal, encrypted_secret: encrypted,
+      })).error).toBeNull();
+    }
     return {
       id, factor, userId, portal,
       nextCode: () => totpCode(factorSecret, Date.now() + 30_000),
@@ -1055,8 +1052,11 @@ describe('Phase 5D.2 privileged boundaries with signed Supabase identities', () 
       },
       async close() {
         await database.rpc('invalidate_operator_sessions', { p_account_id: id, p_portal: portal, p_reset_mfa: false });
-        await database.from('auth_factors').delete().eq('id', factor);
-        await database.from(portal === 'admin' ? 'platform_operators' : 'staff_accounts').delete().eq('id', id);
+        if (portal === 'admin') removeSyntheticPlatformOperator(keys.API_URL, id);
+        else {
+          await database.from('auth_factors').delete().eq('id', factor);
+          await database.from('staff_accounts').delete().eq('id', id);
+        }
         await database.auth.admin.deleteUser(userId);
       },
     };
@@ -1244,8 +1244,8 @@ describe('Phase 5D.2 privileged boundaries with signed Supabase identities', () 
       expect((await database.from('auth_operator_invitations').select('account_id').eq('account_id', containedId)).data).toEqual([]);
 
       setReady(maps[3]);
-      const lastOperator = await database.from('platform_operators').update({ disabled_at: new Date().toISOString() }).eq('id', outsider.id);
-      expect(lastOperator.error?.code).toBe('P5001');
+      expect(() => policyFixtureSql("UPDATE public.platform_operators SET disabled_at=clock_timestamp() WHERE id=" +
+        fixtureLiteral(outsider.id))).toThrow('(P5001)');
       expect(await auth.getSession(wrongTenant.token,'admin')).not.toBeNull();
       const platformContainment = await database.rpc('contain_compromised_operator', {
         p_actor_hash: sponsorHash, p_subject: maps[3], p_hospital: null, p_evidence: randomUUID(),
@@ -1263,3 +1263,240 @@ describe('Phase 5D.2 privileged boundaries with signed Supabase identities', () 
     }
   }, 60_000);
 });
+
+it('witnesses a first appointment and last-operator recovery with bound, one-use custodian quorum', async () => {
+  const initialPassword = 'synthetic lanterns illuminate the orchard at twilight';
+  const nomineePassword = 'synthetic wildflowers gather where the stream bends';
+  const replacementPassword = 'synthetic winter constellations over the quiet mountains';
+  const sponsor = randomUUID();
+  const alternate = randomUUID();
+  const responder = randomUUID();
+  const nominee = randomUUID();
+  const sponsorPerson = randomUUID();
+  const nomineePerson = randomUUID();
+  const environment = randomUUID();
+  const ids = [sponsor, alternate, responder, nominee].map(fixtureLiteral).join(',');
+  const people = [sponsorPerson, sponsorPerson, randomUUID()];
+  const grants = ['appoint_request', 'appoint_review', 'contain'];
+  const roster = [nomineePerson, randomUUID(), randomUUID()].map(person => ({
+    id: randomUUID(), version: randomUUID(), person, key: randomBytes(32),
+  }));
+  const blocklist = join(tmpdir(), 'ocais-synthetic-blocklist-' + randomUUID());
+  const owners: string[] = [];
+  let incidentActorHash: string | undefined;
+
+  async function fixture(account: string, i: number) {
+    const factor = randomUUID();
+    const { secret: fixtureSecret } = createTotp('Synthetic platform fixture');
+    owners.push(await syntheticPlatformOperator(database, keys.API_URL, account, await hashPassword(initialPassword, async () => false), {
+      id: factor, encrypted: encryptTotp(fixtureSecret, factor, 'test', key),
+    }));
+    policyFixtureSql(`
+      WITH person AS (
+        INSERT INTO ocais_private.verified_operators(person_id,operator_id,ready_at)
+        VALUES ('${people[i]}','${account}',${i < 2 ? 'clock_timestamp()' : 'NULL'})
+        RETURNING id
+      ) INSERT INTO ocais_private.privileged_delegations(operator_mapping,capability)
+        SELECT id,'${grants[i]}' FROM person;
+    `);
+    return signIn(account, initialPassword, fixtureSecret, i);
+  }
+
+  async function signIn(account: string, credential: string, factor: string, lane: number, next = false) {
+    const ip = '192.0.2.' + (170 + lane);
+    const begin = await auth.beginOperatorChallenge('admin', account, credential, ip);
+    expect(begin).not.toBeNull();
+    const session = await auth.completeOperatorChallenge('admin', begin!, totpCode(factor, Date.now() + (next ? 30_000 : 0)), ip);
+    expect(session).not.toBeNull();
+    return session!;
+  }
+
+  function authorizeCase(appointment: string | null) {
+    const incident = randomUUID();
+    const witness = randomUUID();
+    const evidence = appointment
+      ? policyFixtureSql("SELECT evidence_ref FROM ocais_private.platform_appointments WHERE id='" + appointment + "'")
+      : randomUUID();
+    const registered = policyFixtureSql(`SELECT ocais_private.register_platform_incident(
+      ${appointment ? fixtureLiteral(appointment) : 'NULL'},'${nominee}','${incident}','${environment}','${evidence}','${witness}')`);
+    expect(registered).toMatch(/^[0-9a-f-]{36}$/u);
+    return { appointment: registered, incident };
+  }
+
+  function signedQuorum(appointment: string, incident: string, signers: number[], deadline = Math.floor(Date.now() / 1000) + 800) {
+    const invitation = issueOpaqueToken();
+    const fields = policyFixtureSql(`
+      SELECT concat_ws('|',action,operator_id,person_id,nominee_version,coalesce(target_epoch::text,'-'),
+        evidence_ref,revision,witness_ref) FROM ocais_private.platform_appointments WHERE id='${appointment}'
+    `);
+    const sequence = Number(policyFixtureSql(
+      "SELECT issue_count+1 FROM ocais_private.platform_appointments WHERE id='" + appointment + "'",
+    ));
+    const message = ['ocais-platform-continuity-v1', environment, 'isolated-synthetic', incident, appointment,
+      fields, deadline, sequence, invitation.hash].join('|');
+    return { invitation, args: {
+      p_case: appointment, p_incident: incident, p_environment: environment, p_deadline: deadline,
+      p_invitation_hash: invitation.hash, p_custodians: signers.map(i => roster[i].id),
+      p_macs: signers.map(i => createHmac('sha256', roster[i].key)
+        .update(message + '|' + roster[i].id + '|' + roster[i].version).digest('hex')),
+    } };
+  }
+
+  async function proveQuorum(args: ReturnType<typeof signedQuorum>['args']) {
+    const result = await database.rpc('approve_platform_quorum', args);
+    if (result.error) throw new Error('Synthetic quorum RPC failed (' + result.error.code + ')');
+    return result.data;
+  }
+
+  const contact = issueOpaqueToken();
+  await writeFile(blocklist, createHash('sha1').update('Password1234567').digest('hex') + '\n', { flag: 'wx' });
+  const enrollment = platformEnrollment(database, { test: key }, 'test', blocklist);
+  try {
+    const incidentActor = await fixture(responder, 2);
+    incidentActorHash = hashToken(incidentActor.token)!;
+    const owner = await fixture(sponsor, 0);
+    const samePerson = await fixture(alternate, 1);
+    const ownerHash = hashToken(owner.token)!;
+    expect(policyFixtureSql('SELECT count(*) FROM ocais_private.ready_platform_people()')).toBe('1');
+    const missing = await database.rpc('request_platform_appointment', {
+      p_actor_hash: ownerHash, p_nominee: nominee, p_evidence: randomUUID(),
+    });
+    expect(missing.data).toBeNull();
+
+    policyFixtureSql(`
+      INSERT INTO ocais_private.platform_nominees(id,person_id,full_name,official_email,designation,joining_date,
+        identity_evidence,contact_evidence,contact_hash,verified_at,contact_verified_at)
+      VALUES ('${nominee}','${nomineePerson}','Synthetic prospective operator','nominee@example.test','Synthetic shift lead',
+        current_date,gen_random_uuid(),gen_random_uuid(),'${contact.hash}',clock_timestamp(),clock_timestamp());
+      INSERT INTO ocais_private.platform_environment(id,execution_target) VALUES ('${environment}','isolated-synthetic');
+      INSERT INTO ocais_private.platform_custodians(slot,id,person_id,mac_key,verified_evidence,version) VALUES
+        ${roster.map((r, i) => `(${i + 1},'${r.id}','${r.person}',decode('${r.key.toString('hex')}','hex'),gen_random_uuid(),'${r.version}')`).join(',')};
+      INSERT INTO ocais_private.privileged_delegations(operator_mapping,capability)
+      SELECT id,'appoint_review' FROM ocais_private.verified_operators WHERE operator_id='${sponsor}';
+    `);
+    expect((await database.rpc('request_platform_appointment', {
+      p_actor_hash: incidentActorHash, p_nominee: nominee, p_evidence: randomUUID(),
+    })).data).toBeNull();
+    const request = await database.rpc('request_platform_appointment', {
+      p_actor_hash: ownerHash, p_nominee: nominee, p_evidence: randomUUID(),
+    });
+    expect(request.error).toBeNull();
+    const first = request.data as string;
+    for (const actor of [ownerHash, hashToken(samePerson.token)]) {
+      expect((await database.rpc('review_platform_appointment', {
+        p_actor_hash: actor, p_case: first, p_revision: 1, p_approve: true,
+      })).data).toBe(false);
+    }
+    policyFixtureSql("UPDATE ocais_private.verified_operators SET ready_at=NULL WHERE operator_id='" + alternate + "'");
+    expect(() => policyFixtureSql("UPDATE public.platform_operators SET disabled_at=now() WHERE id='" + sponsor + "'"))
+      .toThrow('(P5001)');
+    const bridge = authorizeCase(first);
+    const quorum = signedQuorum(bridge.appointment, bridge.incident, [1, 2]);
+    expect(await proveQuorum(signedQuorum(first, bridge.incident, [1]).args)).toBe(false);
+    expect(await proveQuorum(signedQuorum(first, bridge.incident, [1, 1]).args)).toBe(false);
+    expect(await proveQuorum(signedQuorum(first, bridge.incident, [0, 1]).args)).toBe(false);
+    expect(await proveQuorum({ ...quorum.args, p_incident: randomUUID() })).toBe(false);
+    expect(await proveQuorum({ ...quorum.args, p_environment: randomUUID() })).toBe(false);
+    expect(await proveQuorum({ ...quorum.args, p_case: randomUUID() })).toBe(false);
+    expect(await proveQuorum({ ...quorum.args, p_invitation_hash: issueOpaqueToken().hash })).toBe(false);
+    expect(await proveQuorum(signedQuorum(first, bridge.incident, [1, 2], Math.floor(Date.now() / 1000) - 1).args)).toBe(false);
+    expect((await asBearer(owner.accessToken).rpc('approve_platform_quorum', quorum.args)).error).not.toBeNull();
+    expect((await Promise.all([proveQuorum(quorum.args), proveQuorum(quorum.args)])).filter(Boolean)).toHaveLength(1);
+    const pending = await enrollment.prepare(first, nominee, quorum.invitation.value, contact.value, nomineePassword);
+    expect(pending).not.toBeNull();
+    expect(await enrollment.prepare(first, nominee, quorum.invitation.value, contact.value, nomineePassword)).toBeNull();
+    expect(() => policyFixtureSql("UPDATE public.platform_operators SET disabled_at=now() WHERE id='" + sponsor + "'"))
+      .toThrow('(P5001)');
+    expect(await enrollment.confirm(first, pending!.enrollment, totpCode(pending!.secret))).toBe('activated');
+    const appointed = await signIn(nominee, nomineePassword, pending!.secret, 3, true);
+    const principal = await database.rpc('lookup_reserved_principal', { p_account_id: nominee, p_portal: 'admin' });
+    owners.push(principal.data as string);
+    expect(await enrollment.confirm(first, pending!.enrollment, totpCode(pending!.secret))).toBe('denied');
+    expect((await asBearer(appointed.accessToken).rpc('read_hospital_operations', { p_hospital_id: own })).data?.hospitalId)
+      .toBe(own);
+
+    // The now-ready nominee permits planned removal; then test recovery of the sole ready operator.
+    policyFixtureSql("UPDATE public.platform_operators SET disabled_at=clock_timestamp() WHERE id='" + sponsor + "'");
+    expect(policyFixtureSql('SELECT count(*) FROM ocais_private.ready_platform_people()')).toBe('1');
+    const oldChallenge = await auth.beginOperatorChallenge('admin', nominee, nomineePassword, '192.0.2.181');
+    expect(oldChallenge).not.toBeNull();
+    const recoveryContact = issueOpaqueToken();
+    policyFixtureSql("UPDATE ocais_private.platform_nominees SET contact_hash='" + recoveryContact.hash +
+      "',contact_evidence=gen_random_uuid(),contact_verified_at=clock_timestamp() WHERE id='" + nominee + "'");
+    const firstIncident = authorizeCase(null);
+    const uncertain = signedQuorum(firstIncident.appointment, firstIncident.incident, [1, 2]);
+    expect(await proveQuorum(uncertain.args)).toBe(true);
+    expect(policyFixtureSql('SELECT count(*) FROM ocais_private.ready_platform_people()')).toBe('0');
+    expect(await auth.getSession(appointed.token, 'admin')).toBeNull();
+    expect((await asBearer(appointed.accessToken).rpc('read_hospital_operations', { p_hospital_id: own })).data).toBeNull();
+    expect((await publicClient().auth.refreshSession({ refresh_token: appointed.refreshToken })).data.session).toBeNull();
+    expect(await auth.completeOperatorChallenge('admin', oldChallenge!, totpCode(pending!.secret, Date.now() + 30_000),
+      '192.0.2.181')).toBeNull();
+
+    policyFixtureSql("UPDATE ocais_private.platform_custodians SET revoked_at=clock_timestamp() WHERE id='" + roster[1].id + "'");
+    expect(await enrollment.prepare(firstIncident.appointment, nominee, uncertain.invitation.value, recoveryContact.value, replacementPassword))
+      .toBeNull();
+    expect(await auth.beginOperatorChallenge('admin', nominee, nomineePassword, '192.0.2.181')).toBeNull();
+    expect(policyFixtureSql(`SELECT ocais_private.revoke_platform_incident('${firstIncident.incident}','${environment}')`))
+      .toBe('t');
+    expect(policyFixtureSql('SELECT count(*) FROM ocais_private.ready_platform_people()')).toBe('0');
+    const finalIncident = authorizeCase(null);
+    expect(await proveQuorum(signedQuorum(finalIncident.appointment, finalIncident.incident, [1, 2]).args)).toBe(false);
+    policyFixtureSql("UPDATE ocais_private.platform_custodians SET revoked_at=NULL WHERE id='" + roster[1].id + "'");
+    roster[1].version = policyFixtureSql("SELECT version FROM ocais_private.platform_custodians WHERE id='" + roster[1].id + "'");
+    const approved = signedQuorum(finalIncident.appointment, finalIncident.incident, [1, 2]);
+    expect(await proveQuorum(approved.args)).toBe(true);
+    expect(await proveQuorum(approved.args)).toBe(false);
+    expect(await enrollment.prepare(firstIncident.appointment, nominee, uncertain.invitation.value, recoveryContact.value, replacementPassword))
+      .toBeNull();
+    const newFactor = await enrollment.prepare(finalIncident.appointment, nominee, approved.invitation.value,
+      recoveryContact.value, replacementPassword);
+    expect(newFactor).not.toBeNull();
+    expect(await auth.getSession(appointed.token, 'admin')).toBeNull();
+    expect(await enrollment.confirm(finalIncident.appointment, newFactor!.enrollment, totpCode(newFactor!.secret))).toBe('activated');
+    expect(await auth.beginOperatorChallenge('admin', nominee, nomineePassword, '192.0.2.181')).toBeNull();
+    expect(await signIn(nominee, replacementPassword, newFactor!.secret, 4, true)).not.toBeNull();
+    expect(policyFixtureSql("SELECT state FROM ocais_private.platform_appointments WHERE id='" + finalIncident.appointment + "'"))
+      .toBe('consumed');
+    expect(policyFixtureSql("SELECT count(*) FROM public.audit_logs WHERE request_id='" + finalIncident.appointment +
+      "' AND action IN ('platform_recover_quorum_approved','platform_recover_recovery_fenced','platform_recover_activated')")).toBe('3');
+    expect(policyFixtureSql("SELECT count(*) FROM public.auth_operator_invitations WHERE portal='admin' AND account_id='" + nominee + "'"))
+      .toBe('0');
+
+    policyFixtureSql("UPDATE ocais_private.verified_operators SET ready_at=clock_timestamp() WHERE operator_id='" + alternate + "'");
+    expect(policyFixtureSql('SELECT count(*) FROM ocais_private.ready_platform_people()')).toBe('2');
+    const planned = await Promise.allSettled([
+      syntheticAuthSqlAsync(keys.API_URL, "UPDATE public.platform_operators SET disabled_at=clock_timestamp() WHERE id='" + alternate + "'"),
+      syntheticAuthSqlAsync(keys.API_URL, "DELETE FROM public.auth_factors WHERE portal='admin' AND account_id='" + nominee + "'"),
+    ]);
+    expect(planned.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+    expect(planned.find(result => result.status === 'rejected')).toMatchObject({ reason: { message: 'Synthetic SQL failed (P5001)' } });
+    expect(policyFixtureSql('SELECT count(*) FROM ocais_private.ready_platform_people()')).toBe('1');
+  } finally {
+    if (incidentActorHash) {
+      for (const account of [sponsor, alternate, nominee]) {
+        const mapping = policyFixtureSql("SELECT id FROM ocais_private.verified_operators WHERE operator_id='" + account + "'");
+        if (mapping) await database.rpc('contain_compromised_operator', {
+          p_actor_hash: incidentActorHash, p_subject: mapping, p_hospital: null, p_evidence: randomUUID(),
+        });
+      }
+    }
+    policyFixtureSql(`
+      DELETE FROM ocais_private.platform_appointments WHERE operator_id='${nominee}';
+      DELETE FROM ocais_private.platform_nominees WHERE id='${nominee}';
+      DELETE FROM ocais_private.platform_custodians WHERE id IN (${roster.map(r => fixtureLiteral(r.id)).join(',')});
+      DELETE FROM ocais_private.platform_environment WHERE id='${environment}';
+      DELETE FROM ocais_private.privileged_suspensions WHERE subject_id IN
+        (SELECT id FROM ocais_private.verified_operators WHERE operator_id IN (${ids}));
+      DELETE FROM ocais_private.privileged_delegations WHERE operator_mapping IN
+        (SELECT id FROM ocais_private.verified_operators WHERE operator_id IN (${ids}));
+      DELETE FROM ocais_private.verified_operators WHERE operator_id IN (${ids});
+    `);
+    for (const account of [sponsor, alternate, responder, nominee]) {
+      await database.rpc('invalidate_operator_sessions', { p_account_id: account, p_portal: 'admin', p_reset_mfa: false });
+      removeSyntheticPlatformOperator(keys.API_URL, account);
+    }
+    for (const id of owners.filter(Boolean)) await database.auth.admin.deleteUser(id);
+    await unlink(blocklist);
+  }
+}, 110_000);

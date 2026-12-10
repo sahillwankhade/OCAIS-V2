@@ -44,3 +44,7 @@ Count **distinct eligible persons**, not sessions, role rows, pending invitation
 - **Release and concurrency:** prove the replacement is eligible and normal MFA works; expire emergency authority, invalidate superseded access and reconcile custody/audit. Ordinary, emergency and renewal paths all recheck live versions under the same guard. Never restore old grants, invitations or sessions from backup to get a positive count.
 
 Storage details are in the [database design](./V2_PHASE_5D_DATABASE_IMPACT.md); policy selections are in the [owner decisions](./V2_PHASE_5D_OWNER_DECISIONS.md).
+
+## Implemented action boundary
+
+[5D.2](./PHASE_5D_2_SECURITY_REVIEW.md) implements fixed operator suspension and separate one-way containment. [5D.3](./PHASE_5D_3_SECURITY_REVIEW.md) adds only fixed platform appointment and isolated platform incident recovery actions. Appointment-specific delegations use the same verified-person, exact session and serialized readiness foundation. Quorum authorizes a bounded enrollment, never a privileged session or a generic executor. The consumed case, issued-invitation history and redacted audit evidence verify the effect. Future patient, staff, financial and clinical actions remain designs.

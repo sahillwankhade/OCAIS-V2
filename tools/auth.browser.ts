@@ -1,20 +1,20 @@
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
-import { execFileSync } from 'node:child_process';
-import { writeFile, unlink } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { createIsolatedAuthClient, getServerClient } from '../packages/database/src';
 import { provisionOperator } from '../packages/auth/src/operator-provision';
 import { createTotp, encryptTotp } from '../packages/auth/src/totp';
-import { hashToken } from '../packages/auth/src/sessions';
+import { hashToken, issueOpaqueToken } from '../packages/auth/src/sessions';
+import { deliverPlatformInvitation } from '../packages/auth/src/platform-enrollment';
 import { openEnvelope, sealEnvelope } from '../packages/auth/src/token-storage';
+import { hashPassword } from '../packages/auth/src/credentials';
+import { removeSyntheticPlatformOperator, syntheticAuthSql, syntheticPlatformOperator } from './synthetic-platform';
 
 const patient = 'http://127.0.0.1:4390';
 const hospital = 'http://127.0.0.1:4391';
 const admin = 'http://127.0.0.1:4392';
 const display = 'http://127.0.0.1:4393';
 const database = getServerClient();
+const browserApi = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const hospitalId = randomUUID();
 const foreignHospitalId = randomUUID();
 const foreignStaffId = randomUUID();
@@ -24,7 +24,6 @@ const credential = '58293741';
 const password = 'saffron comes from small violet flowers';
 const phone = '+15550100123';
 const blockedPhone = '+15550100124';
-const blocklist = join(tmpdir(), 'ocais-auth-browser-' + randomUUID() + '.txt');
 const staff = [
   { role: 'doctor', id: randomUUID(), heading: 'Doctor dashboard' },
   { role: 'receptionist', id: randomUUID(), heading: 'Reception dashboard' },
@@ -76,13 +75,7 @@ async function expectLiveCutoff(stream: Awaited<ReturnType<typeof openLive>>) {
 }
 
 function syntheticBrowserSql(command: string) {
-  const container = process.env.OCAIS_TEST_PSQL_CONTAINER;
-  if (container !== 'supabase_db_ocais-phase5c2-proof-17af2c3d' && (container || !process.env.CI ||
-      process.env.NEXT_PUBLIC_SUPABASE_URL !== 'http://127.0.0.1:54321')) throw new Error('Expected an isolated browser database');
-  const args = ['-Xqw', '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-c', command];
-  execFileSync(container ? 'docker' : 'psql',
-    container ? ['exec', container, 'psql', ...args] : ['-h', '127.0.0.1', '-p', '54322', ...args],
-    { env: { ...process.env, PGPASSWORD: 'postgres' }, stdio: 'pipe', timeout: 5000 });
+  return syntheticAuthSql(browserApi, command);
 }
 
 function expireSyntheticDisplay(device: string) {
@@ -128,8 +121,6 @@ async function beginPatient(page: Page, number: string, otp: string, remember = 
 }
 
 test.beforeAll(async () => {
-  const random = createHash('sha1').update('Password1234567').digest('hex');
-  await writeFile(blocklist, random + '\n');
   await ok(database.from('hospitals').insert({
     id: hospitalId, name: 'Batch B synthetic hospital', address: 'Fixture', city: 'Pune', state: 'Maharashtra',
     pincode: '000000', phone: '0000000000', email: 'fixture@example.test',
@@ -153,16 +144,19 @@ test.beforeAll(async () => {
     const result = await provisionOperator(database, { accountId: account.id, portal: 'hospital', hospitalId, credential, operatorReference: randomUUID() });
     invitations.set(account.id, result.invitation);
   }
-  const operator = await provisionOperator(database, { accountId: adminId, portal: 'admin', credential: password, blocklist, operatorReference: randomUUID() });
-  invitations.set(adminId, operator.invitation);
   for (const account of [staff[1].id, staff[2].id, adminId]) {
     const factorId = randomUUID();
     const { secret } = createTotp('Synthetic');
     secrets.set(account, secret);
-    await ok(database.from('auth_factors').insert({
-      id: factorId, account_id: account, portal: account === adminId ? 'admin' : 'hospital',
-      encrypted_secret: encryptTotp(secret, factorId, 'v1', Buffer.from(process.env.OCAIS_AUTH_TOTP_KEY!, 'base64url')),
-    }));
+    const encrypted = encryptTotp(secret, factorId, 'v1', Buffer.from(process.env.OCAIS_AUTH_TOTP_KEY!, 'base64url'));
+    if (account === adminId) {
+      await syntheticPlatformOperator(database, browserApi, account, await hashPassword(password, async () => false),
+        { id: factorId, encrypted });
+    } else {
+      await ok(database.from('auth_factors').insert({
+        id: factorId, account_id: account, portal: 'hospital', encrypted_secret: encrypted,
+      }));
+    }
   }
   for (const account of [...staff.map((record) => record.id), adminId]) {
     const { data } = await database.rpc('lookup_reserved_principal', { p_account_id: account, p_portal: account === adminId ? 'admin' : 'hospital' });
@@ -175,9 +169,12 @@ test.afterAll(async () => {
   for (const [account, user] of users) {
     const portal = account === adminId ? 'admin' : 'hospital';
     await database.rpc('invalidate_operator_sessions', { p_account_id: account, p_portal: portal, p_reset_mfa: false });
-    await database.from('auth_factors').delete().eq('portal', portal).eq('account_id', account);
     await database.from('auth_operator_invitations').delete().eq('account_id', account);
-    await database.from(portal === 'admin' ? 'platform_operators' : 'staff_accounts').delete().eq('id', account);
+    if (portal === 'admin') removeSyntheticPlatformOperator(browserApi, account);
+    else {
+      await database.from('auth_factors').delete().eq('portal', portal).eq('account_id', account);
+      await database.from('staff_accounts').delete().eq('id', account);
+    }
     if (user) await database.auth.admin.deleteUser(user);
   }
   await database.from('doctors').delete().eq('id', doctorId);
@@ -189,7 +186,6 @@ test.afterAll(async () => {
   for (const user of authUsers.data?.users ?? []) {
     if ([phone, blockedPhone].includes('+' + user.phone?.replace(/^\+/u, ''))) await database.auth.admin.deleteUser(user.id);
   }
-  await unlink(blocklist).catch(() => {});
 });
 
 test('protects all dashboards and rejects a foreign Origin and unbound MFA completion', async ({ page, request }) => {
@@ -766,13 +762,10 @@ for (const reason of ['account', 'membership', 'expiration', 'authorized contain
       if (reason === 'authorized containment') {
         const responderFactor = randomUUID();
         const responderSecret = createTotp('Synthetic incident authority').secret;
-        await provisionOperator(database, { portal: 'admin', accountId: responder, credential: password,
-          blocklist, operatorReference: randomUUID() });
-        await ok(database.from('auth_factors').insert({
-          id: responderFactor, portal: 'admin', account_id: responder,
-          encrypted_secret: encryptTotp(responderSecret, responderFactor, 'v1',
+        await syntheticPlatformOperator(database, browserApi, responder, await hashPassword(password, async () => false), {
+          id: responderFactor, encrypted: encryptTotp(responderSecret, responderFactor, 'v1',
             Buffer.from(process.env.OCAIS_AUTH_TOTP_KEY!, 'base64url')),
-        }));
+        });
         syntheticBrowserSql(`
           INSERT INTO ocais_private.verified_operators(id,person_id,staff_id,operator_id) VALUES
             ('${responderMapping}',gen_random_uuid(),NULL,'${responder}'),
@@ -824,10 +817,10 @@ for (const reason of ['account', 'membership', 'expiration', 'authorized contain
           DELETE FROM ocais_private.privileged_delegations WHERE operator_mapping='${responderMapping}';
           DELETE FROM ocais_private.verified_operators WHERE id IN ('${responderMapping}','${subjectMapping}');
         `);
-        await database.rpc('invalidate_operator_sessions', { p_account_id: responder, p_portal: 'admin', p_reset_mfa: true });
+        await database.rpc('invalidate_operator_sessions', { p_account_id: responder, p_portal: 'admin', p_reset_mfa: false });
         await database.from('auth_operator_invitations').delete().eq('account_id', responder);
         const actor = await database.from('platform_operators').select('auth_user_id').eq('id', responder).maybeSingle();
-        await database.from('platform_operators').delete().eq('id', responder);
+        removeSyntheticPlatformOperator(browserApi, responder);
         if (actor.data?.auth_user_id) await database.auth.admin.deleteUser(actor.data.auth_user_id);
       }
       await database.from('staff_identities').update({ revoked_at: new Date().toISOString() }).eq('staff_id', id);
@@ -847,4 +840,206 @@ test('platform operator signs in with password and mandatory MFA', async ({ page
   expect((await page.request.get(hospital + '/api/auth')).status()).toBe(401);
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page).toHaveURL(admin + '/login');
+});
+
+test('independently appoints a platform operator and requires a fresh password and TOTP login', async ({ page, browser }) => {
+  const reviewer = randomUUID();
+  const nominee = randomUUID();
+  const email = 'prospective-operator@example.test';
+  const personalPassword = 'synthetic reeds sway beside the quiet river';
+  const contact = issueOpaqueToken();
+  const reviewerFactor = { id: randomUUID(), ...createTotp('Synthetic reviewer') };
+  const reviewerPage = await browser.newPage();
+  const nomineePage = await browser.newPage();
+  let reviewerUser: string | undefined;
+  let conflictingUser: string | undefined;
+  let sponsorCookie = '';
+  let sponsorHash: string | undefined;
+
+  async function signIn(actor: Page, id: string, credential: string, secret: string, offset = 0) {
+    await actor.goto(admin + '/login');
+    await actor.getByLabel('Administrator account ID').fill(id);
+    await actor.getByLabel('Password', { exact: true }).fill(credential);
+    await actor.getByRole('button', { name: 'Continue' }).click();
+    await actor.getByLabel('Six-digit code').fill(code(secret, Date.now() + offset));
+    await actor.getByRole('button', { name: 'Verify code' }).click();
+    await expect(actor.getByRole('heading', { name: 'Platform administration' })).toBeVisible();
+  }
+  const post = (actor: Page, data: Record<string, unknown>) => actor.request.post(admin + '/api/auth', {
+    headers: { origin: admin, 'x-ocais-request': '1' }, data,
+  });
+  const review = (appointment: string, revision = 1, actor = reviewerPage) =>
+    post(actor, { action: 'review-appointment', appointment, revision, approve: true });
+  const request = () => post(page, { action: 'request-appointment', nominee, evidence: randomUUID() });
+  async function approvedCase() {
+    const result = await request();
+    expect(result.status()).toBe(200);
+    const { appointment } = await result.json();
+    expect((await review(appointment)).status()).toBe(200);
+    return appointment as string;
+  }
+  async function issue(appointment: string) {
+    let value = '';
+    expect(await deliverPlatformInvitation(database, sponsorCookie, appointment, async delivery => {
+      expect(delivery.email).toBe(email);
+      value = delivery.invitation;
+    })).toBe(true);
+    return value;
+  }
+  const prepare = (appointment: string, invitation: string, account = nominee, contactProof = contact.value) =>
+    post(nomineePage, { action: 'prepare-appointment-enrollment', appointment, account, invitation, contactProof, password: personalPassword });
+
+  try {
+    reviewerUser = await syntheticPlatformOperator(database, browserApi, reviewer, await hashPassword(password, async () => false),
+      { id: reviewerFactor.id, encrypted: encryptTotp(reviewerFactor.secret, reviewerFactor.id, 'v1',
+        Buffer.from(process.env.OCAIS_AUTH_TOTP_KEY!, 'base64url')) });
+    await signIn(page, adminId, password, secrets.get(adminId)!, 30_000);
+    await signIn(reviewerPage, reviewer, password, reviewerFactor.secret);
+    sponsorCookie = (await page.context().cookies(admin)).find(item => item.name === 'ocais-local-admin')!.value;
+    sponsorHash = hashToken(sponsorCookie) ?? undefined;
+    syntheticBrowserSql(`
+      WITH actors AS (
+        INSERT INTO ocais_private.verified_operators(person_id,operator_id,ready_at)
+        VALUES (gen_random_uuid(),'${adminId}',clock_timestamp()),(gen_random_uuid(),'${reviewer}',clock_timestamp())
+        RETURNING id,operator_id
+      ) INSERT INTO ocais_private.privileged_delegations(operator_mapping,capability)
+        SELECT id,CASE WHEN operator_id='${adminId}' THEN 'appoint_request' ELSE 'appoint_review' END FROM actors
+        UNION ALL SELECT id,'contain' FROM actors WHERE operator_id='${adminId}';
+    `);
+    expect((await request()).status()).toBe(401);
+    syntheticBrowserSql(`
+      INSERT INTO ocais_private.platform_nominees(id,person_id,full_name,official_email,designation,joining_date,
+        identity_evidence,contact_evidence,contact_hash,verified_at,contact_verified_at)
+      VALUES ('${nominee}',gen_random_uuid(),'Synthetic nominee','${email}','Synthetic owner',current_date,
+        gen_random_uuid(),gen_random_uuid(),'${contact.hash}',clock_timestamp(),clock_timestamp());
+    `);
+
+    const expired = await approvedCase();
+    syntheticBrowserSql("UPDATE ocais_private.platform_appointments SET approved_until=clock_timestamp()-interval '1 second' WHERE id='" + expired + "'");
+    const noDelivery = async () => { throw new Error('Invalid appointment reached the delivery boundary'); };
+    expect(await deliverPlatformInvitation(database, sponsorCookie, expired, noDelivery)).toBe(false);
+
+    const staleReviewer = await approvedCase();
+    syntheticBrowserSql(`
+      UPDATE ocais_private.privileged_delegations SET revoked_at=clock_timestamp()
+      WHERE capability='appoint_review' AND operator_mapping IN
+        (SELECT id FROM ocais_private.verified_operators WHERE operator_id='${reviewer}');
+    `);
+    expect(await deliverPlatformInvitation(database, sponsorCookie, staleReviewer, noDelivery)).toBe(false);
+    syntheticBrowserSql(`
+      UPDATE ocais_private.privileged_delegations SET revoked_at=NULL
+      WHERE capability='appoint_review' AND operator_mapping IN
+        (SELECT id FROM ocais_private.verified_operators WHERE operator_id='${reviewer}');
+    `);
+    expect(await deliverPlatformInvitation(database, sponsorCookie, staleReviewer, noDelivery)).toBe(false);
+
+    const revoked = await approvedCase();
+    const superseded = await issue(revoked);
+    expect((await post(page, { action: 'revise-appointment', appointment: revoked, evidence: randomUUID() })).status()).toBe(200);
+    expect((await prepare(revoked, superseded)).status()).toBe(401);
+    expect((await review(revoked)).status()).toBe(401);
+    expect((await review(revoked, 2)).status()).toBe(200);
+    const contested = await issue(revoked);
+    const claims = await Promise.all([prepare(revoked, contested), prepare(revoked, contested)]);
+    expect(claims.map(claim => claim.status()).sort()).toEqual([200, 401]);
+    const interrupted = claims.find(claim => claim.ok())!;
+    const interruptedEnrollment = await interrupted.json();
+    const reservedEmail = 'admin-' + nominee + '@staff.ocais.invalid';
+    const unmarked = await database.auth.admin.createUser({
+      email: reservedEmail, email_confirm: true, password: randomBytes(32).toString('base64url'),
+    });
+    expect(unmarked.error).not.toBeNull();
+    const conflict = await database.auth.admin.createUser({
+      email: reservedEmail, email_confirm: true, password: randomBytes(32).toString('base64url'),
+      app_metadata: { ocais_reserved: 'v1', ocais_appointment: randomUUID() },
+    });
+    expect(conflict.error).toBeNull();
+    conflictingUser = conflict.data.user!.id;
+    expect((await post(nomineePage, { action: 'confirm-appointment-enrollment', appointment: revoked,
+      enrollment: interruptedEnrollment.enrollment, code: code(fromBase32(interruptedEnrollment.secret)) })).status()).toBe(409);
+    expect(syntheticBrowserSql("SELECT reconciliation_at IS NOT NULL FROM ocais_private.platform_appointments WHERE id='" + revoked + "'")).toBe('t');
+    expect((await post(page, { action: 'revise-appointment', appointment: revoked, evidence: null })).status()).toBe(200);
+    expect((await post(nomineePage, { action: 'confirm-appointment-enrollment', appointment: revoked,
+      enrollment: interruptedEnrollment.enrollment, code: code(fromBase32(interruptedEnrollment.secret)) })).status()).toBe(401);
+    await ok(database.auth.admin.deleteUser(conflictingUser));
+    conflictingUser = undefined;
+
+    const exhausted = await approvedCase();
+    const limited = await issue(exhausted);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      expect((await prepare(exhausted, limited, nominee, issueOpaqueToken().value)).status()).toBe(401);
+    }
+    expect(syntheticBrowserSql("SELECT attempts FROM ocais_private.platform_appointments WHERE id='" + exhausted + "'")).toBe('5');
+    expect(await deliverPlatformInvitation(database, sponsorCookie, exhausted, noDelivery)).toBe(false);
+
+    const result = await request();
+    expect(result.status()).toBe(200);
+    const { appointment } = await result.json();
+    expect((await review(appointment, 1, page)).status()).toBe(401);
+    expect((await review(appointment)).status()).toBe(200);
+    const first = await issue(appointment);
+    syntheticBrowserSql("UPDATE ocais_private.platform_appointments SET invitation_until=clock_timestamp()-interval '1 second' WHERE id='" + appointment + "'");
+    expect((await prepare(appointment, first)).status()).toBe(401);
+    const previous = await issue(appointment);
+    await issue(appointment);
+    const invite = await issue(appointment);
+    expect(await deliverPlatformInvitation(database, sponsorCookie, appointment, noDelivery)).toBe(false);
+    expect((await prepare(appointment, previous)).status()).toBe(401);
+    expect((await prepare(appointment, invite, randomUUID())).status()).toBe(401);
+    expect((await prepare(appointment, invite, nominee, issueOpaqueToken().value)).status()).toBe(401);
+
+    const nextAuthResponse = () => nomineePage.waitForResponse(res => res.url() === admin + '/api/auth' && res.request().method() === 'POST');
+    await nomineePage.goto(admin + '/login');
+    await nomineePage.getByRole('button', { name: 'Set up an approved account' }).click();
+    await nomineePage.getByLabel('Administrator account ID').fill(nominee);
+    await nomineePage.getByLabel('Password', { exact: true }).fill(personalPassword);
+    await nomineePage.getByLabel('Appointment case ID').fill(appointment);
+    await nomineePage.getByLabel('Enrollment invitation').fill(invite);
+    await nomineePage.getByLabel('Contact verification code').fill(contact.value);
+    const prepared = nextAuthResponse();
+    await nomineePage.getByRole('button', { name: 'Continue' }).click();
+    const enrollment = await (await prepared).json();
+    await expect(nomineePage.getByRole('img', { name: 'QR code for authenticator setup' })).toBeVisible();
+    const enrolledSecret = fromBase32(enrollment.secret);
+    expect((await prepare(appointment, invite)).status()).toBe(401);
+    expect((await nomineePage.request.get(admin + '/api/auth')).status()).toBe(401);
+    const login = await post(nomineePage, { action: 'begin', account: nominee, credential: personalPassword });
+    expect(login.status()).toBe(401);
+    const confirmation = nextAuthResponse();
+    await confirm(nomineePage, enrolledSecret);
+    const activated = await confirmation;
+    expect(activated.status()).toBe(200);
+    expect(Boolean((await activated.allHeaders())['set-cookie'])).toBe(false);
+    await expect(nomineePage.getByRole('heading', { name: 'Sign in to your portal' })).toBeVisible();
+    expect((await post(nomineePage, { action: 'confirm-appointment-enrollment', appointment,
+      enrollment: enrollment.enrollment, code: code(enrolledSecret) })).status()).toBe(401);
+    expect((await nomineePage.request.get(admin + '/api/auth')).status()).toBe(401);
+    await signIn(nomineePage, nominee, personalPassword, enrolledSecret, 30_000);
+  } finally {
+    if (sponsorHash) {
+      const contain = async (account: string) => {
+        const subject = syntheticBrowserSql("SELECT id FROM ocais_private.verified_operators WHERE operator_id='" + account + "'");
+        if (subject) expect((await database.rpc('contain_compromised_operator', {
+          p_actor_hash: sponsorHash, p_subject: subject, p_hospital: null, p_evidence: randomUUID(),
+        })).data).toBe(true);
+      };
+      await contain(nominee);
+      syntheticBrowserSql("UPDATE ocais_private.verified_operators SET ready_at=NULL WHERE operator_id='" + adminId + "'");
+      await contain(reviewer);
+    }
+    syntheticBrowserSql(`
+      DELETE FROM ocais_private.platform_appointments WHERE operator_id='${nominee}';
+      DELETE FROM ocais_private.platform_nominees WHERE id='${nominee}';
+      DELETE FROM ocais_private.privileged_suspensions WHERE subject_id IN
+        (SELECT id FROM ocais_private.verified_operators WHERE operator_id IN ('${adminId}','${reviewer}','${nominee}'));
+      DELETE FROM ocais_private.privileged_delegations WHERE operator_mapping IN
+        (SELECT id FROM ocais_private.verified_operators WHERE operator_id IN ('${adminId}','${reviewer}','${nominee}'));
+      DELETE FROM ocais_private.verified_operators WHERE operator_id IN ('${adminId}','${reviewer}','${nominee}');
+    `);
+    const { data: nomineeUser } = await database.rpc('lookup_reserved_principal', { p_account_id: nominee, p_portal: 'admin' });
+    for (const id of [reviewer, nominee]) removeSyntheticPlatformOperator(browserApi, id);
+    for (const user of [reviewerUser, nomineeUser, conflictingUser]) if (user) await database.auth.admin.deleteUser(user);
+    await reviewerPage.close();
+    await nomineePage.close();
+  }
 });

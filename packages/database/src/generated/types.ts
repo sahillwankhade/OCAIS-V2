@@ -642,6 +642,9 @@ isOneToOne: false
             "allow_auth_attempt":
 { Args: { "p_bucket": string,"p_max_attempts"?: number,"p_window_seconds"?: number }; Returns: boolean
                            },
+"approve_platform_quorum":
+{ Args: { "p_case": string,"p_custodians": (string)[],"p_deadline": number,"p_environment": string,"p_incident": string,"p_invitation_hash": string,"p_macs": (string)[] }; Returns: boolean
+                           },
 "begin_scoped_staff_challenge":
 { Args: { "p_credential_version": string,"p_grant_id": string,"p_hash": string,"p_staff_id": string }; Returns: boolean
                            },
@@ -698,6 +701,9 @@ isOneToOne: false
 "finish_operator_login":
 { Args: { "p_auth_session_id": string,"p_challenge_hash": string,"p_factor_id": string,"p_portal": string,"p_step": number,"p_token_hash": string }; Returns: string
                            },
+"finish_platform_enrollment":
+{ Args: { "p_attempt": number,"p_case": string,"p_enrollment_hash": string,"p_factor": string,"p_step": number,"p_user": string }; Returns: boolean
+                           },
 "finish_scoped_staff_login":
 { Args: { "p_auth_session_id": string,"p_challenge_hash": string,"p_enrolling": boolean,"p_factor_id": string,"p_step": number,"p_token_hash": string }; Returns: string
                            },
@@ -722,6 +728,9 @@ isOneToOne: false
 "issue_operator_onboarding":
 { Args: { "p_account_id": string,"p_auth_user_id": string,"p_credential_hash": string,"p_hospital_id": string,"p_invitation_hash": string,"p_operator_reference": string,"p_portal": string,"p_recovery"?: boolean }; Returns: boolean
                            },
+"issue_platform_invitation":
+{ Args: { "p_actor_hash": string,"p_case": string,"p_invitation_hash": string }; Returns: string
+                           },
 "list_staff_contexts":
 { Args: { "p_token_hash": string }; Returns: Json
                            },
@@ -734,11 +743,17 @@ isOneToOne: false
 "mint_station_identifier":
 { Args: { "p_appointment_id": string }; Returns: Json
                            },
+"note_platform_reconciliation":
+{ Args: { "p_attempt": number,"p_case": string,"p_enrollment_hash": string }; Returns: undefined
+                           },
 "open_patient_session":
 { Args: { "p_auth_session_id": string,"p_auth_user_id": string,"p_remember": boolean,"p_token_hash": string }; Returns: string
                            },
 "prepare_operator_enrollment":
 { Args: { "p_challenge_hash": string,"p_encrypted_factor": string,"p_factor_id": string,"p_invitation_hash": string,"p_portal": string }; Returns: boolean
+                           },
+"prepare_platform_enrollment":
+{ Args: { "p_case": string,"p_contact_hash": string,"p_encrypted_factor": string,"p_enrollment_hash": string,"p_factor": string,"p_invitation_hash": string,"p_operator": string,"p_password": string }; Returns: boolean
                            },
 "prepare_staff_context_switch":
 { Args: { "p_hospital_id": string,"p_role": string,"p_token_hash": string }; Returns: Json
@@ -763,6 +778,9 @@ isOneToOne: false
 "request_operator_suspension":
 { Args: { "p_actor_hash": string,"p_evidence": string,"p_hospital": string,"p_subject": string }; Returns: string
                            },
+"request_platform_appointment":
+{ Args: { "p_actor_hash": string,"p_evidence": string,"p_nominee": string }; Returns: string
+                           },
 "reset_hospital_operator":
 { Args: { "p_actor_session_hash": string,"p_invitation_hash": string,"p_new_hash": string,"p_request_id": string,"p_target_id": string }; Returns: boolean
                            },
@@ -772,7 +790,13 @@ isOneToOne: false
 "review_operator_suspension":
 { Args: { "p_actor_hash": string,"p_approve": boolean,"p_case": string,"p_revision": number }; Returns: boolean
                            },
+"review_platform_appointment":
+{ Args: { "p_actor_hash": string,"p_approve": boolean,"p_case": string,"p_revision": number }; Returns: boolean
+                           },
 "revise_operator_suspension":
+{ Args: { "p_actor_hash": string,"p_case": string,"p_evidence": string }; Returns: boolean
+                           },
+"revise_platform_appointment":
 { Args: { "p_actor_hash": string,"p_case": string,"p_evidence": string }; Returns: boolean
                            },
 "revoke_auth_session":
@@ -786,6 +810,9 @@ isOneToOne: false
                            },
 "switch_staff_context":
 { Args: { "p_access_expires_at": string,"p_encrypted_state": string,"p_grant_id": string,"p_new_native_id": string,"p_new_token_hash": string,"p_token_hash": string }; Returns: string
+                           },
+"take_platform_confirmation":
+{ Args: { "p_case": string,"p_enrollment_hash": string }; Returns: Json
                            },
 "touch_auth_session":
 { Args: { "p_portal": string,"p_token_hash": string }; Returns: Json

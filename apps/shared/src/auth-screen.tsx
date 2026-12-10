@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { HumanPortal } from './portal-auth';
 import { AuthLanguagePicker, useAuthLanguage } from './auth-localization';
 
-type Step = 'phone' | 'otp' | 'begin' | 'mfa' | 'profile' | 'enrollment';
+type Step = 'phone' | 'otp' | 'begin' | 'mfa' | 'profile' | 'enrollment' | 'appointment' | 'appointment-mfa';
 interface Hospital { id: string; name: string; city: string; }
 
 const label = 'grid gap-2 text-sm font-medium text-slate-800';
@@ -19,6 +19,8 @@ const titles: Record<Step, string> = {
   mfa: 'Enter your authenticator code',
   profile: 'Set up your patient profile',
   enrollment: 'Set up your authenticator',
+  appointment: 'Set up an approved account',
+  'appointment-mfa': 'Set up your authenticator',
 };
 
 export function AuthScreen({ portal, expired }: { portal: HumanPortal; expired: boolean }) {
@@ -32,6 +34,7 @@ export function AuthScreen({ portal, expired }: { portal: HumanPortal; expired: 
   const [seconds, setSeconds] = useState(0);
   const [message, setMessage] = useState('');
   const [enrollment, setEnrollment] = useState<{ secret: string; qr: string } | null>(null);
+  const [appointment, setAppointment] = useState<{ id: string; receipt: string } | null>(null);
   const [hospitals, setHospitals] = useState<Hospital[] | null>(null);
   const [directoryError, setDirectoryError] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -58,7 +61,7 @@ export function AuthScreen({ portal, expired }: { portal: HumanPortal; expired: 
     return () => clearInterval(timer);
   }, [resendAt]);
 
-  async function submit(data: object) {
+  async function submit(data: Record<string, unknown>) {
     if (pending) return;
     setPending(true);
     setMessage('');
@@ -67,12 +70,22 @@ export function AuthScreen({ portal, expired }: { portal: HumanPortal; expired: 
         headers: { 'Content-Type': 'application/json', 'X-OCAIS-Request': '1' }, body: JSON.stringify(data) });
       const payload = await result.json();
       if (!result.ok) {
-        setMessage(t(payload.error ?? 'This request could not be completed. Try again.'));
+        setMessage(t(payload.next === 'reconcile' ? 'Account setup could not be confirmed. Contact your authorized platform operator.'
+          : payload.error ?? 'This request could not be completed. Try again.'));
         return;
       }
       if (payload.next === 'dashboard') {
         window.location.assign('/dashboard');
         return;
+      }
+      if (payload.next === 'login') {
+        window.location.replace('/login');
+        return;
+      }
+      if (payload.next === 'appointment-mfa' && typeof data.appointment === 'string') {
+        setAppointment({ id: data.appointment, receipt: payload.enrollment });
+        setEnrollment({ secret: payload.secret, qr: payload.qr });
+        setStep('appointment-mfa');
       }
       if (payload.next === 'otp') setResendAt(Date.now() + 30_000);
       if (payload.next === 'enrollment') setEnrollment({ secret: payload.secret, qr: payload.qr });
@@ -92,6 +105,10 @@ export function AuthScreen({ portal, expired }: { portal: HumanPortal; expired: 
     if (step === 'phone') void submit({ action: 'request-otp', phone });
     if (step === 'otp') void submit({ action: 'verify-otp', code: form.get('code'), phone, remember });
     if (step === 'mfa' || step === 'enrollment') void submit({ action: 'verify-mfa', code: form.get('code') });
+    if (step === 'appointment') void submit({ action: 'prepare-appointment-enrollment', appointment: form.get('appointment'),
+      account: form.get('account'), password: form.get('credential'), invitation: form.get('invitation'), contactProof: form.get('contact') });
+    if (step === 'appointment-mfa' && appointment) void submit({ action: 'confirm-appointment-enrollment',
+      appointment: appointment.id, enrollment: appointment.receipt, code: form.get('code') });
     if (step === 'profile') void submit({ action: 'register', name: form.get('name'), age: Number(form.get('age')), gender: form.get('gender') });
     if (step === 'begin') void submit({ action: 'begin', account: form.get('account'), credential: form.get('credential'),
       role: form.get('role'), hospital: form.get('hospital'), invitation: form.get('invitation') });
@@ -111,7 +128,7 @@ export function AuthScreen({ portal, expired }: { portal: HumanPortal; expired: 
         {step === 'mfa' && <p className="mt-3 leading-relaxed text-slate-700">{t('Open your authenticator app and enter the current six-digit code.')}</p>}
         {expired && <p className="mt-4 text-sm text-slate-800" role="status">{t('Your session ended. Sign in again to continue.')}</p>}
         {message && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-900" role="alert">{message}</p>}
-        <form className="mt-7 space-y-5" onSubmit={onSubmit} aria-busy={pending}>
+        <form key={step} className="mt-7 space-y-5" onSubmit={onSubmit} aria-busy={pending}>
           {step === 'phone' && <>
             <label className={label}>{t('Mobile number')}
               <input className={field} value={phone} onChange={(event) => setPhone(event.target.value)} type="tel" name="phone" autoComplete="tel" placeholder="+91" maxLength={32} required />
@@ -120,7 +137,7 @@ export function AuthScreen({ portal, expired }: { portal: HumanPortal; expired: 
               <input type="checkbox" checked={remember} onChange={(event) => setRemember(event.target.checked)} className="h-4 w-4 accent-teal-800" /> {t('Keep me signed in on this device for up to 30 days')}
             </label>
           </>}
-          {step === 'begin' && <>
+          {(step === 'begin' || step === 'appointment') && <>
             {portal === 'hospital' && <>
               <div className={label}><label htmlFor="auth-hospital">{t('Hospital')}</label>
                 <select id="auth-hospital" name="hospital" required defaultValue="" className={field} disabled={!hospitals}>
@@ -139,24 +156,35 @@ export function AuthScreen({ portal, expired }: { portal: HumanPortal; expired: 
               <input name="account" className={field} autoComplete="username" required maxLength={36} />
             </label>
             <label className={label}>{t(portal === 'hospital' ? 'PIN' : 'Password')}
-              <input name="credential" className={field} type={visible ? 'text' : 'password'} autoComplete="current-password" maxLength={portal === 'hospital' ? 16 : 512} inputMode={portal === 'hospital' ? 'numeric' : 'text'} required />
+              <input name="credential" className={field} type={visible ? 'text' : 'password'} autoComplete={step === 'begin' ? 'current-password' : 'new-password'} maxLength={portal === 'hospital' ? 16 : 512} inputMode={portal === 'hospital' ? 'numeric' : 'text'} required />
             </label>
             <button className={link} type="button" onClick={() => setVisible(!visible)} aria-pressed={visible}>
               {t(visible ? 'Hide' : 'Show')} {t(portal === 'hospital' ? 'PIN' : 'password')}
             </button>
-            <details>
+            {portal === 'hospital' && <details>
               <summary className="cursor-pointer text-sm text-slate-800">{t('Setting up this account for the first time?')}</summary>
               <label className={label + ' mt-3'}>{t('Enrollment invitation')}
                 <input name="invitation" className={field} type="password" autoComplete="off" maxLength={43} />
               </label>
-            </details>
+            </details>}
+            {step === 'appointment' && <>
+              <label className={label}>{t('Appointment case ID')}
+                <input name="appointment" className={field} autoComplete="off" maxLength={36} required />
+              </label>
+              <label className={label}>{t('Enrollment invitation')}
+                <input name="invitation" className={field} type="password" autoComplete="off" maxLength={43} required />
+              </label>
+              <label className={label}>{t('Contact verification code')}
+                <input name="contact" className={field} type="password" autoComplete="off" maxLength={43} required />
+              </label>
+            </>}
           </>}
-          {step === 'enrollment' && enrollment && <div className="space-y-3">
+          {(step === 'enrollment' || step === 'appointment-mfa') && enrollment && <div className="space-y-3">
             {/* The QR is generated internally and rendered as an inert image. */}
             <img src={enrollment.qr} width="184" height="184" alt={t('QR code for authenticator setup')} />
             <p className="text-sm text-slate-800">{t('Manual setup key')} <code className="block break-all font-semibold">{enrollment.secret}</code></p>
           </div>}
-          {(step === 'otp' || step === 'mfa' || step === 'enrollment') &&
+          {(step === 'otp' || step === 'mfa' || step === 'enrollment' || step === 'appointment-mfa') &&
             <label className={label}>{t('Six-digit code')}
               <input key={step} className={field + ' tabular-nums tracking-widest'} name="code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required />
             </label>}
@@ -168,9 +196,14 @@ export function AuthScreen({ portal, expired }: { portal: HumanPortal; expired: 
             </select></label>
           </>}
           <button className={primary} type="submit" disabled={pending || (portal === 'hospital' && step === 'begin' && !hospitals?.length)}>
-            {t(pending ? 'Please wait…' : step === 'phone' ? 'Send code' : step === 'profile' ? 'Create profile' : step === 'begin' ? 'Continue' : 'Verify code')}
+            {t(pending ? 'Please wait…' : step === 'phone' ? 'Send code' : step === 'profile' ? 'Create profile'
+              : step === 'begin' || step === 'appointment' ? 'Continue' : 'Verify code')}
           </button>
         </form>
+        {portal === 'admin' && step === 'begin' && <button type="button" className={link + ' mt-3'} disabled={pending}
+          onClick={() => { setVisible(false); setMessage(''); setStep('appointment'); }}>{t('Set up an approved account')}</button>}
+        {portal === 'admin' && (step === 'appointment' || step === 'appointment-mfa') &&
+          <a href="/login" className={link + ' mt-3 inline-flex items-center'}>{t('Back to sign in')}</a>}
         {step === 'otp' && <div className="mt-3 flex flex-wrap justify-between gap-2">
           <button className={link + ' disabled:text-slate-600'} type="button" disabled={pending || seconds > 0}
             onClick={() => void submit({ action: 'request-otp', phone })}>{seconds > 0 ? t('Resend in {seconds}s', { seconds }) : t('Resend code')}</button>

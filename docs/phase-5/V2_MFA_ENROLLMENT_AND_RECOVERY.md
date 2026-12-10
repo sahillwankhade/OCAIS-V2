@@ -2,13 +2,14 @@
 
 | Flow | Proof and scope | Successful result |
 | --- | --- | --- |
-| Staff or platform first login | Correct primary credential and account-version-bound invitation | Encrypted TOTP factor, one accepted counter, consumed challenge and portal session in one database transaction |
+| Hospital staff first login | Correct primary credential and account-version-bound invitation | Encrypted TOTP factor, one accepted counter, consumed challenge and portal session in one database transaction |
+| Platform appointment enrollment | Independently approved exact case, subject-bound invitation and verified contact proof | Nominee-chosen password and confirmed encrypted TOTP; fresh normal login required |
 | Returning operator | Primary credential and correct TOTP code | One new native Auth session bound to the exact operator portal session |
 | Patient enrollment | Current patient session, recent native phone OTP and a valid authenticator code | Encrypted confirmed factor, exact native-session and factor-version binding, application MFA assurance |
 | Patient factor removal | Recent native phone OTP, application MFA assurance and a fresh code for the active factor | Application factor removal and account-wide native session revocation |
 | Staff PIN reset | Same-hospital administrator, recent session and administrator PIN | Version rotation and revocation, with the existing factor retained |
 | Staff MFA reset | Same verification as PIN reset | Version rotation, revocation and single-use invitation |
-| Platform recovery | Authorized operator procedure with independently verified recovery request and audit ticket | New primary credential, new epoch and a mandatory enrollment invitation |
+| Platform recovery (local synthetic only) | Exact witnessed incident and current two-of-three custodian approval | Committed recovery fence and epoch/session invalidation; bounded replacement enrollment and fresh normal login |
 
 Reserved Supabase identities use distinct server-assigned hospital or platform aliases. The local Auth database requires a server-managed reservation marker and rejects alias and phone changes or linked non-email identities for these accounts. App metadata is checked at commit so Auth can apply administrator-supplied metadata during its creation transaction. Unmarked principals are never adopted on retry. The invitation and manual authenticator seed are shown only in the authorized exchange and must be delivered without logging.
 
@@ -35,4 +36,4 @@ The owner approved these principles, **not** an endpoint, hosted runbook, eviden
 
 **Safeguards for every case:** Assign a case ID. Record verification outcome, authorization, actors, timestamps, affected account and scope, revocations, re-enrollment, and closure. Do not place credentials, authenticator seeds, OTPs, tokens, or unnecessary identity documents in audit records or messages. Deny or escalate incomplete or disputed cases. Use short-lived, single-use recovery artifacts delivered over an approved verified channel. Revoke affected native and app sessions and invalidate stale challenges before restoring access. Failed or ambiguous operations must not grant access; reconcile via the case record and verify that retries cannot restore stale authority. Notify the account holder through an independently verified channel when safe and available.
 
-**Still open:** Phase 5D must approve role assignments, acceptable identity evidence and fallback paths, escalation and dual-control criteria, audit access and retention, and the implementation/test cases needed to verify denial, revocation, retries and re-enrollment. Phase 5E must verify the approved procedures in the authorized hosted environment and confirm operational recovery readiness before any real patient onboarding. See the [security review](./PHASE_5_BATCH_B_SECURITY_REVIEW.md#outstanding-release-and-human-review-requirements).
+**Implementation boundary:** The [platform authentication contract](./V2_SUPER_ADMIN_AUTHENTICATION.md) covers the executable 5D.3 appointment and isolated continuity controls. Patient and hospital recovery procedures above remain separate work. Human assignments, production delivery and custody, audit retention and hosted acceptance are still outstanding. See the [owner decisions](./V2_PHASE_5D_OWNER_DECISIONS.md).

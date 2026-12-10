@@ -14,8 +14,8 @@ try {
       !values.account || !values.ticket || process.stdin.isTTY) {
     throw new Error('Provisioning requires isolated localhost Auth, an approved ticket and masked credential input');
   }
-  if (values.portal !== 'admin' && (values.portal !== 'hospital' || !values.hospital || values.recovery)) {
-    throw new Error('Invalid operator provisioning mode');
+  if (values.portal !== 'hospital' || !values.hospital || values.recovery) {
+    throw new Error('The compatibility command supports only Hospital enrollment');
   }
   let credential = '';
   process.stdin.setEncoding('utf8');
@@ -26,9 +26,7 @@ try {
   credential = credential.replace(/\r?\n$/u, '');
   const result = await provisionOperator(getServerClient(), {
     accountId: values.account, operatorReference: values.ticket, credential,
-    ...(values.portal === 'admin'
-      ? { portal: 'admin', blocklist: process.env.OCAIS_PASSWORD_BLOCKLIST ?? '', recovery: values.recovery === true }
-      : { portal: 'hospital', hospitalId: values.hospital! }),
+    portal: 'hospital', hospitalId: values.hospital,
   });
   process.stdout.write(JSON.stringify(result) + '\n');
 } catch {

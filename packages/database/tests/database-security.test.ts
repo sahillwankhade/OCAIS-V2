@@ -85,12 +85,31 @@ function literal(value: string) {
   return "'" + value.replaceAll("'", "''") + "'";
 }
 
+it('limits platform succession to fixed backend routines and private operator state', async () => {
+  const result = await query(`
+    SELECT NOT has_table_privilege('service_role','public.platform_operators','INSERT,UPDATE,DELETE');
+    SELECT coalesce((
+      SELECT relrowsecurity AND NOT has_table_privilege('service_role',oid,'SELECT,INSERT,UPDATE,DELETE')
+      FROM pg_class WHERE oid=to_regclass('ocais_private.platform_appointments')
+    ),false);
+    SELECT coalesce((
+      SELECT has_function_privilege('service_role',oid,'EXECUTE')
+        AND NOT has_function_privilege('authenticated',oid,'EXECUTE')
+        AND NOT has_function_privilege('anon',oid,'EXECUTE')
+      FROM pg_proc WHERE oid=to_regprocedure('public.approve_platform_quorum(uuid,uuid,uuid,bigint,text,uuid[],text[])')
+    ),false);
+  `);
+  expect(result.split(/\r?\n/u)).toEqual(['t','t','t']);
+});
+
 it('uses the private legacy credential target fence for both reset paths', async () => {
   const result = await query(`
     SELECT position('ocais_private.lock_legacy_reset_target' IN pg_get_functiondef(
       'public.reset_hospital_operator(text,uuid,text,text,uuid)'::regprocedure)) > 0;
-    SELECT position('ocais_private.lock_legacy_reset_target' IN pg_get_functiondef(
-      'public.invalidate_operator_sessions(uuid,text,boolean)'::regprocedure)) > 0;
+    SELECT position('ocais_private.invalidate_operator_sessions' IN pg_get_functiondef(
+      'public.invalidate_operator_sessions(uuid,text,boolean)'::regprocedure)) > 0
+      AND position('ocais_private.lock_legacy_reset_target' IN pg_get_functiondef(
+        'ocais_private.invalidate_operator_sessions(uuid,text,boolean)'::regprocedure)) > 0;
   `);
   expect(result.split(/\r?\n/u)).toEqual(['t', 't']);
 });

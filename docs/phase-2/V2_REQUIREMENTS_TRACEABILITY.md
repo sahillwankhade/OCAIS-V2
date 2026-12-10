@@ -26,6 +26,16 @@ See the [approved decisions](../phase-5/V2_PHASE_5D_OWNER_DECISIONS.md) and [loc
 | RBA-04, SA-01, D04 | Fixed, private operator suspension decisions, independently verified scoped actors, proof/version expiry, single execution and serialized last-eligible checks. Separate one-way authorized containment. Full operator provisioning and offline continuity remain 5D.3. |
 | GLB-03, RBA-01/03 | Existing native and application binding, station leases and per-snapshot authorization govern access cutoff. No new money/clinical authority, customer evidence intake or hosted rollout. |
 
+## Phase 5D.3 boundary
+
+See the [platform contract](../phase-5/V2_SUPER_ADMIN_AUTHENTICATION.md), [security review](../phase-5/PHASE_5D_3_SECURITY_REVIEW.md) and [verification record](../phase-5/PHASE_5D_3_COMPLETION_REPORT.md).
+
+| Requirement | 5D.3 implementation and remaining scope |
+| --- | --- |
+| SA-01, SES-02 | Private UUID and verified official-contact profile, individually appointed platform authority, expiring invitation, personal password and TOTP, and fresh normal login. Full administrative dashboard and business operations remain 6E and 7B. |
+| SA-01, SES-04, RBA-04, D04 | Named sponsor/reviewer and independent first-operator bridge; version-bound one-use activation, configured last-operator guard, separate containment and isolated witnessed quorum recovery. Production roster, custody, official-contact verification/delivery and hosted acceptance remain open. |
+| RBA-01/03, GLB-03 | Recovery fences the exact account, revokes old provider and application access and preserves tenant/station scope. No financial, clinical, patient-recovery or staff-recovery authority added. |
+
 ## Normative requirements
 
 | Stable ID · source | Status / requirement | Portal and authorized role | Dependencies → batch | Database impact and authorization | Required evidence |

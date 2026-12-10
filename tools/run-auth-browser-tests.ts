@@ -1,7 +1,9 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { writeFileSync, unlinkSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
 
 const resolveCli = createRequire(resolve('package.json'));
 let url = process.env.OCAIS_TEST_SUPABASE_URL;
@@ -19,14 +21,21 @@ if (!url || !/^http:\/\/127\.0\.0\.1:\d+$/u.test(url) || !publicKey || !serviceK
   throw new Error('Authentication browser tests require isolated local Supabase');
 }
 
-const result = spawnSync(process.execPath, [resolveCli.resolve('@playwright/test/cli'), 'test', '--config', 'tools/playwright.auth.config.ts', ...process.argv.slice(2)], {
+const blocklist = join(tmpdir(), 'ocais-synthetic-blocklist-' + randomUUID());
+writeFileSync(blocklist, createHash('sha1').update('Password1234567').digest('hex') + '\n', { flag: 'wx' });
+try {
+  const result = spawnSync(process.execPath, [resolveCli.resolve('@playwright/test/cli'), 'test', '--config', 'tools/playwright.auth.config.ts', ...process.argv.slice(2)], {
   stdio: 'inherit',
   env: { ...process.env, PLAYWRIGHT_NO_COPY_PROMPT: '1', OCAIS_AUTH_KEY_ID: 'v1',
     OCAIS_AUTH_FALLBACK_KEY_ID: '', OCAIS_AUTH_FALLBACK_TOKEN_KEY: '', OCAIS_AUTH_FALLBACK_TOTP_KEY: '',
     NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: publicKey,
-    SUPABASE_SERVICE_ROLE_KEY: serviceKey, OCAIS_AUTH_RATE_KEY: randomBytes(32).toString('base64url'),
+    SUPABASE_SERVICE_ROLE_KEY: serviceKey, OCAIS_PASSWORD_BLOCKLIST: blocklist,
+    OCAIS_AUTH_RATE_KEY: randomBytes(32).toString('base64url'),
     OCAIS_AUTH_TOKEN_KEY: randomBytes(32).toString('base64url'), OCAIS_AUTH_TOTP_KEY: randomBytes(32).toString('base64url'),
     OCAIS_PATIENT_ORIGIN: 'http://127.0.0.1:4390', OCAIS_HOSPITAL_ORIGIN: 'http://127.0.0.1:4391',
     OCAIS_ADMIN_ORIGIN: 'http://127.0.0.1:4392' },
-});
-process.exitCode = result.status ?? 1;
+  });
+  process.exitCode = result.status ?? 1;
+} finally {
+  unlinkSync(blocklist);
+}
