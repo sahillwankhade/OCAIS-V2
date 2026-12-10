@@ -453,14 +453,14 @@ isOneToOne: false
                   ]
                 },"qr_nonces": {
                   Row: {
-                    "appointment_id": string,"consumed": boolean,"consumed_at": string | null,"created_at": string,"expires_at": string,"nonce_hash": string
+                    "appointment_id": string,"consumed": boolean,"consumed_at": string | null,"created_at": string,"expires_at": string,"nonce_hash": string,"purpose": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "appointment_id": string,"consumed"?: boolean,"consumed_at"?: string | null,"created_at"?: string,"expires_at": string,"nonce_hash": string
+                    "appointment_id": string,"consumed"?: boolean,"consumed_at"?: string | null,"created_at"?: string,"expires_at": string,"nonce_hash": string,"purpose"?: string
                   }
                   Update: {
-                    "appointment_id"?: string,"consumed"?: boolean,"consumed_at"?: string | null,"created_at"?: string,"expires_at"?: string,"nonce_hash"?: string
+                    "appointment_id"?: string,"consumed"?: boolean,"consumed_at"?: string | null,"created_at"?: string,"expires_at"?: string,"nonce_hash"?: string,"purpose"?: string
                   }
                   Relationships: [
                     {
@@ -722,6 +722,12 @@ isOneToOne: false
 "lookup_reserved_principal":
 { Args: { "p_account_id": string,"p_portal": string }; Returns: string
                            },
+"manage_station_lease":
+{ Args: { "p_action": string,"p_device_id": string }; Returns: Json
+                           },
+"mint_station_identifier":
+{ Args: { "p_appointment_id": string }; Returns: Json
+                           },
 "open_patient_session":
 { Args: { "p_auth_session_id": string,"p_auth_user_id": string,"p_remember": boolean,"p_token_hash": string }; Returns: string
                            },
@@ -730,6 +736,15 @@ isOneToOne: false
                            },
 "prepare_staff_context_switch":
 { Args: { "p_hospital_id": string,"p_role": string,"p_token_hash": string }; Returns: Json
+                           },
+"read_appointment_operations":
+{ Args: { "p_appointment_id": string }; Returns: Json
+                           },
+"read_hospital_operations":
+{ Args: { "p_hospital_id": string }; Returns: Json
+                           },
+"read_station_display":
+{ Args: { "p_credential": string,"p_device_id": string }; Returns: Json
                            },
 "register_hospital":
 { Args: { "p_address": string,"p_admin_email": string,"p_admin_name": string,"p_city": string,"p_departments"?: (string)[],"p_email": string,"p_name": string,"p_phone": string,"p_pincode": string,"p_state": string }; Returns: {
@@ -773,6 +788,9 @@ isOneToOne: false
                            },
 "verify_qr_payload":
 { Args: { "p_payload": string }; Returns: string
+                           },
+"verify_station_identifier":
+{ Args: { "p_credential": string,"p_device_id": string,"p_identifier": string }; Returns: Json
                            }
           }
           Enums: {

@@ -3,6 +3,56 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 
+describe('Isolated station state', () => {
+  it('denies expired leases and identifiers, and does not consume an identifier across a station assignment', async () => {
+    const device = randomUUID();
+    const foreignStation = randomUUID();
+    const expiredDisplay = randomUUID();
+    const booking = randomUUID();
+    const nonce = randomBytes(32).toString('hex');
+    const secret = randomBytes(32).toString('hex');
+    const foreignSecret = randomBytes(32).toString('hex');
+    const expiredSecret = randomBytes(32).toString('hex');
+    const rows = await query(`
+      BEGIN;
+      INSERT INTO public.appointments(id, hospital_id, doctor_id, patient_id, token_number, slot_date, slot_start_time, slot_end_time)
+      SELECT '${booking}', a.hospital_id, a.doctor_id, a.patient_id, 3999,
+             (now() AT TIME ZONE h.timezone)::date, '23:50','23:59'
+      FROM public.appointments a JOIN public.hospitals h ON h.id = a.hospital_id WHERE a.id = '${hospitalA.appointmentId}';
+      INSERT INTO public.hospital_devices(device_id, hospital_id, doctor_id, device_type)
+        SELECT '${device}'::uuid, hospital_id, doctor_id, 'SCAN'::public.device_type FROM public.appointments WHERE id = '${booking}'
+        UNION ALL SELECT '${foreignStation}'::uuid, hospital_id, doctor_id, 'SCAN'::public.device_type
+          FROM public.appointments WHERE id = '${hospitalB.appointmentId}'
+        UNION ALL SELECT '${expiredDisplay}'::uuid, hospital_id, doctor_id, 'DISPLAY'::public.device_type FROM public.appointments WHERE id = '${booking}';
+      INSERT INTO ocais_private.station_leases(device_id,hospital_id,doctor_id,device_type,enrolled_by,enrolled_at,credential_hash,expires_at)
+        SELECT device_id,hospital_id,doctor_id,device_type,
+          CASE WHEN hospital_id = '${hospitalA.id}' THEN '${hospitalA.adminId}'::uuid ELSE '${hospitalB.adminId}'::uuid END,
+          now()-interval '8 hours',extensions.digest(CASE
+            WHEN device_id = '${expiredDisplay}' THEN '${expiredSecret}'
+            WHEN device_id = '${foreignStation}' THEN '${foreignSecret}' ELSE '${secret}' END, 'sha256'),
+          now() + CASE WHEN device_id = '${expiredDisplay}' THEN interval '-1 second' ELSE interval '1 hour' END
+        FROM public.hospital_devices WHERE device_id IN ('${device}', '${foreignStation}', '${expiredDisplay}');
+      INSERT INTO public.qr_nonces(nonce_hash, appointment_id, expires_at, purpose)
+        VALUES (encode(extensions.digest('${nonce}','sha256'),'hex'), '${booking}', now()-interval '1 second', 'station');
+      SET LOCAL ROLE service_role;
+      SELECT public.read_station_display('${expiredDisplay}', '${expiredSecret}') IS NULL;
+      SELECT public.verify_station_identifier('${device}', '${secret}', '${nonce}') IS NULL;
+      UPDATE public.qr_nonces SET expires_at=now()+interval '1 minute' WHERE appointment_id='${booking}';
+      SELECT public.verify_station_identifier('${foreignStation}', '${foreignSecret}', '${nonce}') IS NULL;
+      SELECT consumed FROM public.qr_nonces WHERE appointment_id='${booking}';
+      SELECT public.verify_station_identifier('${device}', '${secret}', '${nonce}')->>'verified';
+      SELECT public.verify_station_identifier('${device}', '${secret}', '${nonce}') IS NULL;
+      SELECT state FROM public.appointments WHERE id='${booking}';
+      ROLLBACK;
+    `).catch((error: { stderr?: string }) => {
+      // The child-process error can include the full command with synthetic credentials.
+      const state = error.stderr?.match(/ERROR:\s+([0-9A-Z]{5}):/u)?.[1];
+      throw new Error(state ? 'Station fixture SQL failed (' + state + ')' : 'Station fixture SQL failed');
+    });
+    expect(rows.split(/\r?\n/)).toEqual(['t','t','t','f','true','t','BOOKED']);
+  });
+});
+
 const execFileAsync = promisify(execFile);
 const hospitalA = {
   id: 'a1b2c3d4-e5f6-7890-1234-567890abcdef',
@@ -43,6 +93,7 @@ describe('Privileged function execution', () => {
     'claim_walk_in', 'register_hospital', 'transition_appointment_state', 'deactivate_staff',
     'begin_scoped_staff_challenge', 'finish_scoped_staff_login', 'list_staff_contexts',
     'prepare_staff_context_switch', 'resolve_staff_login_grant', 'switch_staff_context',
+    'read_station_display', 'verify_station_identifier',
   ];
 
   it('grants server RPCs to service_role and excludes PUBLIC and client roles', async () => {
@@ -166,18 +217,22 @@ describe('Authenticated hospital isolation', () => {
       INSERT INTO auth.users(id, email, raw_app_meta_data) VALUES ('${authUser}', 'hospital-${own.adminId}@staff.ocais.invalid', '{"ocais_reserved":"v1"}');
       INSERT INTO auth.sessions(id, user_id) VALUES ('${authSession}', '${authUser}');
       UPDATE public.staff_accounts SET auth_user_id = '${authUser}' WHERE id = '${own.adminId}';
+      UPDATE public.appointments a SET slot_date = (now() AT TIME ZONE h.timezone)::date
+      FROM public.hospitals h WHERE h.id = a.hospital_id AND a.id IN (${ids});
       INSERT INTO public.app_sessions (token_hash, identity, expires_at, staff_id, staff_version, auth_session_id, assurance, portal)
       SELECT '${tokenHash}', '{}', now() + interval '5 minutes', id, credential_version, '${authSession}', 'mfa', 'hospital'
       FROM public.staff_accounts WHERE id = '${own.adminId}';
       SET LOCAL ROLE authenticated;
       SET LOCAL request.jwt.claims = '{"sub":"${authUser}","session_id":"${authSession}","role":"authenticated","aud":"authenticated"}';
       SELECT current_user, row_security_active('public.appointments'::regclass);
-      SELECT id, hospital_id FROM public.appointments WHERE id IN (${ids});
-      SELECT id FROM public.patients WHERE id IN ('${own.patientId}', '${other.patientId}');
+      SELECT count(*) FROM public.appointments WHERE id IN (${ids});
+      SELECT count(*) FROM public.patients WHERE id IN ('${own.patientId}', '${other.patientId}');
+      SELECT public.read_appointment_operations('${own.appointmentId}')->>'id',
+             public.read_appointment_operations('${other.appointmentId}') IS NULL;
       ROLLBACK;
     `);
     expect(visible.split(/\r?\n/)).toEqual([
-      'authenticated|t', `${own.appointmentId}|${own.id}`, own.patientId,
+      'authenticated|t', '0', '0', `${own.appointmentId}|t`,
     ]);
   });
 });

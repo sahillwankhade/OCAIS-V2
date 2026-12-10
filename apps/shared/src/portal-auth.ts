@@ -178,6 +178,26 @@ export async function portalAuthPost(request: Request, portal: HumanPortal) {
 
     const ip = requestIp(request, transport === 'local-http', process.env.OCAIS_AUTH_IP_HEADER);
     if (!ip) return response({ error: 'Authentication is temporarily unavailable.' }, 503);
+    if ((portal === 'hospital' && (input.action === 'manage-station' || input.action === 'appointment-operations')) ||
+        (portal !== 'patient' && input.action === 'hospital-operations') ||
+        (portal === 'patient' && input.action === 'mint-station-identifier')) {
+      if (!sessionToken || !isId(input.resource)) return denied();
+      const current = await store.get(sessionToken, portal);
+      if (!current || current === 'refreshing') return denied();
+      // Use the caller's exact signed session, not the service-role database.
+      const scoped = createIsolatedAuthClient(current.tokens.accessToken);
+      if (input.action === 'manage-station') {
+        if (input.operation !== 'enroll' && input.operation !== 'renew' && input.operation !== 'revoke') return denied();
+        const result = await scoped.rpc('manage_station_lease', { p_device_id: input.resource, p_action: input.operation });
+        return result.error || !result.data ? denied() : response({ result: result.data });
+      }
+      const result = input.action === 'hospital-operations'
+        ? await scoped.rpc('read_hospital_operations', { p_hospital_id: input.resource })
+        : input.action === 'appointment-operations'
+          ? await scoped.rpc('read_appointment_operations', { p_appointment_id: input.resource })
+          : await scoped.rpc('mint_station_identifier', { p_appointment_id: input.resource });
+      return result.error || !result.data ? denied() : response({ result: result.data });
+    }
     if (portal === 'hospital' && input.action === 'switch-context') {
       const role = roles.find((candidate) => candidate === input.role);
       if (!sessionToken || !isId(input.hospital) || !role) return denied();

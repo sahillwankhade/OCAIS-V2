@@ -4,6 +4,10 @@
 
 Rows group clauses only where the named roles, evidence and delivery path apply together. **A** = approved and planned; **V/A** = explicitly named verified subset, remaining clauses planned; **H** = outstanding human/hosted evidence; **P** = design awaiting decision; **D** = deferred; **X** = unapproved. Roles use the single active context in the authorization matrix. App names: **P** = Patient, **H** = Hospital, **SA** = Super Admin, **Dsp** = Display, **Scn** = Scan. Planned checks are not past results.
 
+## Phase 5C.3 scope
+
+The [5C.3 resource permission matrix](../phase-5/PHASE_5C_3_SECURITY_REVIEW.md#implemented-permission-matrix) records the current local authorization boundary for both canonical and legacy staff. It distinguishes the safe projections and station leases from the full clinical, finance, delegated booking, paid tracking and queue workflows still planned below. The [5C.3 completion report](../phase-5/PHASE_5C_3_COMPLETION_REPORT.md) records verification separately. RBA-03 does not claim Realtime revocation or completed arrival.
+
 ## Normative requirements
 
 | Stable ID · source | Status / requirement | Portal and authorized role | Dependencies → batch | Database impact and authorization | Required evidence |

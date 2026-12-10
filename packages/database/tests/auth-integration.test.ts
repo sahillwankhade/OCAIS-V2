@@ -33,6 +33,22 @@ const auth = createAuthService({
 });
 
 const staffId = randomUUID();
+const scan = randomUUID();
+const display = randomUUID();
+const foreignDevice = randomUUID();
+const revocableDevice = randomUUID();
+const inconsistentDevice = randomUUID();
+const stationDoctor = randomUUID();
+const foreignDoctor = randomUUID();
+const stationAppointment = randomUUID();
+const unrelatedAppointment = randomUUID();
+const familyAppointment = randomUUID();
+const externalPatient = randomUUID();
+const familyMember = randomUUID();
+const patientPayment = randomUUID();
+const unrelatedPayment = randomUUID();
+let scanCredential: string;
+let displayCredential: string;
 const staffEmail = 'hospital-' + staffId + '@staff.ocais.invalid';
 const factorId = randomUUID();
 const own = randomUUID();
@@ -41,6 +57,11 @@ const pin = '58293741';
 const secret = createTotp('Synthetic hospital operator').secret;
 let staffUser: string;
 let patientUser: string | undefined;
+
+function asBearer(access: string) {
+  return createClient(keys.API_URL, keys.ANON_KEY, { ...options,
+    global: { headers: { Authorization: 'Bearer ' + access } } });
+}
 
 function totpCode(factorSecret = secret, timestamp = Date.now()) {
   const counter = Buffer.alloc(8);
@@ -51,11 +72,11 @@ function totpCode(factorSecret = secret, timestamp = Date.now()) {
 }
 
 async function updateHospital(bearer: string, hospitalId: string) {
-  return fetch(keys.API_URL + '/rest/v1/hospitals?id=eq.' + hospitalId, {
+  return fetch(keys.API_URL + '/rest/v1/hospitals?select=id&id=eq.' + hospitalId, {
     method: 'PATCH',
     headers: { apikey: keys.ANON_KEY, Authorization: 'Bearer ' + bearer,
       'Content-Type': 'application/json', Prefer: 'return=representation' },
-    body: JSON.stringify({ name: 'Phase 5 synthetic marker' }),
+    body: JSON.stringify({ opening_time: '08:15' }),
   });
 }
 
@@ -66,9 +87,20 @@ beforeAll(async () => {
   expect(user.error).toBeNull();
   staffUser = user.data.user!.id;
   const hospital = { name: 'Synthetic', address: 'Fixture', city: 'Fixture', state: 'Fixture',
-    pincode: '000000', phone: '0000000000', email: 'fixture@example.test' };
+    pincode: '000000', phone: '0000000000', email: 'fixture@example.test', timezone: 'UTC' };
   const { error: hospitalsError } = await database.from('hospitals').insert([{ id: own, ...hospital }, { id: other, ...hospital }]);
   expect(hospitalsError).toBeNull();
+  const doctor = { full_name: 'Synthetic station doctor', specialization: 'Fixture', qualifications: 'Fixture', cabin_number: 'S-01' };
+  expect((await database.from('doctors').insert([
+    { id: stationDoctor, hospital_id: own, ...doctor }, { id: foreignDoctor, hospital_id: other, ...doctor },
+  ])).error).toBeNull();
+  expect((await database.from('hospital_devices').insert([
+    { device_id: scan, hospital_id: own, doctor_id: stationDoctor, device_type: 'SCAN' },
+    { device_id: display, hospital_id: own, doctor_id: stationDoctor, device_type: 'DISPLAY' },
+    { device_id: foreignDevice, hospital_id: other, doctor_id: foreignDoctor, device_type: 'DISPLAY' },
+    { device_id: revocableDevice, hospital_id: own, doctor_id: stationDoctor, device_type: 'DISPLAY' },
+    { device_id: inconsistentDevice, hospital_id: own, doctor_id: foreignDoctor, device_type: 'DISPLAY' },
+  ])).error).toBeNull();
   const { error: staffError } = await database.from('staff_accounts').insert({
     id: staffId, hospital_id: own, role: 'admin', full_name: 'Synthetic operator',
     pin_hash: await hashPin(pin), auth_user_id: staffUser,
@@ -81,10 +113,13 @@ beforeAll(async () => {
 }, 30_000);
 
 afterAll(async () => {
+  await database.from('payments').delete().in('id', [patientPayment, unrelatedPayment]);
+  await database.from('appointments').delete().in('id', [stationAppointment, unrelatedAppointment, familyAppointment]);
+  await database.from('family_members').delete().eq('id', familyMember);
+  await database.from('patients').delete().eq('id', externalPatient);
   await database.rpc('invalidate_operator_sessions', { p_account_id: staffId, p_portal: 'hospital', p_reset_mfa: true });
-  await database.from('staff_accounts').delete().eq('id', staffId);
-  await database.from('hospitals').delete().in('id', [own, other]);
-  if (staffUser) await database.auth.admin.deleteUser(staffUser);
+  // Retain the synthetic device enrollment audit anchors; disable their issuer.
+  await database.from('staff_accounts').update({ disabled_at: new Date().toISOString() }).eq('id', staffId);
   if (patientUser) {
     await database.from('patients').delete().eq('user_id', patientUser);
     await database.auth.admin.deleteUser(patientUser);
@@ -120,6 +155,36 @@ describe('native Auth and application session binding', () => {
     expect(denied.status).toBe(200);
     expect(await denied.json()).toEqual([]);
     expect((await updateHospital('invalid-bearer', own)).status).toBe(401);
+    const caller = asBearer(session.accessToken);
+    expect((await caller.from('patients').select('id')).data).toEqual([]);
+    expect((await caller.from('appointments').select('notes').limit(1)).error?.code).toBe('42501');
+    expect((await caller.from('payments').update({ status: 'PAID' }).eq('id', randomUUID())).error?.code).toBe('42501');
+    expect((await caller.from('hospital_devices').select('device_id')).error?.code).toBe('42501');
+    expect((await caller.rpc('manage_station_lease', { p_device_id: foreignDevice, p_action: 'enroll' })).data).toBeNull();
+    expect((await caller.rpc('manage_station_lease', { p_device_id: inconsistentDevice, p_action: 'enroll' })).data).toBeNull();
+    const revocable = await caller.rpc('manage_station_lease', { p_device_id: revocableDevice, p_action: 'enroll' });
+    expect(revocable.error).toBeNull();
+    const revokedDeviceParams = { p_device_id: revocableDevice, p_credential: revocable.data?.credential };
+    expect(Boolean((await database.rpc('read_station_display', revokedDeviceParams)).data)).toBe(true);
+    expect((await caller.rpc('manage_station_lease', { p_device_id: revocableDevice, p_action: 'revoke' })).data?.revoked).toBe(true);
+    expect((await database.rpc('read_station_display', revokedDeviceParams)).data).toBeNull();
+    expect((await caller.rpc('manage_station_lease', { p_device_id: revocableDevice, p_action: 'renew' })).data === null).toBe(true);
+    const [scanEnrollment, displayEnrollment] = await Promise.all([
+      caller.rpc('manage_station_lease', { p_device_id: scan, p_action: 'enroll' }),
+      caller.rpc('manage_station_lease', { p_device_id: display, p_action: 'enroll' }),
+    ]);
+    expect(scanEnrollment.error).toBeNull();
+    expect(displayEnrollment.error).toBeNull();
+    scanCredential = scanEnrollment.data?.credential;
+    displayCredential = displayEnrollment.data?.credential;
+    expect(typeof scanCredential === 'string' && scanCredential.length === 64).toBe(true);
+    expect(typeof displayCredential === 'string' && displayCredential.length === 64).toBe(true);
+    expect((await caller.rpc('manage_station_lease', { p_device_id: display, p_action: 'enroll' })).data === null).toBe(true);
+    const renewed = await caller.rpc('manage_station_lease', { p_device_id: display, p_action: 'renew' });
+    expect(renewed.error).toBeNull();
+    expect(typeof renewed.data?.credential === 'string' && renewed.data.credential !== displayCredential).toBe(true);
+    expect((await database.rpc('read_station_display', { p_device_id: display, p_credential: displayCredential })).data).toBeNull();
+    displayCredential = renewed.data.credential;
 
     const link = await database.auth.admin.generateLink({ email: staffEmail, type: 'magiclink' });
     expect(link.error).toBeNull();
@@ -134,6 +199,9 @@ describe('native Auth and application session binding', () => {
     expect(freshProof.data?.claims.session_id).not.toBe(boundProof.data?.claims.session_id);
     const unboundWrite = await updateHospital(unbound.data.session!.access_token, own);
     expect(await unboundWrite.json()).toEqual([]);
+    expect((await asBearer(unbound.data.session!.access_token).rpc('manage_station_lease', {
+      p_device_id: display, p_action: 'renew',
+    })).data === null).toBe(true);
 
     const recoveryTarget = randomUUID();
     try {
@@ -218,6 +286,12 @@ describe('native Auth and application session binding', () => {
         identity: { role: 'superadmin', operatorId: id },
       });
       expect(await auth.getSession(session!.token, 'hospital')).toBeNull();
+      const platform = asBearer(session!.accessToken);
+      expect((await platform.rpc('read_hospital_operations', { p_hospital_id: own })).data)
+        .toEqual({ hospitalId: own, activeCount: 0 });
+      expect((await platform.from('patients').select('id')).data).toEqual([]);
+      expect((await platform.from('prescriptions').select('id')).error?.code).toBe('42501');
+      expect((await platform.from('audit_logs').select('metadata')).error?.code).toBe('42501');
 
       const { error: epochError } = await database.from('platform_operators').update({ epoch: randomUUID() }).eq('id', id);
       expect(epochError).toBeNull();
@@ -260,6 +334,7 @@ describe('native Auth and application session binding', () => {
     const { data: visible, error: readError } = await client.from('patients').select('id').eq('id', patientId);
     expect(readError).toBeNull();
     expect(visible).toEqual([{ id: patientId }]);
+    await assertStationAndPatientBoundaries(client, patientId);
     expect(await auth.revokeSession(appSession!.token, 'patient')).toBe(true);
     expect(await auth.openPatientSession(accessToken, false)).toBeNull();
   }, 30_000);
@@ -458,6 +533,69 @@ describe('native Auth and application session binding', () => {
   }, 30_000);
 });
 
+async function assertStationAndPatientBoundaries(client: ReturnType<typeof publicClient>, patientId: string) {
+  const d = new Date().toISOString().slice(0, 10);
+  expect((await database.from('patients').insert({
+    id: externalPatient, phone: '+1' + String(Date.now()), prn: randomUUID(), full_name: 'Synthetic unrelated', age: 40,
+  })).error).toBeNull();
+  expect((await database.from('family_members').insert({
+    id: familyMember, primary_patient_id: patientId, full_name: 'Synthetic adult family', relationship: 'SPOUSE', age: 40,
+    phone: 'synthetic-private-contact',
+  })).error).toBeNull();
+  const booking = {
+    slot_date: d, slot_start_time: '08:00', slot_end_time: '08:10', state: 'BOOKED',
+    notes: 'Synthetic clinical note', payment_status: 'PAID', amount_paid: 2000,
+  };
+  expect((await database.from('appointments').insert([
+    { ...booking, id: stationAppointment, hospital_id: own, doctor_id: stationDoctor, patient_id: patientId,
+      token_number: 41, family_member_id: null },
+    { ...booking, id: unrelatedAppointment, hospital_id: other, doctor_id: foreignDoctor, patient_id: externalPatient,
+      token_number: 91, family_member_id: null },
+    { ...booking, id: familyAppointment, hospital_id: own, doctor_id: stationDoctor, patient_id: patientId,
+      token_number: 42, slot_start_time: '08:10', slot_end_time: '08:20', family_member_id: familyMember },
+  ])).error).toBeNull();
+  expect((await database.from('payments').insert([
+    { id: patientPayment, appointment_id: stationAppointment, patient_id: patientId, amount: 2000, status: 'PAID' },
+    // An inconsistent imported payment cannot gain disclosure via patient_id alone.
+    { id: unrelatedPayment, appointment_id: unrelatedAppointment, patient_id: patientId, amount: 2000, status: 'PAID' },
+  ])).error).toBeNull();
+  expect((await client.from('patients').select('id').eq('id', externalPatient)).data).toEqual([]);
+  expect((await client.from('appointments').select('id').in('id', [stationAppointment, unrelatedAppointment, familyAppointment])
+    .order('token_number')).data).toEqual([{ id: stationAppointment }, { id: familyAppointment }]);
+  expect((await client.from('family_members').select('id').eq('id', familyMember)).data).toEqual([{ id: familyMember }]);
+  expect((await client.from('family_members').select('phone')).error?.code).toBe('42501');
+  expect((await client.from('appointments').select('notes').eq('id', familyAppointment)).error?.code).toBe('42501');
+  expect((await client.from('patients').update({ full_name: 'Not an authorized profile action' }).eq('id', patientId)).error?.code).toBe('42501');
+  expect((await client.from('payments').select('id').in('id', [unrelatedPayment, patientPayment])).data).toEqual([{ id: patientPayment }]);
+  expect((await client.from('payments').select('razorpay_signature')).error?.code).toBe('42501');
+  expect((await client.from('queue_positions').select('position').eq('appointment_id', stationAppointment)).error?.code).toBe('42501');
+  expect((await client.rpc('manage_station_lease', { p_device_id: display, p_action: 'renew' })).data === null).toBe(true);
+  expect((await client.rpc('mint_station_identifier', { p_appointment_id: familyAppointment })).data === null).toBe(true);
+  expect((await client.rpc('mint_station_identifier', { p_appointment_id: unrelatedAppointment })).data === null).toBe(true);
+  const issued = await client.rpc('mint_station_identifier', { p_appointment_id: stationAppointment });
+  expect(issued.error).toBeNull();
+  const identifier = issued.data?.identifier as string;
+  expect(typeof identifier === 'string' && identifier.length === 64).toBe(true);
+  const scanParams = { p_device_id: scan, p_credential: scanCredential, p_identifier: identifier };
+  expect((await client.rpc('verify_station_identifier', scanParams)).error?.code).toBe('42501');
+  expect((await database.rpc('verify_station_identifier', { ...scanParams, p_identifier: '0'.repeat(64) })).data).toBeNull();
+  expect((await database.rpc('verify_station_identifier', {
+    ...scanParams, p_device_id: display, p_credential: displayCredential,
+  })).data).toBeNull();
+  const verified = await Promise.all([
+    database.rpc('verify_station_identifier', scanParams), database.rpc('verify_station_identifier', scanParams),
+  ]);
+  expect(verified.map((x) => x.error)).toEqual([null, null]);
+  expect(verified.flatMap((x) => x.data ?? [])).toEqual([{ verified: true, tokenNumber: 41 }]);
+  expect((await database.from('appointments').select('state').eq('id', stationAppointment).single()).data?.state).toBe('BOOKED');
+  expect((await client.rpc('mint_station_identifier', { p_appointment_id: stationAppointment })).data === null).toBe(true);
+  const projection = await database.rpc('read_station_display', { p_device_id: display, p_credential: displayCredential });
+  expect(projection.error).toBeNull();
+  expect(projection.data).toEqual({
+    doctorName: 'Synthetic station doctor', cabin: 'S-01', delayMinutes: 0, currentToken: null, upcomingTokens: [41, 42],
+  });
+}
+
 describe('shared staff context (real Supabase-issued bearers)', () => {
   const anchor = randomUUID();
   const approver = randomUUID();
@@ -466,8 +604,14 @@ describe('shared staff context (real Supabase-issued bearers)', () => {
   const membershipA = randomUUID();
   const membershipB = randomUUID();
   const doctor = randomUUID();
+  const anotherDoctor = randomUUID();
+  const branchBDoctor = randomUUID();
+  const assignedVisit = randomUUID();
+  const unrelatedVisit = randomUUID();
+  const receptionVisit = randomUUID();
+  const ineligibleVisit = randomUUID();
   const siteDetails = { name: 'Scoped synthetic site', address: 'Fixture', city: 'Fixture', state: 'Fixture',
-    pincode: '000000', phone: '0000000000', email: 'scope@example.test' };
+    pincode: '000000', phone: '0000000000', email: 'scope@example.test', timezone: 'UTC' };
   const adminA = randomUUID();
   const doctorA = randomUUID();
   const receptionA = randomUUID();
@@ -535,6 +679,22 @@ describe('shared staff context (real Supabase-issued bearers)', () => {
     await ok(database.from('hospitals').insert([{ id: siteA, ...siteDetails }, { id: siteB, ...siteDetails }]));
     await ok(database.from('doctors').insert({ id: doctor, hospital_id: siteA, full_name: 'Scoped synthetic doctor',
       specialization: 'Fixture', qualifications: 'Fixture', cabin_number: 'C-1' }));
+    await ok(database.from('doctors').insert([
+      { id: anotherDoctor, hospital_id: siteA, full_name: 'Other synthetic doctor', specialization: 'Fixture', qualifications: 'Fixture', cabin_number: 'C-2' },
+      { id: branchBDoctor, hospital_id: siteB, full_name: 'Synthetic branch B doctor', specialization: 'Fixture', qualifications: 'Fixture', cabin_number: 'C-1' },
+    ]));
+    const sourcePatient = randomUUID();
+    await ok(database.from('patients').insert({ id: sourcePatient, full_name: 'Synthetic staff matrix patient',
+      phone: '+1' + String(Date.now()), prn: randomUUID(), age: 35 }));
+    const sample = { patient_id: sourcePatient, slot_date: new Date().toISOString().slice(0, 10),
+      slot_start_time: '08:00', slot_end_time: '08:10', state: 'BOOKED', notes: 'Synthetic restricted note' };
+    await ok(database.from('appointments').insert([
+      { ...sample, id: assignedVisit, hospital_id: siteA, doctor_id: doctor, token_number: 1 },
+      { ...sample, id: unrelatedVisit, hospital_id: siteA, doctor_id: anotherDoctor, token_number: 1 },
+      { ...sample, id: receptionVisit, hospital_id: siteB, doctor_id: branchBDoctor, token_number: 1 },
+      { ...sample, id: ineligibleVisit, hospital_id: siteB, doctor_id: branchBDoctor, token_number: 2,
+        state: 'CANCELLED', slot_start_time: '08:10', slot_end_time: '08:20' },
+    ]));
     const user = await addUser('hospital', anchor);
     expect(user.error).toBeNull();
     subject = user.data.user!.id;
@@ -662,6 +822,10 @@ describe('shared staff context (real Supabase-issued bearers)', () => {
     });
     expect((await actor.from('staff_role_grants').update({ revoked_at: null }).eq('id', adminB)).error).not.toBeNull();
     expect((await actor.from('audit_logs').insert({ entity_id: adminB, entity_type: 'authentication', action: 'staff_role_approved', role: 'superadmin' })).error).not.toBeNull();
+    expect((await actor.rpc('read_appointment_operations', { p_appointment_id: assignedVisit })).data?.id).toBe(assignedVisit);
+    expect((await actor.rpc('read_appointment_operations', { p_appointment_id: receptionVisit })).data).toBeNull();
+    expect((await actor.from('patients').select('id')).data).toEqual([]);
+    expect((await actor.from('payments').select('amount')).data).toEqual([]);
 
     const originalHash = hashToken(first!.token)!;
     const denial = await database.rpc('reset_hospital_operator', {
@@ -699,27 +863,48 @@ describe('shared staff context (real Supabase-issued bearers)', () => {
     const observed = (await database.from('app_sessions').select(clocks).eq('token_hash', hashToken(winning.token)).single()).data;
     expect(observed).toEqual(original);
     expect(await scope(first!.accessToken)).toBeNull();
+    expect((await actor.rpc('read_appointment_operations', { p_appointment_id: assignedVisit })).data).toBeNull();
     expect(await (await updateHospital(first!.accessToken, siteB)).json()).toEqual([]);
     expect((await publicClient().auth.refreshSession({ refresh_token: first!.refreshToken })).error).not.toBeNull();
     expect(await scope(winning.native.accessToken)).toBe(winning.role);
     expect(await (await updateHospital(winning.native.accessToken, siteA)).json()).toEqual([]);
     expect(await (await updateHospital(winning.native.accessToken, siteB)).json()).toEqual([]);
 
+    async function verifyResourceRole(accessToken: string, role: string) {
+      const caller = asBearer(accessToken);
+      const operation = (id: string) => caller.rpc('read_appointment_operations', { p_appointment_id: id });
+      const denied = role === 'doctor' ? [unrelatedVisit, receptionVisit] : [assignedVisit, ineligibleVisit];
+      const permitted = role === 'doctor' ? assignedVisit : receptionVisit;
+      const result = await operation(permitted);
+      expect(result.data?.id).toBe(permitted);
+      expect(result.data?.manualArrivalEligible).toBe(role === 'receptionist');
+      expect(Object.keys(result.data).sort()).toEqual(['doctorId', 'id', 'manualArrivalEligible', 'slotDate', 'state', 'tokenNumber']);
+      for (const visit of denied) expect((await operation(visit)).data).toBeNull();
+      expect((await caller.from('patients').select('id')).data).toEqual([]);
+      expect((await caller.from('appointments').update({ state: 'CHECKED_IN' }).eq('id', permitted)).error?.code).toBe('42501');
+      expect((await caller.rpc('manage_station_lease', { p_device_id: display, p_action: 'renew' })).data === null).toBe(true);
+    }
+    await verifyResourceRole(winning.native.accessToken, winning.role);
+    const alternate = winning.role === 'doctor' ? { hospitalId: siteB, role: 'receptionist' } as const
+      : { hospitalId: siteA, role: 'doctor' } as const;
+    const active = await store.switchStaff(winning.token, alternate, ip);
+    expect(active).toBeTruthy();
+    await verifyResourceRole(active!.accessToken, alternate.role);
     const losingOldCookie = await auth.getSession(first!.token, 'hospital');
     expect(losingOldCookie).toBeNull();
-    const targetNext = await nativeCandidate({ hospitalId: siteA, role: 'receptionist' }, winning.token);
+    const targetNext = await nativeCandidate({ hospitalId: siteA, role: 'receptionist' }, active!.token);
     await ok(database.from('staff_role_grants').update({ revoked_at: new Date().toISOString() }).eq('id', receptionA));
-    const denied = await switchRpc(winning.token, targetNext, randomBytes(32).toString('base64url'));
+    const denied = await switchRpc(active!.token, targetNext, randomBytes(32).toString('base64url'));
     expect(denied.error).toBeNull();
     expect(denied.data).toBeNull();
     expect(await scope(targetNext.native.accessToken)).toBeNull();
     await targetNext.native.discard();
     const [logout, lateSwitch] = await Promise.all([
       auth.revokeSession(first!.token, 'hospital'),
-      store.switchStaff(winning.token, { hospitalId: siteA, role: 'admin' }, ip),
+      store.switchStaff(active!.token, { hospitalId: siteA, role: 'admin' }, ip),
     ]);
     expect(logout).toBe(true);
-    expect(await scope(winning.native.accessToken)).toBeNull();
+    expect(await scope(active!.accessToken)).toBeNull();
     if (lateSwitch) expect(await scope(lateSwitch.accessToken)).toBeNull();
   }, 45_000);
 
@@ -755,6 +940,7 @@ describe('shared staff context (real Supabase-issued bearers)', () => {
     expect(grants.error).toBeNull();
     expect(grants.data).toBeNull();
     expect(await scope(session!.accessToken)).toBeNull();
+    expect((await asBearer(session!.accessToken).rpc('read_appointment_operations', { p_appointment_id: assignedVisit })).data).toBeNull();
     expect(await auth.getSession(session!.token, 'hospital')).toBeNull();
     expect(await (await updateHospital(session!.accessToken, siteA)).json()).toEqual([]);
     const actorRow = await database.from('staff_accounts').select('id, hospital_id, role').eq('id', anchor).single();
@@ -774,14 +960,18 @@ describe('shared staff context (real Supabase-issued bearers)', () => {
       return bound!;
     }
     const first = await signIn(0);
+    const operations = (accessToken: string) => asBearer(accessToken).rpc('read_appointment_operations', { p_appointment_id: receptionVisit });
+    expect((await operations(first.accessToken)).data?.id).toBe(receptionVisit);
     await ok(database.from('staff_role_grants').update({ revoked_at: new Date().toISOString() }).eq('id', secondaryGrant));
     expect(await scope(first.accessToken)).toBeNull();
+    expect((await operations(first.accessToken)).data).toBeNull();
     await ok(database.from('staff_role_grants').update({ revoked_at: null,
       approval_audit_id: await audit('staff_role_approved', secondaryGrant, siteB) }).eq('id', secondaryGrant));
     expect(await scope(first.accessToken)).toBeNull();
     const second = await signIn(30_000);
     await ok(database.from('staff_memberships').update({ revoked_at: new Date().toISOString() }).eq('id', secondaryMember));
     expect(await scope(second.accessToken)).toBeNull();
+    expect((await operations(second.accessToken)).data).toBeNull();
     expect(await auth.getSession(second.token, 'hospital')).toBeNull();
   }, 45_000);
 });
