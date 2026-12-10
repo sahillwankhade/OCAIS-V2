@@ -335,6 +335,155 @@ describe('native Auth and application session binding', () => {
     }
   }, 30_000);
 
+  it('probes exact-subject phone mutation, explicit native revocation and historical isolation', async () => {
+    syntheticAuthSql(keys.API_URL, 'SELECT 1');
+    const original = '+15550100123';
+    const proposed = '+15550100124';
+    const patientId = randomUUID();
+    const newPatientId = randomUUID();
+    const appointmentId = randomUUID();
+    const users = new Set<string>();
+    let nextOtpAt = 0;
+
+    async function addPhoneUser(phone: string) {
+      const result = await database.auth.admin.createUser({ phone });
+      expect(result.error).toBeNull();
+      if (!result.data.user) throw new Error('Synthetic number is not available');
+      users.add(result.data.user.id);
+      return result.data.user.id;
+    }
+
+    async function send(client: ReturnType<typeof publicClient>, phone: string) {
+      const remaining = nextOtpAt - performance.now();
+      if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining));
+      const sent = await client.auth.signInWithOtp({ phone, options: { shouldCreateUser: false } });
+      nextOtpAt = performance.now() + 5_100;
+      expect(sent.error).toBeNull();
+    }
+
+    async function verified(phone: string, code: string, subject: string) {
+      const client = publicClient();
+      await send(client, phone);
+      const signed = await client.auth.verifyOtp({ phone, token: code, type: 'sms' });
+      expect(signed.error).toBeNull();
+      expect(signed.data.user?.id).toBe(subject);
+      if (!signed.data.session) throw new Error('Expected a genuine synthetic native session');
+      return signed.data.session;
+    }
+
+    const client = publicClient();
+    const config = {
+      service: database, issuer: keys.API_URL + '/auth/v1', createAuthClient: () => client,
+      keyId: 'test', keys: { test: randomBytes(32) }, totpKeys: { test: key },
+    };
+    const store = createPortalSessionStore(config, auth);
+    const patient = createPatientPortal(config, store, randomBytes(32));
+    const profile = (id: string, subject: string, phone: string) =>
+      ({ id, user_id: subject, phone, prn: randomUUID(), full_name: 'Synthetic contact transition', age: 29 });
+    const viewPatient = (bearer: string, id: string) => asBearer(bearer).from('patients').select('id').eq('id', id);
+    const canonical = () => database.from('patients').select('id,user_id,phone').eq('id', patientId).single();
+
+    try {
+      const subject = await addPhoneUser(original);
+      const occupant = await addPhoneUser(proposed);
+      const first = await verified(original, '709214', subject);
+      expect((await database.from('patients').insert(profile(patientId, subject, original))).error).toBeNull();
+      expect((await database.from('appointments').insert({
+        id: appointmentId, hospital_id: own, doctor_id: stationDoctor, patient_id: patientId, token_number: 1,
+        slot_date: '2099-04-01', slot_start_time: '10:00', slot_end_time: '10:15', state: 'BOOKED',
+      })).error).toBeNull();
+
+      const app = await auth.openPatientSession(first.access_token, false);
+      if (!app) throw new Error('Expected an ordinary synthetic patient session');
+      expect(await store.save(app.token, 'patient', {
+        accessToken: first.access_token, refreshToken: first.refresh_token,
+      })).toBe(true);
+      const setup = await store.changePatientFactor(app.token, 'enroll');
+      if (setup?.kind !== 'setup') throw new Error('Synthetic factor setup unavailable');
+      const envelope = await database.from('auth_challenges').select('encrypted_factor')
+        .eq('factor_id', setup.factorId).eq('purpose', 'enroll_patient_mfa').single();
+      expect(envelope.error).toBeNull();
+      const originalFactor = envelope.data && decryptTotp(envelope.data.encrypted_factor, setup.factorId, { test: key });
+      if (!originalFactor) throw new Error('Synthetic factor envelope unavailable');
+      expect((await store.changePatientFactor(app.token, 'verify', setup.factorId,
+        totpCode(originalFactor, Date.now() - 30_000)))?.kind).toBe('verified');
+      expect((await viewPatient(first.access_token, patientId)).data).toEqual([{ id: patientId }]);
+
+      const second = await verified(original, '709214', subject);
+      const other = await verified(proposed, '968214', occupant);
+      expect(second.access_token).not.toBe(first.access_token);
+      const collision = await database.auth.admin.updateUserById(subject, { phone: proposed });
+      expect(collision.error).not.toBeNull();
+      expect((await database.auth.admin.getUserById(subject)).data.user?.phone).toBe(original.slice(1));
+      expect((await database.auth.admin.getUserById(occupant)).data.user?.phone).toBe(proposed.slice(1));
+      expect((await canonical()).data).toEqual({ id: patientId, user_id: subject, phone: original });
+
+      // The supported logout here uses a genuine existing JWT; it is not a subject-ID-only API.
+      expect((await database.auth.admin.signOut(first.access_token, 'global')).error).toBeNull();
+      expect(await auth.getSession(app.token, 'patient')).toBeNull();
+      for (const old of [first, second]) {
+        expect((await publicClient().auth.refreshSession({ refresh_token: old.refresh_token })).data.session).toBeNull();
+        const denied = await viewPatient(old.access_token, patientId);
+        expect(denied.error).toBeNull();
+        expect(denied.data).toEqual([]);
+      }
+      expect((await publicClient().auth.refreshSession({ refresh_token: other.refresh_token })).data.session?.user.id)
+        .toBe(occupant);
+      expect((await database.auth.admin.deleteUser(occupant)).error).toBeNull();
+      users.delete(occupant);
+
+      // Provider write capability only. No phone_confirm, replacement-contact proof or recovery endpoint.
+      const changed = await database.auth.admin.updateUserById(subject, { phone: proposed });
+      expect(changed.error).toBeNull();
+      const readback = await database.auth.admin.getUserById(subject);
+      expect(readback.error).toBeNull();
+      expect(readback.data.user).toMatchObject({ id: subject, phone: proposed.slice(1) });
+
+      // Pause after the provider write. It neither writes the OCAIS row nor reassigns history.
+      expect((await canonical()).data).toEqual({ id: patientId, user_id: subject, phone: original });
+      expect(await auth.getSession(app.token, 'patient')).toBeNull();
+      const reconcile = () => database.from('patients').update({ phone: proposed }).eq('id', patientId)
+        .eq('user_id', subject).eq('phone', original).select('id,user_id,phone').maybeSingle();
+      const reconciled = await reconcile();
+      expect(reconciled.error).toBeNull();
+      expect(reconciled.data).toEqual({ id: patientId, user_id: subject, phone: proposed });
+      const duplicate = await reconcile();
+      expect(duplicate.error).toBeNull();
+      expect(duplicate.data).toBeNull();
+      expect((await database.from('auth_factors').select('id').eq('patient_id', patientId).single()).data?.id)
+        .toBe(setup.factorId);
+
+      await send(client, proposed);
+      const pending = await patient.verifyOtp(proposed, '968214', false, '192.0.2.182');
+      expect(pending?.result?.next).toBe('mfa');
+      const fresh = (await client.auth.getSession()).data.session;
+      if (!pending || !fresh) throw new Error('Expected a provisional synthetic patient login');
+      expect(fresh.user.id).toBe(subject);
+      expect((await viewPatient(fresh.access_token, patientId)).data).toEqual([]);
+      const completed = await patient.verifyMfa(pending.token, totpCode(originalFactor), '192.0.2.182');
+      expect(completed?.next).toBe('dashboard');
+      expect((await viewPatient(fresh.access_token, patientId)).data).toEqual([{ id: patientId }]);
+
+      const released = await addPhoneUser(original);
+      expect(released).not.toBe(subject);
+      const reused = await verified(original, '709214', released);
+      expect((await database.from('patients').insert(profile(newPatientId, released, original))).error).toBeNull();
+      expect(await auth.openPatientSession(reused.access_token, false)).not.toBeNull();
+      expect((await viewPatient(reused.access_token, newPatientId)).data).toEqual([{ id: newPatientId }]);
+      expect((await viewPatient(reused.access_token, patientId)).data).toEqual([]);
+      const foreign = await asBearer(reused.access_token).from('appointments').select('id').eq('id', appointmentId);
+      expect(foreign.error).toBeNull();
+      expect(foreign.data).toEqual([]);
+      expect((await database.from('appointments').select('patient_id').eq('id', appointmentId).single()).data?.patient_id)
+        .toBe(patientId);
+      expect((await canonical()).data).toEqual({ id: patientId, user_id: subject, phone: proposed });
+    } finally {
+      await database.from('appointments').delete().eq('id', appointmentId);
+      await database.from('patients').delete().in('id', [patientId, newPatientId]);
+      for (const user of users) await database.auth.admin.deleteUser(user);
+    }
+  }, 75_000);
+
   it('binds a verified phone OTP to an existing patient and cannot bootstrap it twice', async () => {
     const client = publicClient();
     const phone = '+15550100123';

@@ -3,6 +3,8 @@
 ## Overview
 This document describes the environment configuration for OCAIS V2 across all environments.
 
+**5D.4V messaging decision:** The direct Meta Graph API variables and examples below are historical placeholders. Do not provision them from this guide. For the selected MSG91 WhatsApp/SMS delivery and separate Widget candidate, use the [controlled configuration and live validation checklist](../phase-5/V2_MSG91_CONFIGURATION_AND_LIVE_VALIDATION_CHECKLIST.md). No production messaging variables were activated in 5D.4V.
+
 **Date:** 2026-12-08
 **Project:** OCAIS V2
 

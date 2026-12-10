@@ -18,8 +18,10 @@
 | 5A — Authentication and Session Foundation | 4 | **Accepted**; preserve [completion evidence](../phase-5/PHASE_5_BATCH_A_COMPLETION_REPORT.md). |
 | 5B — Login, MFA, Enrollment and Recovery | 5A | **Engineering accepted**; preserve [completion](../phase-5/PHASE_5_BATCH_B_COMPLETION_REPORT.md) and [security evidence](../phase-5/PHASE_5_BATCH_B_SECURITY_REVIEW.md); recovery readiness and hosted rollout remain open. |
 | 5C — Flexible Identity, Authorization, Device Security and Realtime | 5B + owner approval of [5C preparation](./V2_FUTURE_DATA_AND_SECURITY_IMPACT.md#phase-5c-implementation-preparation) | Additive identity/membership/role relations, session context/switch and revocation, resource and finance scopes, clinical/paid entitlement permission contracts, optional station identities and channel enforcement. Revise staff policy deliberately. Prove direct Data API, role switching, cross-tenant, stale socket/cache and accepted signed Auth/browser regressions. Business use cases remain with 7B–7K. |
-| 5D — Security hardening and recovery | 5C | Independent recovery/provisioning/privilege/financial approval, account/session/device revocation, abuse controls, key custody/rotation, operational security review and security regression. Prove rehearsed procedures, failure/retry, no SMS-only bypass and evidence redaction. |
-| 5E — Hosted authentication rollout and closure | 5D + separate hosted authorization | Verify target, compatibility, issuer/signing keys, hosted RLS/grants, trusted ingress, redaction, approved SMS abuse controls, key custody, tested backup restoration and all auth pathways. Verify recovery before real patient onboarding; security reports + owner closure. Local 5B is not hosted verification. |
+| 5D — Security hardening and recovery | 5C | Independent recovery/provisioning/privilege/financial approval, account/session/device revocation, abuse controls, key custody/rotation, operational security review and security regression. Prove rehearsed procedures, failure/retry, no WhatsApp/SMS-only bypass of enrolled TOTP and evidence redaction. |
+| 5E — Hosted authentication rollout and closure | 5D + separate hosted authorization | Verify target, compatibility, issuer/signing keys, hosted RLS/grants, trusted ingress, redaction, approved WhatsApp/SMS abuse controls, key custody, tested backup restoration and all auth pathways. Verify recovery before real patient onboarding; security reports + owner closure. Local 5B is not hosted verification. |
+
+[Phase 5D.4V](../phase-5/PHASE_5D_4V_VERIFICATION_REPORT.md) records the owner-selected MSG91 delivery direction and validates contracts in isolation. Changed-number and combined recovery stay disabled; Phase 5D.4C requires separate authorization and provider/revocation evidence.
 
 ## Phase 6 — UI recreation and enhancement
 
@@ -49,7 +51,7 @@ Plan states and fixtures honestly; UI may not authorize, simulate real productio
 | 7G — Operational consultation | 7F; 7A transition contract | Arrival, call, short restricted note, start/complete, duration, missed-token handling/recall and simple follow-ups. Prove atomic transitions, correction audit and note isolation. No deferred clinical modules. |
 | 7H — Smart Queue Engine | 7C, 7F, 7G; 5C Realtime; 7I for paid activation | Fair ordering, recall integration, ETA ranges, Virtual Waiting Room, congestion, travel, occupancy, resync and read-only degraded mode. Prove anonymous projection, two-second target/ten-second fallback and calibration; entitled views integrate after 7I. |
 | 7I — Payment and financial infrastructure | 7A ledger contract; 7E reservations, 7F cash workflows | Verified Razorpay UPI/QR, paid upgrades, receipts, cash, settlements/remittances, exceptional corrections, daily reconciliation and support. Prove paise/merchant/appointment binding and duplicate/late/out-of-order behavior in authorized test environments. |
-| 7J — Notification infrastructure | 7E, 7G–7I events and entitlement; 5E provider boundary | MSG91 SMS, Web Push and in-app jobs/callbacks, disruption, travel and follow-up schedules; no WhatsApp initial dependency. Verify consent, tenant, deduplication, three retries, expiry, localization and cost tracking. |
+| 7J — Notification infrastructure | 7E, 7G–7I events and entitlement; 5E provider boundary | Routine Web Push/in-app, policy-approved essential MSG91 WhatsApp/SMS, jobs/callbacks and disruption, travel and follow-up schedules. Verify consent, tenant, deduplication, three retries, expiry, localization and cost tracking. |
 | 7K — Reports, analytics, operational controls | 7B–7J authoritative event/ledger sources | Role-scoped dashboards, rush hours, prediction, attendance, finance, delivery costs, secure exports and maintenance. Verify totals, masked defaults, own-activity restrictions and no duplicate counts. |
 | 7L — Complete business integration | 7B–7K; 6H; applicable hosted authorization before any hosted checks | End-to-end five-portal role, data, security, transaction and sync testing with authoritative records; owner acceptance and known limitations. |
 
@@ -83,7 +85,7 @@ Plan states and fixtures honestly; UI may not authorize, simulate real productio
 | --- | --- | --- |
 | 10A — Production architecture review | 8F, 9F | Hosting choice/capacity, domain and environment design validated against observed load. |
 | 10B — Commercial and compliance readiness | 8F, 9C; 7I/7J evidence | Professional review of privacy, terms, service fee, tax, cash/merchant contracts and limits; resolve rollout prerequisites. |
-| 10C — Provider onboarding | 10A/10B | Verify Razorpay, MSG91, SMS DLT registration, Web Push and controlled environments. |
+| 10C — Provider onboarding | 10A/10B | Verify Razorpay, MSG91 WhatsApp/SMS and Widget account prerequisites, Meta authentication templates, SMS DLT registration, Web Push and controlled environments. |
 | 10D — Deployment preparation | 10A–10C, 9E | Verify per-portal origins, HTTPS and health checks, isolated environment configuration, secrets/custody, migrations, rollback, backup/restore, CI and operator runbooks/training. |
 | 10E — Controlled production deployment | 10D + explicit owner authorization | Controlled deployment and separately authorized live financial activation, with rollback checks. |
 | 10F — Production sign-off | 10E | Verified evidence, release approval and zero known release-blocking defects before real hospital pilot. |
@@ -107,7 +109,7 @@ Plan states and fixtures honestly; UI may not authorize, simulate real productio
 | 12C — Finance and settlements | 12A | Reconciled daily settlement/remittance, exception and dispute operations. |
 | 12D — Monitoring, maintenance and updates | 12A | Incident readiness, maintenance and secure update verification. |
 | 12E — Performance and cost optimization | 12A; actual operational metrics | Measure changes in cost, performance and reliability without compromising privacy or accessibility. |
-| 12F — Future expansion | 12A and separate owner approval for any scope | Evaluate deferred WhatsApp, clinical and other features separately; evaluation does not authorize implementation. |
+| 12F — Future expansion | 12A and separate owner approval for any scope | Evaluate WhatsApp beyond approved authentication and essential delivery, clinical and other features separately; evaluation does not authorize implementation. |
 
 ## Mandatory batch acceptance
 

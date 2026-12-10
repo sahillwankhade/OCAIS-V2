@@ -229,7 +229,7 @@ jobs:
 |----------|----------|---------|----------|
 | **Database** | `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET` | Vercel Env | 90 days |
 | **Auth** | `HMAC_SECRET_KEY`, `QR_SIGNING_KEY` | Vercel Env | 90 days |
-| **External APIs** | `MSG91_AUTH_KEY`, `RAZORPAY_KEY_SECRET`, `WHATSAPP_API_TOKEN` | Vercel Env | Per provider |
+| **External APIs** | Restricted MSG91 server credentials for approved WhatsApp/SMS/Widget uses; `RAZORPAY_KEY_SECRET` | Vercel Env | Per provider |
 | **Supabase** | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Vercel Env | 90 days |
 | **Monitoring** | `SENTRY_DSN`, `DATADOG_API_KEY` | Vercel Env | 90 days |
 

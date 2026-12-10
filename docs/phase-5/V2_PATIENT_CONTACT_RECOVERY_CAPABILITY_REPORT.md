@@ -2,6 +2,8 @@
 
 **Decision:** Keep changed-number and combined changed-number/TOTP recovery disabled. Supabase's ordinary signed-in phone change is not a recovery flow for someone who lacks the old channels. MSG91 is a documented contact-verification candidate, not a verified production capability. This batch adds no contact-changing endpoint.
 
+**5D.4V follow-up:** The owner selected MSG91 WhatsApp first and SMS alternative for ordinary Supabase-issued OTP delivery, and the Widget as the independent replacement-contact verification candidate. The [verification report](./PHASE_5D_4V_VERIFICATION_REPORT.md) separates official documentation, mock Widget/delivery evidence and genuine provider capability. The [transition contract](./V2_PATIENT_CONTACT_TRANSITION_CONTRACT.md) records the verified exact-subject write and JWT-bound revocation limit. Neither contact-changing path is enabled, and no live provider evidence was obtained.
+
 ## Supabase: what was and was not verified
 
 In a separate local Supabase CLI 3.5.0 fixture with GoTrue v2.199.0, `auth.sms.enable_confirmations=true` produced `GOTRUE_SMS_AUTOCONFIRM=false`. The native proof used SDK APIs and two mapped synthetic OTPs, no application patient rows, no real delivery and no direct writes to provider tables.

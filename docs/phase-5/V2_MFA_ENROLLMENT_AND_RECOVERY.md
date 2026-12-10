@@ -18,7 +18,7 @@ For manual clinical reconciliation, verify the person through the hospital's app
 
 ## Owner-approved recovery policy
 
-- Loss of a registered patient phone or authenticator requires secure, human-assisted identity verification. SMS OTP alone must never bypass an enabled authenticator.
+- Loss of a registered patient phone or authenticator requires secure, human-assisted identity verification. OTP delivery by WhatsApp or SMS must never bypass an enabled authenticator.
 - Ownership of a historical patient record requires appropriate hospital-assisted verification.
 - Staff recovery requires an authorized same-hospital administrator. Hospital administrator recovery requires authorized platform oversight. Platform operator recovery requires a controlled offline procedure.
 - Every recovery requires appropriate identity verification, authorization, audit records, old-session invalidation, and secure credential or factor re-enrollment as applicable.

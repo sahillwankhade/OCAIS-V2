@@ -171,8 +171,8 @@ supabase.channel(`appointments:doctor_id=${doctorId}`)
 
 | Service | Provider | Adapter Pattern |
 |---------|----------|-----------------|
-| **SMS/OTP** | MSG91 | `ISmsService` - sendOtp, verifyOtp |
-| **WhatsApp** | Meta Graph API | `IWhatsAppService` - sendTemplate |
+| **Delivery: WhatsApp and SMS** | MSG91 | Provider-independent delivery of Supabase-issued OTPs and policy-approved essential notifications; no vendor verification for login. |
+| **Replacement-contact verification** | MSG91 OTP Widget candidate | Separate case-bound proof interface; no human token issuer or recovery execution. See the [approved boundary](../phase-5/V2_MSG91_CONTACT_VERIFICATION_CONTRACT.md). |
 | **Push** | Web Push (VAPID) | `IPushNotificationService` - send |
 | **Payments** | Razorpay | `IPaymentService` - createOrder, verifyPayment |
 | **Maps** | Google Maps Distance Matrix | `IMapService` - getTravelEstimate |

@@ -93,16 +93,16 @@ One verified identity can have multiple independently approved hospital membersh
 
 ## Authentication and sessions
 
-Supabase Auth remains sole issuer; retain exact native subject/session, portal and factor binding. SMS is delivery, not a second issuer. Patient assurance is application-managed TOTP, never falsely labelled native AAL2. Staff policy changes below are future Phase 5C work, not accepted 5B runtime claims.
+Supabase Auth remains sole issuer; retain exact native subject/session, portal and factor binding. Supabase generates and verifies ordinary patient OTPs; MSG91 WhatsApp and SMS are delivery only. Patient assurance is application-managed TOTP, never falsely labelled native AAL2. Staff policy changes below are future Phase 5C work, not accepted 5B runtime claims.
 
 | Identity | Login and MFA | Target session and recent authentication |
 | --- | --- | --- |
 | Hospital staff | Private identity, 8–16 digit PIN, mandatory TOTP. | Default idle 120 min; maximum 16 h; recent 5 min; configurable within approved security limits. |
 | Super Admin | Private login ID, strong password, mandatory TOTP. | Max 8 h; idle 5 min; recent 2 min. |
-| Patient | Mobile SMS OTP: four requests and eight verification attempts per ten minutes, 30 s resend cooldown. Optional TOTP; once enrolled required on subsequent authentication. | Standard 8 h; explicit Remember Me up to 30 days within provider limits. |
+| Patient | Mobile Supabase OTP: MSG91 WhatsApp first, with user-requested MSG91 SMS as the alternative. Both share the approved four requests and eight verification attempts per ten minutes and 30 s resend control; live delivery is subject to provider validation. Optional TOTP; once enrolled required on subsequent authentication. | Standard 8 h; explicit Remember Me up to 30 days within provider limits. |
 | Dedicated devices | Restricted revocable station identities/leases; not staff login. | Invalidate on revocation/expiry; narrow permitted context/actions. |
 
-Passive polling, notifications and automatic queue updates do not extend inactivity. Switching roles must not extend session expiry. Recovery is independently verified and human-assisted; SMS alone never bypasses enrolled TOTP. Historical patient record ownership requires hospital-assisted verification. Authorized same-hospital administration may recover eligible hospital-local staff only within approved scope. Shared multi-hospital staff credential recovery is independently verified and platform-controlled; one hospital must not reset shared credentials affecting other hospitals. Hospital Administrator recovery remains under platform oversight and platform operator recovery uses a controlled offline procedure. Verify identity and authorization, audit, invalidate old access, securely re-enroll. No unverified recovery endpoint.
+Passive polling, notifications and automatic queue updates do not extend inactivity. Switching roles must not extend session expiry. Recovery is independently verified and human-assisted; neither WhatsApp nor SMS OTP alone bypasses enrolled TOTP. The MSG91 OTP Widget is the selected replacement-contact proof candidate, subject to validation; possession is neither patient identity nor recovery authority. Historical patient record ownership requires hospital-assisted verification. Authorized same-hospital administration may recover eligible hospital-local staff only within approved scope. Shared multi-hospital staff credential recovery is independently verified and platform-controlled; one hospital must not reset shared credentials affecting other hospitals. Hospital Administrator recovery remains under platform oversight and platform operator recovery uses a controlled offline procedure. Verify identity and authorization, audit, invalidate old access, securely re-enroll. No unverified recovery endpoint.
 
 ## Authorization
 
@@ -140,9 +140,9 @@ Issue automatic receipts, downloadable PDF and cash prints when needed. Daily re
 
 ## Notification infrastructure
 
-Initial channels: MSG91 SMS, Web Push and in-app; no promotion, no launch dependency on WhatsApp. Persist recipient-authorized jobs with deduplication, expiry, secure links and verified callbacks. At most three automatic retries for eligible non-authentication messages. English/Hindi/Marathi; no clinical details/notes externally. Essential security/disruption messages independent of payment; private queue milestones require live entitlement. Messaging cost target below ₹1 per paid booking, with essential exceptions.
+Routine notifications use Web Push and in-app first. Essential notifications may use MSG91 WhatsApp or SMS under approved delivery policies. Keep messaging interfaces provider-independent; no promotion. Persist recipient-authorized jobs with deduplication, expiry, secure links and verified callbacks. At most three automatic retries for eligible non-authentication messages. English/Hindi/Marathi; no clinical details/notes externally. Essential security/disruption messages independent of payment; private queue milestones require live entitlement. Messaging cost target below ₹1 per paid booking, with essential exceptions.
 
-Milestones: five ahead, three ahead, next eligible, token called, significant delay ≥15 min with deduplication, prepare ten minutes before suggested departure, departure, one day before a recommended visit, and when same-day booking opens. Post-launch WhatsApp may only be evaluated separately: central OCAIS identity, optional explicit consent, approved multilingual templates and important milestones; WhatsApp booking remains unapproved.
+Milestones: five ahead, three ahead, next eligible, token called, significant delay ≥15 min with deduplication, prepare ten minutes before suggested departure, departure, one day before a recommended visit, and when same-day booking opens. WhatsApp use beyond patient OTP and policy-approved essential notifications remains deferred to separate approval. Use central OCAIS identity, the applicable consent and approved localized templates; WhatsApp booking remains unapproved.
 
 ## Reports and analytics
 

@@ -8,6 +8,8 @@ For a phone-only patient, the optional authenticator is application-managed. Dur
 
 The standard patient cookie is limited to eight hours. The explicit Remember Me option allows up to 30 days and remains bounded by the provider refresh session. The app stores encrypted provider state on the server.
 
+**Approved delivery direction (not enabled by 5D.4V):** Supabase continues to generate and verify the ordinary OTP. MSG91 WhatsApp is first, with explicit SMS fallback on the same limits and no bypass of enrolled TOTP. The [delivery and contact-proof contract](./V2_MSG91_CONTACT_VERIFICATION_CONTRACT.md) separates this from replacement-contact verification. Existing runtime behavior above is unchanged.
+
 ## Staffed recovery
 
 **Get help recovering your account** creates an opaque reference without taking or confirming an account identifier. Public status, delivery and appeal acknowledgments do not disclose existence, reviewer, contact, TOTP enrollment or record matches. Patients can ask for in-person hospital services without account access.
