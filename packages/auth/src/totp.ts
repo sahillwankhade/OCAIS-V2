@@ -55,3 +55,12 @@ export function decryptTotp(payload: string, factorId: string, keys: Readonly<Re
     return null;
   }
 }
+
+// Used with the private, exact-state maintenance operation, not enrollment.
+export function rewrapTotp(payload: string, factorId: string, keyId: string, keys: Readonly<Record<string, Buffer>>) {
+  if (!Object.hasOwn(keys, keyId) || payload.startsWith('v1.' + keyId + '.')) return null;
+  const key = keys[keyId];
+  if (key?.length !== 32 || !keyIdPattern.test(keyId) || keyId.trim() !== keyId) return null;
+  const seed = decryptTotp(payload, factorId, keys);
+  return seed ? encryptTotp(seed, factorId, keyId, key) : null;
+}

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { isId } from './index';
 
 const actions = [
@@ -26,4 +27,12 @@ export function authAuditRecord(event: AuthAuditEvent) {
     entity_type: 'authentication',
     entity_id: event.actorId ?? event.requestId,
   };
+}
+
+const diagnosticPortals = ['patient', 'hospital', 'admin'] as const;
+const failureCodes = ['request_failed', 'login_audit_failed', 'logout_audit_failed'] as const;
+
+export function logAuthFailure(portal: typeof diagnosticPortals[number], code: typeof failureCodes[number]) {
+  if (!diagnosticPortals.includes(portal) || !failureCodes.includes(code)) return;
+  console.error('OCAIS authentication event', { code, portal, requestId: randomUUID() });
 }

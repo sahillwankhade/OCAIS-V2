@@ -4,7 +4,7 @@ import QRCode from 'qrcode';
 import { isId } from '@ocaise/auth';
 import {
   clearCookieOptions, cookieOptions, createAuthService, createPatientPortal, createPatientRecovery, createPortalSessionStore,
-  allowAuthAttempt, hashToken, platformEnrollment, readAuthRequest, readSessionToken, requestIp, type CookieTransport,
+  allowAuthAttempt, authKeyConfiguration, hashToken, logAuthFailure, platformEnrollment, readAuthRequest, readSessionToken, requestIp, type CookieTransport,
 } from '@ocaise/auth/server';
 import { createIsolatedAuthClient, getServerClient } from '@ocaise/database';
 import type { StaffContextOption } from './staff-context-switcher';
@@ -24,11 +24,6 @@ function transportFor(origin: string): CookieTransport {
     ? 'local-http' : 'production';
 }
 
-function secret(value: string | undefined) {
-  if (!value || !/^[A-Za-z0-9_-]{43}$/u.test(value)) throw new Error('Invalid auth configuration');
-  return Buffer.from(value, 'base64url');
-}
-
 function runtime(portal: HumanPortal) {
   const configured = process.env[origins[portal]];
   if (!configured || new URL(configured).origin !== configured ||
@@ -37,27 +32,8 @@ function runtime(portal: HumanPortal) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   if (!url) throw new Error('Missing Auth issuer');
   const issuer = new URL(url).origin + '/auth/v1';
-  const rateKey = secret(process.env.OCAIS_AUTH_RATE_KEY);
-  const keyId = process.env.OCAIS_AUTH_KEY_ID || 'v1';
-  const fallbackId = process.env.OCAIS_AUTH_FALLBACK_KEY_ID;
-  const fallbackToken = process.env.OCAIS_AUTH_FALLBACK_TOKEN_KEY;
-  const fallbackTotp = process.env.OCAIS_AUTH_FALLBACK_TOTP_KEY;
-  const validId = /^[A-Za-z0-9_-]{1,32}$/u;
-  if (!validId.test(keyId) || ((fallbackId || fallbackToken || fallbackTotp) &&
-      (!fallbackId || !validId.test(fallbackId) || fallbackId === keyId || !fallbackToken || !fallbackTotp))) {
-    throw new Error('Invalid auth key rotation configuration');
-  }
-  const storageKeys: Record<string, Buffer> = { [keyId]: secret(process.env.OCAIS_AUTH_TOKEN_KEY) };
-  const totpKeys: Record<string, Buffer> = { [keyId]: secret(process.env.OCAIS_AUTH_TOTP_KEY) };
-  if (fallbackId) {
-    Object.defineProperty(storageKeys, fallbackId, { value: secret(fallbackToken), enumerable: true });
-    Object.defineProperty(totpKeys, fallbackId, { value: secret(fallbackTotp), enumerable: true });
-  }
-  const allKeys = [rateKey, ...Object.values(storageKeys), ...Object.values(totpKeys)];
-  if (new Set(allKeys.map((key) => key.toString('hex'))).size !== allKeys.length) {
-    throw new Error('Auth secrets must be independent');
-  }
-  const options = { service: db, createAuthClient: createIsolatedAuthClient, issuer, keyId, keys: storageKeys, totpKeys };
+  const { keyId, storageKeys, totpKeys, rateKey, rewrapProviderState } = authKeyConfiguration(process.env);
+  const options = { service: db, createAuthClient: createIsolatedAuthClient, issuer, keyId, keys: storageKeys, totpKeys, rewrapProviderState };
   const auth = createAuthService({ ...options, rateLimitKey: rateKey, totpKeyId: keyId });
   const store = createPortalSessionStore(options, auth);
   return { auth, store, db, rateKey, origin: configured, transport: transportFor(configured),
@@ -266,7 +242,7 @@ export async function portalAuthPost(request: Request, portal: HumanPortal) {
         : identity.role === 'patient' ? identity.patientId : identity.role === 'superadmin' ? identity.operatorId : undefined;
       await auth.recordAudit({ action: 'session_created', role: identity.role, requestId: randomUUID(),
         ...(actorId && { actorId }), ...('hospitalId' in identity && { hospitalId: identity.hospitalId }),
-      }).catch(() => console.error('Portal login audit write failed', { portal }));
+      }).catch(() => logAuthFailure(portal, 'login_audit_failed'));
       return completed(portal, transport, state);
     }
 
@@ -278,7 +254,7 @@ export async function portalAuthPost(request: Request, portal: HumanPortal) {
         }
         await auth.revokeSession(sessionToken, portal);
         await auth.recordAudit({ action: 'session_revoked', role: current && current !== 'refreshing' ? current.session.identity.role : 'unknown',
-          requestId: randomUUID() }).catch(() => console.error('Portal logout audit write failed', { portal }));
+          requestId: randomUUID() }).catch(() => logAuthFailure(portal, 'logout_audit_failed'));
       }
       const res = response({ next: 'login' });
       clearState(res, portal, transport, 'session');
@@ -425,7 +401,7 @@ export async function portalAuthPost(request: Request, portal: HumanPortal) {
     }
     return denied();
   } catch {
-    console.error('Portal authentication request failed', { portal, requestId: randomUUID() });
+    logAuthFailure(portal, 'request_failed');
     return response({ error: 'Authentication is temporarily unavailable.' }, 503);
   }
 }

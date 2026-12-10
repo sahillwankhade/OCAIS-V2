@@ -7,7 +7,7 @@ import { createClient } from '@supabase/supabase-js';
 import { isolatedAuthFetch } from '../src';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createAuthService } from '../../auth/src/service';
-import { createTotp, decryptTotp, encryptTotp } from '../../auth/src/totp';
+import { createTotp, decryptTotp, encryptTotp, rewrapTotp } from '../../auth/src/totp';
 import { createPatientPortal } from '../../auth/src/patient-portal';
 import { createPatientRecovery, deliverPatientRecoveryInvitation } from '../../auth/src/patient-recovery';
 import { createPortalSessionStore } from '../../auth/src/portal-session';
@@ -2090,3 +2090,139 @@ it('witnesses a first appointment and last-operator recovery with bound, one-use
     await unlink(blocklist);
   }
 }, 110_000);
+
+describe('Phase 5D.6 signed key transitions', () => {
+  it('preserves signed session, factor identity and replay state while fencing refresh and logout', async () => {
+    const owner = randomUUID();
+    const factor = randomUUID();
+    const secret = createTotp('Synthetic key transition').secret;
+    const totpKeys = { previous: randomBytes(32), next: randomBytes(32) };
+    const tokenKeys = { previous: randomBytes(32), next: randomBytes(32) };
+    const email = 'hospital-' + owner + '@staff.ocais.invalid';
+    const creation = await database.auth.admin.createUser({ email, email_confirm: true,
+      password: randomBytes(32).toString('base64url'), app_metadata: { ocais_reserved: 'v1' } });
+    expect(creation.error).toBeNull();
+    const nativeOwner = creation.data.user!.id;
+    let releaseRefresh: (() => void) | undefined;
+    let pendingRefresh: Promise<unknown> | undefined;
+    try {
+      seedSyntheticHospitalStaff(keys.API_URL, {
+        id: owner, hospital_id: own, role: 'admin', full_name: 'Synthetic key transition',
+        pin_hash: await hashPin(pin), auth_user_id: nativeOwner,
+      });
+      const priorFactor = encryptTotp(secret, factor, 'previous', totpKeys.previous);
+      seedSyntheticHospitalFactor(keys.API_URL, owner, factor, priorFactor);
+      const base = { service: database, issuer: keys.API_URL + '/auth/v1', createAuthClient: publicClient };
+      const authentication = createAuthService({ ...base, rateLimitKey: randomBytes(32), totpKeys, totpKeyId: 'next' });
+      const oldStore = createPortalSessionStore({ ...base, keyId: 'previous', keys: tokenKeys }, authentication);
+      const readyReader = createPortalSessionStore({ ...base, keyId: 'next', keys: tokenKeys }, authentication);
+      const writer = createPortalSessionStore({ ...base, keyId: 'next', keys: tokenKeys, rewrapProviderState: true }, authentication);
+      const missingReader = createPortalSessionStore({ ...base, keyId: 'next', keys: { next: tokenKeys.next } }, authentication);
+      const ip = '192.0.2.64';
+      const firstCode = totpCode(secret);
+      const first = await authentication.beginOperatorChallenge('hospital', owner, pin, ip);
+      const signed = await authentication.completeOperatorChallenge('hospital', first!, firstCode, ip);
+      expect(Boolean(signed)).toBe(true);
+      const token = signed!.token;
+      const digest = hashToken(token)!;
+      const nativeTokens = { accessToken: signed!.accessToken, refreshToken: signed!.refreshToken };
+      expect(await oldStore.save(token, 'hospital', nativeTokens)).toBe(true);
+      const sessionRow = async () => {
+        const { data, error } = await database.from('app_sessions')
+          .select('auth_session_id,expires_at,last_active_at').eq('token_hash', digest).maybeSingle();
+        expect(error).toBeNull();
+        return data;
+      };
+      const providerRow = async () => {
+        const { data, error } = await database.from('auth_provider_state')
+          .select('encrypted_state,access_expires_at,refresh_lease').eq('token_hash', digest).maybeSingle();
+        expect(error).toBeNull();
+        return data;
+      };
+      const before = await sessionRow();
+      const previous = (await providerRow())!;
+      const replacement = writer.pack(nativeTokens, 'hospital', digest);
+      const change = (oldEnvelope: string) => database.rpc('rewrap_auth_provider_state', {
+        p_token_hash: digest, p_portal: 'hospital', p_native_id: before!.auth_session_id,
+        p_previous_sha256: createHash('sha256').update(oldEnvelope).digest('hex'), p_replacement: replacement,
+      });
+      expect(Boolean(await missingReader.get(token, 'hospital'))).toBe(false);
+      expect(Boolean(await readyReader.get(token, 'hospital'))).toBe(true);
+      expect((await providerRow())!.encrypted_state === previous.encrypted_state).toBe(true);
+      const rewrapped = await writer.get(token, 'hospital');
+      expect(Boolean(rewrapped && rewrapped !== 'refreshing')).toBe(true);
+      expect((await providerRow())!.encrypted_state.startsWith('v1.next.')).toBe(true);
+      expect((await providerRow())!.access_expires_at).toBe(previous.access_expires_at);
+      expect(await sessionRow()).toEqual(before);
+      expect((await change(previous.encrypted_state)).data).toBe(false);
+
+      const { data: step, error: stepError } = await database.from('auth_factors').select('last_step').eq('id', factor).single();
+      expect(stepError).toBeNull();
+      const newFactor = rewrapTotp(priorFactor, factor, 'next', totpKeys)!;
+      const beforeFactorDigest = createHash('sha256').update(priorFactor).digest('hex');
+      const rotateFactor = (lastStep: number) => syntheticAuthSql(keys.API_URL,
+        "SELECT ocais_private.rewrap_totp_factor('" + factor + "','hospital'," + lastStep + ",'" +
+        beforeFactorDigest + "'," + fixtureLiteral(newFactor) + ");");
+      expect(rotateFactor(step!.last_step - 1)).toBe('f');
+      expect(rotateFactor(step!.last_step)).toBe('t');
+      expect(rotateFactor(step!.last_step)).toBe('f');
+      const { data: confirmed } = await database.from('auth_factors').select('id,last_step,encrypted_secret').eq('id', factor).single();
+      expect(confirmed?.id).toBe(factor);
+      expect(confirmed?.last_step).toBe(step!.last_step);
+      expect(decryptTotp(confirmed!.encrypted_secret, factor, { next: totpKeys.next }) === secret).toBe(true);
+      const replay = await authentication.beginOperatorChallenge('hospital', owner, pin, ip);
+      expect(Boolean(replay)).toBe(true);
+      expect(Boolean(await authentication.completeOperatorChallenge('hospital', replay!, firstCode, ip))).toBe(false);
+      const expired = await authentication.beginOperatorChallenge('hospital', owner, pin, ip);
+      expect(Boolean(expired)).toBe(true);
+      syntheticAuthSql(keys.API_URL, "UPDATE public.auth_challenges SET expires_at=now()-interval '1 second' WHERE token_hash=" +
+        fixtureLiteral(hashToken(expired!)!) + ';');
+      const unusedCode = totpCode(secret, (Number(step!.last_step) + 1) * 30_000);
+      expect(Boolean(await authentication.completeOperatorChallenge('hospital', expired!, unusedCode, ip))).toBe(false);
+
+      // Put an authenticated old envelope back for the refresh/rewrap race.
+      expect((await database.from('auth_provider_state').update({
+        encrypted_state: previous.encrypted_state, access_expires_at: new Date(Date.now() + 5000).toISOString(),
+      }).eq('token_hash', digest)).error).toBeNull();
+      let reportLease!: () => void;
+      const refreshEntered = new Promise<void>((resolve) => { reportLease = resolve; });
+      const barrier = new Promise<void>((resolve) => { releaseRefresh = resolve; });
+      const refreshStore = createPortalSessionStore({
+        ...base, keyId: 'next', keys: tokenKeys, rewrapProviderState: true,
+        createAuthClient: () => createClient(keys.API_URL, keys.ANON_KEY, { ...options, global: {
+          fetch: async (input, init) => {
+            const url = new URL(input instanceof Request ? input.url : input);
+            if (url.pathname.endsWith('/token') && url.searchParams.get('grant_type') === 'refresh_token') {
+              reportLease();
+              await barrier;
+            }
+            return fetch(input, init);
+          },
+        } }),
+      }, authentication);
+      const refresh = refreshStore.get(token, 'hospital');
+      pendingRefresh = refresh;
+      await Promise.race([refreshEntered, refresh.then(() => { throw new Error('Refresh did not acquire the expected lease'); })]);
+      const lost = await change(previous.encrypted_state);
+      expect(lost.error).toBeNull();
+      expect(lost.data).toBe(false);
+      releaseRefresh!();
+      const refreshed = await refresh;
+      expect(Boolean(refreshed && refreshed !== 'refreshing')).toBe(true);
+      expect((await providerRow())!.encrypted_state.startsWith('v1.next.')).toBe(true);
+      expect((await change(previous.encrypted_state)).data).toBe(false);
+
+      await Promise.all([authentication.revokeSession(token, 'hospital'), change(previous.encrypted_state)]);
+      expect(await sessionRow()).toBeNull();
+      expect(await providerRow()).toBeNull();
+      expect((await change(previous.encrypted_state)).data).toBe(false);
+      expect(Boolean(await writer.get(token, 'hospital'))).toBe(false);
+    } finally {
+      releaseRefresh?.();
+      await pendingRefresh?.catch(() => {});
+      await database.rpc('invalidate_operator_sessions', { p_account_id: owner, p_portal: 'hospital', p_reset_mfa: false });
+      removeSyntheticHospitalFactor(keys.API_URL, owner);
+      await database.from('staff_accounts').update({ disabled_at: new Date().toISOString() }).eq('id', owner);
+    }
+  }, 40_000);
+});

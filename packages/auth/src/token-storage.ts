@@ -11,10 +11,20 @@ export function sealEnvelope(value: object, context: string, keyId: string, key:
   return ['v1', keyId, nonce.toString('hex'), cipher.getAuthTag().toString('hex'), data.toString('hex')].join('.');
 }
 
-export function openEnvelope(value: string, context: string, keys: Readonly<Record<string, Buffer>>): unknown {
+function envelopeParts(value: string) {
   if (value.length > 65_536) return null;
-  const match = /^v1\.([a-zA-Z0-9_-]{1,32})\.([a-f0-9]{24})\.([a-f0-9]{32})\.((?:[a-f0-9]{2})+)$/u.exec(value);
-  if (!match || match[0] !== value) return null;
+  const parts = /^v1\.([a-zA-Z0-9_-]{1,32})\.([a-f0-9]{24})\.([a-f0-9]{32})\.((?:[a-f0-9]{2})+)$/u.exec(value);
+  return parts?.[0] === value ? parts : null;
+}
+
+export function usesUnavailableTokenKey(value: string, keys: Readonly<Record<string, Buffer>>) {
+  const id = envelopeParts(value)?.[1];
+  return !!id && !Object.hasOwn(keys, id);
+}
+
+export function openEnvelope(value: string, context: string, keys: Readonly<Record<string, Buffer>>): unknown {
+  const match = envelopeParts(value);
+  if (!match) return null;
   const [, keyId, nonce, tag, data] = match;
   if (!keyId || !nonce || !tag || !data || !Object.hasOwn(keys, keyId)) return null;
   const key = keys[keyId];

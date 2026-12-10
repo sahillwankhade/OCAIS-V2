@@ -642,6 +642,9 @@ isOneToOne: false
             "allow_auth_attempt":
 { Args: { "p_bucket": string,"p_max_attempts"?: number,"p_window_seconds"?: number }; Returns: boolean
                            },
+"allow_auth_attempt_pair":
+{ Args: { "p_bucket": string,"p_max_attempts": number,"p_previous_bucket": string,"p_window_seconds": number }; Returns: boolean
+                           },
 "appeal_patient_recovery":
 { Args: { "p_intake_hash": string }; Returns: undefined
                            },
@@ -837,6 +840,9 @@ isOneToOne: false
                            },
 "revoke_patient_recovery":
 { Args: { "p_actor_hash": string,"p_case": string }; Returns: boolean
+                           },
+"rewrap_auth_provider_state":
+{ Args: { "p_native_id": string,"p_portal": string,"p_previous_sha256": string,"p_replacement": string,"p_token_hash": string }; Returns: boolean
                            },
 "switch_staff_context":
 { Args: { "p_access_expires_at": string,"p_encrypted_state": string,"p_grant_id": string,"p_new_native_id": string,"p_new_token_hash": string,"p_token_hash": string }; Returns: string

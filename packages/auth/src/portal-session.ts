@@ -1,9 +1,9 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@ocaise/database';
 import type { Portal } from './index';
 import { hashToken, issueOpaqueToken } from './sessions';
 import { verifiedSession, type createAuthService } from './service';
-import { openEnvelope, sealEnvelope } from './token-storage';
+import { openEnvelope, sealEnvelope, usesUnavailableTokenKey } from './token-storage';
 import { createTotp, decryptTotp, encryptTotp, verifyTotp } from './totp';
 
 interface NativeTokens {
@@ -18,6 +18,7 @@ export interface PortalSessionOptions {
   keyId: string;
   keys: Readonly<Record<string, Buffer>>;
   totpKeys?: Readonly<Record<string, Buffer>>;
+  rewrapProviderState?: boolean;
 }
 
 export function nativeTokens(data: unknown): NativeTokens | null {
@@ -89,10 +90,21 @@ export function createPortalSessionStore(options: PortalSessionOptions & { totpK
       if (error || !stored) return null;
       const tokens = nativeTokens(openEnvelope(stored.encrypted_state, portal + ':' + digest, keys));
       if (!tokens) {
-        await auth.revokeSession(token, portal);
+        // An unprepared reader must deny without revoking a newer session.
+        // Preserve existing revocation for malformed/invalid known-key state.
+        if (!usesUnavailableTokenKey(stored.encrypted_state, keys)) await auth.revokeSession(token, portal);
         return null;
       }
       if (Date.parse(stored.access_expires_at) > Date.now() + 30_000 && !stored.refresh_lease) {
+        if (options.rewrapProviderState && !stored.encrypted_state.startsWith('v1.' + keyId + '.')) {
+          const { data, error } = await service.rpc('rewrap_auth_provider_state', {
+            p_token_hash: digest, p_portal: portal, p_native_id: stored.auth_session_id,
+            p_previous_sha256: createHash('sha256').update(stored.encrypted_state).digest('hex'),
+            p_replacement: pack(tokens, portal, digest),
+          });
+          if (error) return null;
+          if (data !== true) return 'refreshing' as const;
+        }
         return { session: identity, tokens, nativeId: stored.auth_session_id as string };
       }
       if (stored.refresh_lease) {

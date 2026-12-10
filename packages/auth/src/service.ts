@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@ocaise/database';
 import { isId, parseIdentity, portalFor, type AuthSession, type Portal } from './index';
 import { authAuditRecord, type AuthAuditEvent } from './audit';
 import { verifyPassword, verifyPin } from './credentials';
-import { allowAuthAttempt } from './rate-limit';
+import { allowAuthAttempt, type RateLimitKeys } from './rate-limit';
 import { hashToken, issueOpaqueToken } from './sessions';
 import { createTotp, decryptTotp, encryptTotp, verifyTotp } from './totp';
 
@@ -17,7 +17,7 @@ interface AuthOptions {
   /** Each call must create an isolated client with session persistence and auto refresh disabled. */
   createAuthClient: () => SupabaseClient;
   issuer: string;
-  rateLimitKey: Buffer;
+  rateLimitKey: RateLimitKeys;
   totpKeys: Readonly<Record<string, Buffer>>;
   totpKeyId?: string;
 }

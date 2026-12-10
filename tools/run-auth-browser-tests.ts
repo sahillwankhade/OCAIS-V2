@@ -27,7 +27,7 @@ try {
   const result = spawnSync(process.execPath, [resolveCli.resolve('@playwright/test/cli'), 'test', '--config', 'tools/playwright.auth.config.ts', ...process.argv.slice(2)], {
   stdio: 'inherit',
   env: { ...process.env, PLAYWRIGHT_NO_COPY_PROMPT: '1', OCAIS_AUTH_KEY_ID: 'v1',
-    OCAIS_AUTH_FALLBACK_KEY_ID: '', OCAIS_AUTH_FALLBACK_TOKEN_KEY: '', OCAIS_AUTH_FALLBACK_TOTP_KEY: '',
+    OCAIS_AUTH_FALLBACK_KEY_ID: '', OCAIS_AUTH_FALLBACK_TOKEN_KEY: '', OCAIS_AUTH_FALLBACK_TOTP_KEY: '', OCAIS_AUTH_FALLBACK_RATE_KEY: '', OCAIS_AUTH_REWRAP_PROVIDER_STATE: 'false',
     NEXT_PUBLIC_SUPABASE_URL: url, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: publicKey,
     SUPABASE_SERVICE_ROLE_KEY: serviceKey, OCAIS_PASSWORD_BLOCKLIST: blocklist,
     OCAIS_AUTH_RATE_KEY: randomBytes(32).toString('base64url'),

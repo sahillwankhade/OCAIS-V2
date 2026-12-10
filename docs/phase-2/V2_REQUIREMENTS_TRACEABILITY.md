@@ -57,6 +57,14 @@ See the [patient recovery contract](../phase-5/V2_PATIENT_AUTHENTICATION.md#staf
 | SES-01/02/04, RBA-01/03, GLB-03 | Preserve existing suspension/continuity, exact signed binding, staff session clocks and scoped protected streams. Native invalidation without an old subject JWT cannot be inferred from application denial or the local Auth row cleanup. See the [security review](../phase-5/PHASE_5D_5_SECURITY_REVIEW.md). |
 | PAT-01, SES-03/04, NOT-01 | Owner sequencing deferral only: 5D.4C remains gated; neither patient changed-contact action nor live MSG91 is enabled. The original 5D.4C requirements and patient TOTP remain in force. |
 
+## Phase 5D.6 boundary
+
+| Trace | Implementation and required future evidence |
+| --- | --- |
+| GLB-03, SES-01/03/04, SEC-B/C, R18/R21 | [Key lifecycle](../phase-5/V2_KEY_ROTATION_AND_RETIREMENT_RUNBOOK.md): separate configured key domains; synthetic TOTP/provider CAS and rate overlap. Shared OTP limits and cutoff requirements preserved. Hosted custody, actual replica agreement and provider capability are unverified. |
+| GLB-03, RBA-01/04, SEC-A/C, R19/R20/R22 | [Security review](../phase-5/PHASE_5D_6_SECURITY_REVIEW.md): redacted metadata, scoped evidence, live station/session cutoff and encrypted offline PostgreSQL reconciliation. Preserve no-ingress until independent durable evidence and native state are verified. |
+| PAT-01, SES-04, HA-01, D04/D05, NOT-01 | Sequencing only. Neither patient changed-contact action nor independent staff restoration enabled. Legacy reset retirement preserved, with no app-only native revocation substitute. |
+
 ## Controlled hosting amendment (HOST-001 and HOST-002)
 
 [HOST-001](./HOST_001_ARCHITECTURE_AMENDMENT.md) records the owner selection of Hostinger and the proposed five-origin topology. [HOST-002](../phase-3/HOST_002_INFRASTRUCTURE_COMPATIBILITY_AUDIT.md) establishes repository compatibility findings and local regression evidence, not hosted acceptance. No change to the 17 specification IDs, six registration groups, 19 approved additional features, ₹20 model or accepted Phase 5 decisions.

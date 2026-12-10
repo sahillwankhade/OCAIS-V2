@@ -489,3 +489,43 @@ describe('Application session state', () => {
     `)).rejects.toMatchObject({ stderr: expect.stringContaining('42501') });
   });
 });
+
+describe('Phase 5D.6 rotation boundaries', () => {
+  it('keeps rate overlap and provider rewrap server-only and confirmed factor rewrap private', async () => {
+    const result = await query(`
+      SELECT has_function_privilege('service_role','public.allow_auth_attempt_pair(text,text,integer,integer)','EXECUTE'),
+             has_function_privilege('service_role','public.rewrap_auth_provider_state(text,text,uuid,text,text)','EXECUTE'),
+             NOT has_function_privilege('anon','public.allow_auth_attempt_pair(text,text,integer,integer)','EXECUTE'),
+             NOT has_function_privilege('authenticated','public.rewrap_auth_provider_state(text,text,uuid,text,text)','EXECUTE'),
+             NOT has_function_privilege('service_role','ocais_private.rewrap_totp_factor(uuid,text,bigint,text,text)','EXECUTE');
+    `);
+    expect(result).toBe('t|t|t|t|t');
+  });
+
+  it('charges both generations under contention without resetting an old-only budget', async () => {
+    const digest = () => 'auth:v1:' + randomBytes(32).toString('hex');
+    const [old, next, otherOld, otherNext, concurrentOld, concurrentNext] = Array.from({ length: 6 }, digest);
+    try {
+      const single = (bucket: string) => query("SELECT public.allow_auth_attempt('" + bucket + "',4,600);");
+      const pair = (a: string, b: string) => query("SELECT public.allow_auth_attempt_pair('" + a + "','" + b + "',4,600);");
+      for (let i = 0; i < 4; i++) expect(await single(old!)).toBe('t');
+      expect(await pair(next!, old!)).toBe('f');
+      expect(await pair(otherOld!, otherNext!)).toBe('t');
+      const results = await Promise.all(Array.from({ length: 8 }, (_, i) => i % 2
+        ? pair(concurrentOld!, concurrentNext!) : pair(concurrentNext!, concurrentOld!)));
+      expect(results.filter((value) => value === 't')).toHaveLength(4);
+      expect(await single(concurrentNext!)).toBe('f');
+      expect(await single(concurrentOld!)).toBe('f');
+      expect(await pair(otherOld!, otherOld!)).toBe('f');
+      // Age only the synthetic buckets instead of waiting ten minutes.
+      await query("UPDATE public.auth_attempts SET expires_at=now()-interval '1 second' WHERE bucket='" + concurrentOld + "';");
+      expect(await single(concurrentNext!)).toBe('f');
+      await query("UPDATE public.auth_attempts SET expires_at=now()-interval '1 second' WHERE bucket='" + concurrentNext + "';");
+      expect(await single(concurrentNext!)).toBe('t');
+      expect(await pair(otherOld!, otherNext!)).toBe('t');
+    } finally {
+      await query('DELETE FROM public.auth_attempts WHERE bucket IN (' +
+        [old, next, otherOld, otherNext, concurrentOld, concurrentNext].map((bucket) => "'" + bucket + "'").join(',') + ');');
+    }
+  });
+});

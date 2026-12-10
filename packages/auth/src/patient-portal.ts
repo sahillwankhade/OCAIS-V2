@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { isId } from './index';
 import { normalizePhone } from './portal-security';
 import { nativeTokens, type createPortalSessionStore, type PortalSessionOptions } from './portal-session';
-import { allowAuthAttempt } from './rate-limit';
+import { allowAuthAttempt, type RateLimitKeys } from './rate-limit';
 import { verifiedSession } from './service';
 import { hashToken, issueOpaqueToken } from './sessions';
 import { openEnvelope, sealEnvelope } from './token-storage';
@@ -10,7 +10,7 @@ import { decryptTotp, verifyTotp } from './totp';
 
 interface ProfileInput { name: string; age: number; gender: 'MALE' | 'FEMALE' | 'OTHER'; }
 
-export function createPatientPortal(options: PortalSessionOptions, store: ReturnType<typeof createPortalSessionStore>, rateKey: Buffer) {
+export function createPatientPortal(options: PortalSessionOptions, store: ReturnType<typeof createPortalSessionStore>, rateKey: RateLimitKeys) {
   const { service, createAuthClient, issuer, keyId, keys, totpKeys = {} } = options;
   const key = keys[keyId];
   if (!key) throw new Error('Missing active provider token key');

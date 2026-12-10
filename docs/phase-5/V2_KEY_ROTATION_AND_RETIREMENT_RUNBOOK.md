@@ -1,0 +1,23 @@
+# Key rotation and retirement runbook
+
+**Synthetic evidence only; this runbook does not authorize hosted changes.** Name the environment, purpose, operation, custodian and distinct reviewer before any approved rotation. Inventory consumers and backup dependencies, not secret values. See the [inventory](./V2_KEY_AND_SECRET_INVENTORY.md).
+
+## Routine envelope overlap
+
+1. Keep the current write ID/material active. Prepare every reader with a second ID and distinct token/TOTP material via `OCAIS_AUTH_FALLBACK_KEY_ID`, `OCAIS_AUTH_FALLBACK_TOKEN_KEY` and `OCAIS_AUTH_FALLBACK_TOTP_KEY`. Keep `OCAIS_AUTH_REWRAP_PROVIDER_STATE=false`; do not replace material under the same ID. Noncanonical Base64URL, incomplete pairs, identity collisions and material reused across configured domains deny.
+2. Verify prepared readers authenticate both generations, including exact factor, portal and opaque state context. Unknown/wrong keys or corrupted payloads deny. A well-formed envelope under a missing reader ID does not erase an authoritative session. Invalid known-key state retains existing revocation. Freeze if readers disagree. No third generation is required.
+3. Flip active writers to the replacement with old material as fallback. Leave rewrap off during partial deployment so replicas cannot rewrap rows back to the old key. Verify each writer and reader before enabling maintenance.
+4. With all writers flipped, opt in to `OCAIS_AUTH_REWRAP_PROVIDER_STATE=true`. An authenticated, stable provider read updates only the same portal, live native/app binding, unleased row and previous ciphertext digest. A race or error denies or asks for a safe retry without deleting the winning row. Rewrap does not extend idle, absolute, native or lease clocks. Near expiry, the existing serialized refresh writes the new envelope; never replay an ambiguous or superseded refresh credential. Legitimate fresh authentication or bounded expiry is preferable to rewriting temporary state.
+5. A separately authorized maintainer uses the [private confirmed-factor CAS](../../supabase/migrations/20261210192639_authentication_key_lifecycle.sql): authenticate the old envelope, encrypt the same seed/factor context with the new key, match the old digest and exact replay step. A changed/deleted row is not overwritten or recreated. This does not authorize any enrollment or factor replacement. The application role cannot execute it. A successful SQL shape test alone is not proof that ciphertext belongs to the same seed; the synthetic driver uses authenticated decrypt/encrypt before CAS.
+6. Count remaining live references by key ID only: confirmed factors, provider envelopes, pending OTP/MFA state and within-scope recovery/continuity envelopes. Let bounded pending artifacts expire or follow their approved cutoff; do not revive them to rewrap. Disable maintenance before retiring fallback. Preserve sealed restore-only material where authorized backup/evidence retention still requires it.
+7. Retire after separate review of replica agreement, remaining references, emergency incidents and restore obligations. No reintroduction of retired key material into routine readers to bring back stale authority. Recheck fresh logins, authenticators and protected transports after the controlled change. No production replica roll was executed here.
+
+## Existing rate-limit continuity
+
+Prepare a distinct `OCAIS_AUTH_FALLBACK_RATE_KEY`. Until all writers overlap, keep the prior namespace common to all. Prepared replicas charge both generations in one transaction per scope even if they swap order; existing IP-before-account handling and limits/windows are unchanged. OTP dispatch, cooldown and verification share scopes across the approved channel contract; a reissue does not reset existing case counters. At least the longest relevant existing window (900 seconds) must drain after the last old-only writer, with replacement counters preserved. Conservative denial can persist while either relevant fixed window is exhausted.
+
+If the previous material or bounded overlap cannot be verified, close affected intake at approved ingress until authoritative prior liabilities expire. Never manufacture new identifiers or reset the rate table to resume. No cooldown/reassignment policy is set here.
+
+## Provider, backup and evidence boundaries
+
+Provider signing/privileged credentials require the project's supported procedures, separate authorization and actual JWKS/cache and client verification. Rewrap is not native revocation. Backup and evidence keys are isolated from application envelopes and from each other. See the [incident procedure](./V2_SECURITY_INCIDENT_RESPONSE_RUNBOOK.md) and [offline restore results](./V2_ISOLATED_BACKUP_RESTORE_DRILL_REPORT.md).

@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@ocaise/database';
 import { isId } from './index';
 import { normalizePhone } from './portal-security';
 import type { PortalSessionOptions } from './portal-session';
-import { allowAuthAttempt } from './rate-limit';
+import { allowAuthAttempt, type RateLimitKeys } from './rate-limit';
 import { verifiedSession } from './service';
 import { hashToken, issueOpaqueToken } from './sessions';
 import { createTotp, decryptTotp, encryptTotp, verifyTotp } from './totp';
@@ -28,7 +28,7 @@ export async function deliverPatientRecoveryInvitation(
   return true;
 }
 
-export function createPatientRecovery(options: PortalSessionOptions, rateKey: Buffer) {
+export function createPatientRecovery(options: PortalSessionOptions, rateKey: RateLimitKeys) {
   const { service, createAuthClient, issuer, keyId, totpKeys = {} } = options;
 
   async function claim(reference: unknown, proof: unknown, code: unknown, ip: string, prepared: boolean) {
