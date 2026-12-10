@@ -65,6 +65,14 @@ See the [patient recovery contract](../phase-5/V2_PATIENT_AUTHENTICATION.md#staf
 | GLB-03, RBA-01/04, SEC-A/C, R19/R20/R22 | [Security review](../phase-5/PHASE_5D_6_SECURITY_REVIEW.md): redacted metadata, scoped evidence, live station/session cutoff and encrypted offline PostgreSQL reconciliation. Preserve no-ingress until independent durable evidence and native state are verified. |
 | PAT-01, SES-04, HA-01, D04/D05, NOT-01 | Sequencing only. Neither patient changed-contact action nor independent staff restoration enabled. Legacy reset retirement preserved, with no app-only native revocation substitute. |
 
+## Phase 5D.7 conditional closure
+
+| Trace | Integrated local evidence and retained gate |
+| --- | --- |
+| GLB-03, SES-01–04, PAT-01, HA-01, D04/D05, R01–R17 | [Integrated evidence](../phase-5/PHASE_5D_7_INTEGRATED_VERIFICATION_REPORT.md) verifies current signed identity, assurance, scoped decisions, clocks, recovery hold and reset retirement. 5D.4C deferred; neither patient contact-changing nor independent staff credential recovery enabled. |
+| RBA-01–04, SEC-A/B/C, R18–R22 | [Matrix](../phase-5/V2_PHASE_5D_R01_R22_ACCEPTANCE_MATRIX.md) records local RLS, key/rate, evidence, active Hospital/Display and station cutoffs plus inherited closed restore drill. No hosted native restore, operational custody, or durable history from a synthetic result. |
+| NOT-01, PAT-01, SES-04 | MSG91 WhatsApp-first and explicit SMS remain the approved direction, not live evidence. [Blocked action and release criteria](../phase-5/V2_AUTHENTICATION_SECURITY_BLOCKER_REGISTER.md) and [Phase 5E prerequisites](../phase-5/V2_PHASE_5E_HOSTED_VERIFICATION_PREREQUISITES.md) are separate from local/CI results. |
+
 ## Controlled hosting amendment (HOST-001 and HOST-002)
 
 [HOST-001](./HOST_001_ARCHITECTURE_AMENDMENT.md) records the owner selection of Hostinger and the proposed five-origin topology. [HOST-002](../phase-3/HOST_002_INFRASTRUCTURE_COMPATIBILITY_AUDIT.md) establishes repository compatibility findings and local regression evidence, not hosted acceptance. No change to the 17 specification IDs, six registration groups, 19 approved additional features, ₹20 model or accepted Phase 5 decisions.
