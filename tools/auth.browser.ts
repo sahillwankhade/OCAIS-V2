@@ -8,7 +8,10 @@ import { deliverPlatformInvitation } from '../packages/auth/src/platform-enrollm
 import { deliverPatientRecoveryInvitation } from '../packages/auth/src/patient-recovery';
 import { openEnvelope, sealEnvelope } from '../packages/auth/src/token-storage';
 import { hashPassword } from '../packages/auth/src/credentials';
-import { removeSyntheticPlatformOperator, syntheticAuthSql, syntheticPlatformOperator } from './synthetic-platform';
+import {
+  removeSyntheticHospitalFactor, removeSyntheticPlatformOperator, seedSyntheticHospitalFactor,
+  syntheticAuthSql, syntheticPlatformOperator,
+} from './synthetic-platform';
 
 const patient = 'http://127.0.0.1:4390';
 const hospital = 'http://127.0.0.1:4391';
@@ -154,9 +157,7 @@ test.beforeAll(async () => {
       await syntheticPlatformOperator(database, browserApi, account, await hashPassword(password, async () => false),
         { id: factorId, encrypted });
     } else {
-      await ok(database.from('auth_factors').insert({
-        id: factorId, account_id: account, portal: 'hospital', encrypted_secret: encrypted,
-      }));
+      seedSyntheticHospitalFactor(browserApi, account, factorId, encrypted);
     }
   }
   for (const account of [...staff.map((record) => record.id), adminId]) {
@@ -173,8 +174,8 @@ test.afterAll(async () => {
     await database.from('auth_operator_invitations').delete().eq('account_id', account);
     if (portal === 'admin') removeSyntheticPlatformOperator(browserApi, account);
     else {
-      await database.from('auth_factors').delete().eq('portal', portal).eq('account_id', account);
-      await database.from('staff_accounts').delete().eq('id', account);
+      removeSyntheticHospitalFactor(browserApi, account);
+      syntheticAuthSql(browserApi, "DELETE FROM public.staff_accounts WHERE id='" + account + "'");
     }
     if (user) await database.auth.admin.deleteUser(user);
   }
@@ -411,6 +412,10 @@ for (const account of staff) {
     const recovery = { action: 'reset-pin', target: staff[1].id, confirmation: credential, newPin: '63819527' };
     if (account.role === 'doctor') {
       expect((await page.request.post(hospital + '/api/auth', { headers, data: recovery })).status()).toBe(401);
+      expect((await page.request.post(hospital + '/api/auth', {
+        headers, data: { action: 'begin', account: account.id, credential, role: account.role,
+          hospital: hospitalId, invitation: invitations.get(account.id) },
+      })).status()).toBe(401);
       const cookie = (await page.context().cookies(hospital)).find((item) => item.name === 'ocais-local-hospital')!;
       const hash = hashToken(cookie.value)!;
       const clocks = async () => (await database.from('app_sessions').select('created_at,expires_at,last_active_at')
@@ -495,84 +500,39 @@ for (const account of staff) {
         }
       } finally {
         old.close();
-        await database.from('hospital_devices').delete().eq('device_id', otherDevice);
+        syntheticBrowserSql(`
+          DELETE FROM ocais_private.station_leases WHERE device_id='${device}';
+          DELETE FROM public.hospital_devices WHERE device_id IN ('${device}','${otherDevice}');
+        `);
       }
-      const receptionistIdentity = await database.from('staff_accounts')
-        .select('credential_version,auth_user_id').eq('id', staff[1].id).single();
-      expect(receptionistIdentity.error).toBeNull();
-      const link = await database.auth.admin.generateLink({
-        type: 'magiclink', email: 'hospital-' + staff[1].id + '@staff.ocais.invalid',
-      });
-      expect(link.error).toBeNull();
-      const native = await createIsolatedAuthClient().auth.verifyOtp({
-        token_hash: link.data.properties!.hashed_token, type: 'magiclink',
-      });
-      expect(native.error).toBeNull();
-      const nativeSessionId = JSON.parse(Buffer.from(native.data.session!.access_token.split('.')[1]!, 'base64url').toString('utf8')).session_id;
-      const oldSessionHash = createHash('sha256').update(randomBytes(32)).digest('hex');
-      await ok(database.from('app_sessions').insert({
-        token_hash: oldSessionHash, identity: {}, expires_at: new Date(Date.now() + 3600_000).toISOString(),
-        staff_id: staff[1].id, staff_version: receptionistIdentity.data!.credential_version,
-        auth_session_id: nativeSessionId, last_active_at: new Date().toISOString(),
-        assurance: 'mfa', portal: 'hospital',
-      }));
-      expect((await page.request.post(hospital + '/api/auth', { headers, data: recovery })).status()).toBe(200);
-      const revokedSession = await database.from('app_sessions').select('token_hash').eq('token_hash', oldSessionHash).maybeSingle();
-      expect(revokedSession.data).toBeNull();
-      const oldProvider = await createIsolatedAuthClient().auth.refreshSession({
-        refresh_token: native.data.session!.refresh_token,
-      });
-      expect(oldProvider.data.session).toBeNull();
-      const oldLogin = { action: 'begin', account: staff[1].id, credential, role: 'receptionist', hospital: hospitalId };
-      expect((await page.request.post(hospital + '/api/auth', { headers, data: oldLogin })).status()).toBe(401);
+      const target = staff[1].id;
+      const before = await database.from('staff_accounts').select('credential_version').eq('id', target).single();
+      const factor = await database.from('auth_factors').select('id')
+        .eq('portal', 'hospital').eq('account_id', target).single();
+      expect(before.error).toBeNull();
+      expect(factor.error).toBeNull();
+      for (const id of [target, staff[2].id, foreignStaffId]) {
+        for (const action of ['reset-pin', 'reset-mfa']) {
+          const result = await page.request.post(hospital + '/api/auth', {
+            headers, data: { ...recovery, action, target: id },
+          });
+          expect(result.status()).toBe(401);
+          expect(Object.keys(await result.json())).toEqual(['error']);
+        }
+      }
+      const after = await database.from('staff_accounts').select('credential_version').eq('id', target).single();
+      expect(after.data?.credential_version).toBe(before.data?.credential_version);
+      expect((await database.from('auth_factors').select('id')
+        .eq('portal', 'hospital').eq('account_id', target).single()).data?.id).toBe(factor.data?.id);
+      const login = { action: 'begin', account: target, role: 'receptionist', hospital: hospitalId };
       expect((await page.request.post(hospital + '/api/auth', {
-        headers, data: { ...oldLogin, credential: recovery.newPin },
-      })).status()).toBe(200);
-      expect((await page.request.post(hospital + '/api/auth', {
-        headers, data: { ...recovery, target: foreignStaffId },
+        headers, data: { ...login, credential: recovery.newPin },
       })).status()).toBe(401);
-      const oldFactor = await database.from('auth_factors').select('id')
-        .eq('portal', 'hospital').eq('account_id', staff[1].id).single();
-      expect(oldFactor.error).toBeNull();
-      const resetMfa = await page.request.post(hospital + '/api/auth', {
-        headers, data: { action: 'reset-mfa', target: staff[1].id, confirmation: credential },
-      });
-      expect(resetMfa.status()).toBe(200);
-      const invitation = (await resetMfa.json()).invitation as string;
-      expect(invitation).toMatch(/^[A-Za-z0-9_-]{43}$/u);
-      const removedFactor = await database.from('auth_factors').select('id').eq('id', oldFactor.data!.id).maybeSingle();
-      expect(removedFactor.data).toBeNull();
+      const ordinary = await page.request.post(hospital + '/api/auth', { headers, data: { ...login, credential } });
+      expect(ordinary.status()).toBe(200);
+      expect(await ordinary.json()).toEqual({ next: 'mfa' });
       expect((await page.request.post(hospital + '/api/auth', {
-        headers, data: { action: 'verify-mfa', code: code(secrets.get(staff[1].id)!) },
-      })).status()).toBe(401);
-      const adminCookie = (await page.context().cookies(hospital)).find((item) => item.name === 'ocais-local-hospital');
-      const adminSessionHash = hashToken(adminCookie?.value);
-      expect(adminSessionHash).not.toBeNull();
-      const doctorBefore = await database.from('staff_accounts').select('pin_hash').eq('id', staff[0].id).single();
-      expect(doctorBefore.error).toBeNull();
-      await ok(database.from('app_sessions').update({
-        created_at: new Date(Date.now() - 360_000).toISOString(),
-      }).eq('token_hash', adminSessionHash!));
-      expect((await page.request.post(hospital + '/api/auth', {
-        headers, data: { action: 'reset-pin', target: staff[0].id, confirmation: credential, newPin: '96385274' },
-      })).status()).toBe(401);
-      const untouchedDoctor = await database.from('staff_accounts').select('pin_hash').eq('id', staff[0].id).single();
-      expect(untouchedDoctor.error).toBeNull();
-      expect(untouchedDoctor.data?.pin_hash).toBe(doctorBefore.data?.pin_hash);
-      const reenroll = await page.request.post(hospital + '/api/auth', {
-        headers, data: { ...oldLogin, credential: recovery.newPin, invitation },
-      });
-      expect(reenroll.status()).toBe(200);
-      const setup = await reenroll.json();
-      expect(setup.next).toBe('enrollment');
-      const verified = await page.request.post(hospital + '/api/auth', {
-        headers, data: { action: 'verify-mfa', code: code(fromBase32(setup.secret)) },
-      });
-      expect(verified.status()).toBe(200);
-      const newFactor = await database.from('auth_factors').select('id').eq('portal', 'hospital').eq('account_id', staff[1].id).single();
-      expect(newFactor.data?.id).not.toBe(oldFactor.data?.id);
-      expect((await page.request.post(hospital + '/api/auth', {
-        headers, data: { ...oldLogin, credential: recovery.newPin, invitation },
+        headers, data: { ...login, credential, invitation: invitations.get(target) },
       })).status()).toBe(401);
     } else {
       expect((await page.request.post(hospital + '/api/auth', { headers, data: recovery })).status()).toBe(401);
@@ -642,8 +602,8 @@ test('switches the approved hospital context across browser tabs without restori
     await ok(database.from('staff_accounts').insert({ id, hospital_id: hospitalId, full_name: 'Synthetic shared staff',
       role: 'receptionist', pin_hash: 'pending_phase_5' }));
     await provisionOperator(database, { accountId: id, portal: 'hospital', hospitalId, credential, operatorReference: randomUUID() });
-    await ok(database.from('auth_factors').insert({ id: factorId, account_id: id, portal: 'hospital',
-      encrypted_secret: encryptTotp(secret, factorId, 'v1', Buffer.from(process.env.OCAIS_AUTH_TOTP_KEY!, 'base64url')) }));
+    seedSyntheticHospitalFactor(browserApi, id, factorId,
+      encryptTotp(secret, factorId, 'v1', Buffer.from(process.env.OCAIS_AUTH_TOTP_KEY!, 'base64url')));
     await ok(database.from('staff_identities').insert({ staff_id: id,
       verified_audit_id: await evidence('staff_identity_verified', id, hospitalId) }));
     for (const [branch, role] of [[hospitalId, 'receptionist'], [foreignHospitalId, 'admin']]) {
@@ -717,7 +677,8 @@ test('switches the approved hospital context across browser tabs without restori
     await database.from('appointments').delete().eq('id', appointment);
     await database.from('patients').delete().eq('id', patientId);
     await database.from('staff_identities').update({ revoked_at: new Date().toISOString() }).eq('staff_id', id);
-    await database.rpc('invalidate_operator_sessions', { p_account_id: id, p_portal: 'hospital', p_reset_mfa: true });
+    await database.rpc('invalidate_operator_sessions', { p_account_id: id, p_portal: 'hospital', p_reset_mfa: false });
+    removeSyntheticHospitalFactor(browserApi, id);
   }
 });
 
@@ -731,6 +692,8 @@ for (const reason of ['account', 'membership', 'expiration', 'authorized contain
     const responder = randomUUID();
     const responderMapping = randomUUID();
     const subjectMapping = randomUUID();
+    const stationId = randomUUID();
+    let displayStream: Awaited<ReturnType<typeof openLive>> | undefined;
     async function approval(action: string, entityId: string) {
       const auditId = randomUUID();
       await ok(database.from('audit_logs').insert({
@@ -743,8 +706,8 @@ for (const reason of ['account', 'membership', 'expiration', 'authorized contain
       await ok(database.from('staff_accounts').insert({ id, hospital_id: hospitalId, full_name: 'Synthetic revocation',
         role: 'receptionist', pin_hash: 'pending_phase_5' }));
       await provisionOperator(database, { accountId: id, portal: 'hospital', hospitalId, credential, operatorReference: randomUUID() });
-      await ok(database.from('auth_factors').insert({ id: factorId, account_id: id, portal: 'hospital',
-        encrypted_secret: encryptTotp(secret, factorId, 'v1', Buffer.from(process.env.OCAIS_AUTH_TOTP_KEY!, 'base64url')) }));
+      seedSyntheticHospitalFactor(browserApi, id, factorId,
+        encryptTotp(secret, factorId, 'v1', Buffer.from(process.env.OCAIS_AUTH_TOTP_KEY!, 'base64url')));
       await ok(database.from('staff_identities').insert({ staff_id: id,
         verified_audit_id: await approval('staff_identity_verified', id) }));
       await ok(database.from('staff_memberships').insert({ id: membership, staff_id: id, hospital_id: hospitalId,
@@ -782,6 +745,22 @@ for (const reason of ['account', 'membership', 'expiration', 'authorized contain
         const credentialCookie = (await context.cookies(admin)).find(item => item.name === 'ocais-local-admin');
         expect(credentialCookie).toBeDefined();
         responderHash = hashToken(credentialCookie!.value);
+
+        const station = randomBytes(32).toString('hex');
+        const stationHash = createHash('sha256').update(station).digest('hex');
+        await ok(database.from('hospital_devices').insert({
+          device_id: stationId, hospital_id: hospitalId, doctor_id: doctorId, device_type: 'DISPLAY',
+        }));
+        syntheticBrowserSql(`
+          INSERT INTO ocais_private.station_leases
+            (device_id,hospital_id,doctor_id,device_type,enrolled_by,enrolled_at,credential_hash,expires_at)
+          VALUES ('${stationId}','${hospitalId}','${doctorId}','DISPLAY','${staff[2].id}',now(),
+            decode('${stationHash}','hex'),now()+interval '1 hour');
+        `);
+        displayStream = await openLive(display + '/api/station?live=1', {
+          Authorization: 'Bearer ' + station, 'X-OCAIS-Device': stationId,
+        });
+        expect(await displayStream.next()).toMatchObject({ type: 'snapshot', sequence: 1 });
       }
       const liveHeaders = { ...headers, Cookie: cookie.name + '=' + cookie.value };
       const stream = await openLive(hospital + '/api/live', liveHeaders);
@@ -803,7 +782,13 @@ for (const reason of ['account', 'membership', 'expiration', 'authorized contain
           expect(containment.error).toBeNull();
           expect(containment.data).toBe(true);
         }
+        const cutoverAt = Date.now();
         await expectLiveCutoff(stream);
+        if (displayStream) {
+          let frame = await displayStream.next();
+          while (frame.type === 'snapshot' && frame.checkedAt < cutoverAt) frame = await displayStream.next();
+          expect(frame).toMatchObject({ type: 'snapshot' });
+        }
         expect((await context.request.get(hospital + '/api/live', { headers: liveHeaders })).status()).toBe(403);
         expect((await context.request.post(hospital + '/api/auth', {
           headers, data: { action: 'record-activity', context: admitted.data.context },
@@ -813,7 +798,10 @@ for (const reason of ['account', 'membership', 'expiration', 'authorized contain
       }
     } finally {
       if (reason === 'authorized containment') {
+        displayStream?.close();
         syntheticBrowserSql(`
+          DELETE FROM ocais_private.station_leases WHERE device_id='${stationId}';
+          DELETE FROM public.hospital_devices WHERE device_id='${stationId}';
           DELETE FROM ocais_private.privileged_suspensions WHERE subject_id='${subjectMapping}';
           DELETE FROM ocais_private.privileged_delegations WHERE operator_mapping='${responderMapping}';
           DELETE FROM ocais_private.verified_operators WHERE id IN ('${responderMapping}','${subjectMapping}');
@@ -826,7 +814,7 @@ for (const reason of ['account', 'membership', 'expiration', 'authorized contain
       }
       await database.from('staff_identities').update({ revoked_at: new Date().toISOString() }).eq('staff_id', id);
       await database.rpc('invalidate_operator_sessions', { p_account_id: id, p_portal: 'hospital', p_reset_mfa: false });
-      await database.from('auth_factors').delete().eq('portal','hospital').eq('account_id', id);
+      removeSyntheticHospitalFactor(browserApi, id);
     }
   });
 }

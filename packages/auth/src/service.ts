@@ -220,9 +220,9 @@ export function createAuthService(options: AuthOptions) {
     },
 
     async revokeOperatorSessions(accountId: string, portal: OperatorPortal, resetMfa = false) {
-      if (!isId(accountId) || (portal !== 'hospital' && portal !== 'admin') || typeof resetMfa !== 'boolean') return false;
+      if (!isId(accountId) || (portal !== 'hospital' && portal !== 'admin') || resetMfa !== false) return false;
       const { data, error } = await service.rpc('invalidate_operator_sessions', {
-        p_account_id: accountId, p_portal: portal, p_reset_mfa: resetMfa,
+        p_account_id: accountId, p_portal: portal, p_reset_mfa: false,
       });
       return !error && data === true;
     },

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuthLanguage } from './auth-localization';
 
 async function post(data: object) {
@@ -72,55 +72,4 @@ export function PatientMfaSettings() {
     </form>}
     {message && <p className="mt-3" role="status">{message}</p>}
   </section>;
-}
-
-export function HospitalRecovery() {
-  const { t } = useAuthLanguage();
-  const [action, setAction] = useState('reset-pin');
-  const [note, setNote] = useState('');
-  const [invitation, setInvitation] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  async function recover(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy) return;
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    setBusy(true);
-    setNote('');
-    setInvitation('');
-    try {
-      const result = await post({ action, target: data.get('target'), confirmation: data.get('confirmation'), newPin: data.get('newPin') });
-      form.reset();
-      if (result.invitation) setInvitation(result.invitation);
-      setNote(t('Previous sessions were revoked.'));
-    } catch (error) {
-      setNote(t(error instanceof Error ? error.message : 'Recovery could not be completed.'));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return <details className="mt-8 max-w-lg border-t border-slate-300 pt-5">
-    <summary className="cursor-pointer text-lg font-semibold">{t('Staff account recovery')}</summary>
-    <form className="mt-4 grid gap-3" onSubmit={recover} aria-busy={busy}>
-      <label className="grid gap-2">{t('Recovery action')}
-        <select className={inputClass} value={action} onChange={(event) => setAction(event.target.value)}>
-          <option value="reset-pin">{t('Reset staff PIN')}</option><option value="reset-mfa">{t('Reset authenticator')}</option>
-        </select>
-      </label>
-      <label className="grid gap-2">{t('Staff account ID')}<input name="target" className={inputClass} maxLength={36} required /></label>
-      <label className="grid gap-2">{t('Your administrator PIN')}
-        <input className={inputClass} name="confirmation" type="password" inputMode="numeric" maxLength={16} autoComplete="current-password" required />
-      </label>
-      {action === 'reset-pin' && <label className="grid gap-2">{t('New staff PIN')}
-        <input className={inputClass} name="newPin" type="password" inputMode="numeric" minLength={8} maxLength={16} autoComplete="new-password" required />
-      </label>}
-      <button className={buttonClass} disabled={busy}>{t('Confirm recovery')}</button>
-    </form>
-    {note && <p role="status" className="mt-3">{note}</p>}
-    {invitation && <p className="mt-3">{t('Share this one-time invitation with the verified employee through the approved channel.')}
-      <code className="block break-all">{invitation}</code>
-    </p>}
-  </details>;
 }

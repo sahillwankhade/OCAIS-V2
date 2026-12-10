@@ -14,7 +14,10 @@ import { createPortalSessionStore } from '../../auth/src/portal-session';
 import { hashToken, issueOpaqueToken } from '../../auth/src/sessions';
 import { platformEnrollment } from '../../auth/src/platform-enrollment';
 import { hashPassword, hashPin } from '../../auth/src/credentials';
-import { fixtureLiteral, removeSyntheticPlatformOperator, syntheticAuthSql, syntheticAuthSqlAsync, syntheticPlatformOperator } from '../../../tools/synthetic-platform';
+import {
+  fixtureLiteral, removeSyntheticHospitalFactor, removeSyntheticPlatformOperator, seedSyntheticHospitalFactor,
+  seedSyntheticHospitalStaff, syntheticAuthSql, syntheticAuthSqlAsync, syntheticPlatformOperator,
+} from '../../../tools/synthetic-platform';
 
 function localKeys() {
   const env = process.env;
@@ -107,15 +110,11 @@ beforeAll(async () => {
     { device_id: revocableDevice, hospital_id: own, doctor_id: stationDoctor, device_type: 'DISPLAY' },
     { device_id: inconsistentDevice, hospital_id: own, doctor_id: foreignDoctor, device_type: 'DISPLAY' },
   ])).error).toBeNull();
-  const { error: staffError } = await database.from('staff_accounts').insert({
+  seedSyntheticHospitalStaff(keys.API_URL, {
     id: staffId, hospital_id: own, role: 'admin', full_name: 'Synthetic operator',
     pin_hash: await hashPin(pin), auth_user_id: staffUser,
   });
-  expect(staffError).toBeNull();
-  const { error: factorError } = await database.from('auth_factors').insert({
-    id: factorId, portal: 'hospital', account_id: staffId, encrypted_secret: encryptTotp(secret, factorId, 'test', key),
-  });
-  expect(factorError).toBeNull();
+  seedSyntheticHospitalFactor(keys.API_URL, staffId, factorId, encryptTotp(secret, factorId, 'test', key));
 }, 30_000);
 
 afterAll(async () => {
@@ -124,7 +123,7 @@ afterAll(async () => {
   await database.from('family_members').delete().eq('id', familyMember);
   await database.from('patients').delete().eq('id', externalPatient);
   await database.rpc('invalidate_operator_sessions', { p_account_id: staffId, p_portal: 'hospital', p_reset_mfa: false });
-  await database.from('auth_factors').delete().eq('id', factorId);
+  removeSyntheticHospitalFactor(keys.API_URL, staffId);
   // Retain the synthetic device enrollment audit anchors; disable their issuer.
   await database.from('staff_accounts').update({ disabled_at: new Date().toISOString() }).eq('id', staffId);
   if (patientUser) {
@@ -223,49 +222,40 @@ describe('native Auth and application session binding', () => {
     })).data === null).toBe(true);
 
     const recoveryTarget = randomUUID();
+    const targetFactor = randomUUID();
     try {
       expect((await database.from('staff_accounts').insert({
         id: recoveryTarget, hospital_id: own, full_name: 'Synthetic recovery target',
         role: 'receptionist', pin_hash: 'pending_phase_5',
       })).error).toBeNull();
-      const targetFactor = randomUUID();
-      expect((await database.from('auth_factors').insert({
-        id: targetFactor, portal: 'hospital', account_id: recoveryTarget,
-        encrypted_secret: encryptTotp(secret, targetFactor, 'test', key),
-      })).error).toBeNull();
-      const invite = () => randomBytes(32).toString('hex');
-      const lostInvite = invite();
-      const replacementInvite = invite();
+      seedSyntheticHospitalFactor(keys.API_URL, recoveryTarget, targetFactor, encryptTotp(secret, targetFactor, 'test', key));
       const params = (invitation: string) => ({
         p_actor_session_hash: hashToken(session.token), p_target_id: recoveryTarget,
         p_new_hash: null, p_invitation_hash: invitation, p_request_id: randomUUID(),
       });
-      const faultedRecovery = (commit: boolean) => createClient(keys.API_URL, keys.SERVICE_ROLE_KEY, {
+      const withLostResponse = (forward: boolean) => createClient(keys.API_URL, keys.SERVICE_ROLE_KEY, {
         ...options, global: { fetch: async (input, init) => {
           if (new URL(String(input)).pathname !== '/rest/v1/rpc/reset_hospital_operator') return fetch(input, init);
-          if (commit) {
-            const committed = await fetch(input, init);
-            if (!committed.ok || await committed.json() !== true) throw new Error('Synthetic recovery did not commit');
+          if (forward) {
+            const denied = await fetch(input, init);
+            expect(denied.ok).toBe(true);
+            expect(await denied.json()).toBe(false);
           }
           return new Response('{}', { status: 502 });
         } },
       });
-      const currentInvitation = () => database.from('auth_operator_invitations').select('token_hash')
-        .eq('portal', 'hospital').eq('account_id', recoveryTarget).maybeSingle();
-      expect((await faultedRecovery(false).rpc('reset_hospital_operator', params(invite()))).error).not.toBeNull();
-      expect(Boolean((await database.from('auth_factors').select('id').eq('id', targetFactor).maybeSingle()).data))
-        .toBe(true);
-      expect((await currentInvitation()).data).toBeNull();
-      expect((await faultedRecovery(true).rpc('reset_hospital_operator', params(lostInvite))).error).not.toBeNull();
-      expect((await database.from('auth_factors').select('id').eq('id', targetFactor).maybeSingle()).data).toBeNull();
-      expect((await currentInvitation()).data?.token_hash === lostInvite).toBe(true);
-      const retried = await database.rpc('reset_hospital_operator', params(replacementInvite));
-      expect(retried.error).toBeNull();
-      expect(retried.data).toBe(true);
-      expect((await currentInvitation()).data?.token_hash === replacementInvite).toBe(true);
+      for (const forward of [false, true]) {
+        const result = await withLostResponse(forward).rpc('reset_hospital_operator', params(randomBytes(32).toString('hex')));
+        expect(result.status).toBe(502);
+      }
+      const retry = await database.rpc('reset_hospital_operator', params(randomBytes(32).toString('hex')));
+      expect(retry.error).toBeNull();
+      expect(retry.data).toBe(false);
+      expect((await database.from('auth_factors').select('id').eq('id', targetFactor).single()).data?.id).toBe(targetFactor);
+      expect((await database.from('auth_operator_invitations').select('account_id')
+        .eq('portal', 'hospital').eq('account_id', recoveryTarget)).data).toEqual([]);
     } finally {
-      await database.rpc('invalidate_operator_sessions', { p_account_id: recoveryTarget, p_portal: 'hospital', p_reset_mfa: true });
-      await database.from('auth_operator_invitations').delete().eq('account_id', recoveryTarget);
+      removeSyntheticHospitalFactor(keys.API_URL, recoveryTarget);
       await database.from('staff_accounts').delete().eq('id', recoveryTarget);
     }
 
@@ -871,23 +861,19 @@ describe('shared staff context (real Supabase-issued bearers)', () => {
     const user = await addUser('hospital', anchor);
     expect(user.error).toBeNull();
     subject = user.data.user!.id;
-    await ok(database.from('staff_accounts').insert({
+    seedSyntheticHospitalStaff(keys.API_URL, {
       id: anchor, hospital_id: siteA, role: 'receptionist', full_name: 'Scoped synthetic operator',
       pin_hash: await hashPin(pin), auth_user_id: subject,
-    }));
+    });
     const factor = randomUUID();
-    await ok(database.from('auth_factors').insert({
-      id: factor, portal: 'hospital', account_id: anchor, encrypted_secret: encryptTotp(isolatedSecret, factor, 'test', key),
-    }));
+    seedSyntheticHospitalFactor(keys.API_URL, anchor, factor, encryptTotp(isolatedSecret, factor, 'test', key));
     await ok(database.from('staff_identities').insert({ staff_id: anchor, verified_audit_id: await audit('staff_identity_verified', anchor) }));
     const otherUser = await addUser('hospital', secondary);
     expect(otherUser.error).toBeNull();
-    await ok(database.from('staff_accounts').insert({ id: secondary, hospital_id: siteA, role: 'receptionist',
-      full_name: 'Another synthetic shared operator', pin_hash: await hashPin(pin), auth_user_id: otherUser.data.user!.id }));
+    seedSyntheticHospitalStaff(keys.API_URL, { id: secondary, hospital_id: siteA, role: 'receptionist',
+      full_name: 'Another synthetic shared operator', pin_hash: await hashPin(pin), auth_user_id: otherUser.data.user!.id });
     const otherFactor = randomUUID();
-    await ok(database.from('auth_factors').insert({
-      id: otherFactor, portal: 'hospital', account_id: secondary, encrypted_secret: encryptTotp(secondarySecret, otherFactor, 'test', key),
-    }));
+    seedSyntheticHospitalFactor(keys.API_URL, secondary, otherFactor, encryptTotp(secondarySecret, otherFactor, 'test', key));
     await ok(database.from('staff_identities').insert({
       staff_id: secondary, verified_audit_id: await audit('staff_identity_verified', secondary),
     }));
@@ -922,7 +908,8 @@ describe('shared staff context (real Supabase-issued bearers)', () => {
     await database.from('staff_identities').update({ revoked_at: new Date().toISOString() }).in('staff_id', [anchor, secondary]);
     await database.rpc('invalidate_operator_sessions', { p_account_id: anchor, p_portal: 'hospital', p_reset_mfa: false });
     await database.rpc('invalidate_operator_sessions', { p_account_id: secondary, p_portal: 'hospital', p_reset_mfa: false });
-    await database.from('auth_factors').delete().eq('portal', 'hospital').in('account_id', [anchor, secondary]);
+    removeSyntheticHospitalFactor(keys.API_URL, anchor);
+    removeSyntheticHospitalFactor(keys.API_URL, secondary);
     policyFixtureSql("UPDATE public.platform_operators SET disabled_at=clock_timestamp() WHERE id=" + fixtureLiteral(approver));
   });
 
@@ -1158,7 +1145,7 @@ describe('Independent privileged actions with signed Supabase identities', () =>
   const credential = 'synthetic research gardens near a quiet harbor';
   const hospitalPin = '39716284';
 
-  async function principal(portal: 'admin' | 'hospital', hospitalId = own) {
+  async function principal(portal: 'admin' | 'hospital', hospitalId = own, role: 'admin' | 'receptionist' = 'admin') {
     const id = randomUUID();
     const user = await database.auth.admin.createUser({
       email: portal + '-' + id + '@staff.ocais.invalid', password: randomBytes(32).toString('base64url'),
@@ -1166,13 +1153,12 @@ describe('Independent privileged actions with signed Supabase identities', () =>
     });
     expect(user.error).toBeNull();
     const userId = user.data.user!.id;
-    const created = portal === 'admin'
-      ? { error: null }
-      : await database.from('staff_accounts').insert({
-        id, auth_user_id: userId, hospital_id: hospitalId, role: 'admin', full_name: 'Synthetic privileged subject',
+    if (portal === 'hospital') {
+      seedSyntheticHospitalStaff(keys.API_URL, {
+        id, auth_user_id: userId, hospital_id: hospitalId, role, full_name: 'Synthetic privileged subject',
         pin_hash: await hashPin(hospitalPin),
       });
-    expect(created.error).toBeNull();
+    }
     const factor = randomUUID();
     const { secret: factorSecret } = createTotp('Synthetic privileged factor');
     const encrypted = encryptTotp(factorSecret, factor, 'test', key);
@@ -1185,9 +1171,7 @@ describe('Independent privileged actions with signed Supabase identities', () =>
         VALUES ('${factor}','admin','${id}',${fixtureLiteral(encrypted)});
       `);
     } else {
-      expect((await database.from('auth_factors').insert({
-        id: factor, account_id: id, portal, encrypted_secret: encrypted,
-      })).error).toBeNull();
+      seedSyntheticHospitalFactor(keys.API_URL, id, factor, encrypted);
     }
     return {
       id, factor, userId, portal,
@@ -1204,8 +1188,8 @@ describe('Independent privileged actions with signed Supabase identities', () =>
         await database.rpc('invalidate_operator_sessions', { p_account_id: id, p_portal: portal, p_reset_mfa: false });
         if (portal === 'admin') removeSyntheticPlatformOperator(keys.API_URL, id);
         else {
-          await database.from('auth_factors').delete().eq('id', factor);
-          await database.from('staff_accounts').delete().eq('id', id);
+          removeSyntheticHospitalFactor(keys.API_URL, id);
+          policyFixtureSql('DELETE FROM public.staff_accounts WHERE id=' + fixtureLiteral(id));
         }
         await database.auth.admin.deleteUser(userId);
       },
@@ -1621,6 +1605,83 @@ describe('Independent privileged actions with signed Supabase identities', () =>
       await subject.close();
     }
   }, 30_000);
+
+  it('denies legacy staff recovery while preserving ordinary revocation and unrelated signed access', async () => {
+    const actor = await principal('hospital');
+    const subject = await principal('hospital', own, 'receptionist');
+    const unrelated = await principal('hospital', other, 'receptionist');
+    try {
+      const reviewer = await actor.signIn();
+      const signed = await subject.signIn();
+      const unaffected = await unrelated.signIn();
+      const role = (accessToken: string) => asBearer(accessToken).rpc('current_user_role');
+      expect((await role(signed.accessToken)).data).toBe('receptionist');
+      expect((await role(unaffected.accessToken)).data).toBe('receptionist');
+
+      const newHash = await hashPin('49631582');
+      const invitation = issueOpaqueToken();
+      const reset = await database.rpc('reset_hospital_operator', {
+        p_actor_session_hash: hashToken(reviewer.token), p_target_id: subject.id,
+        p_new_hash: newHash, p_invitation_hash: invitation.hash, p_request_id: randomUUID(),
+      });
+      expect(reset.error).toBeNull();
+      expect(reset.data).toBe(false);
+      const onboarding = {
+        p_account_id: subject.id, p_hospital_id: own, p_portal: 'hospital', p_auth_user_id: subject.userId,
+        p_credential_hash: newHash, p_invitation_hash: invitation.hash, p_operator_reference: randomUUID(),
+      };
+      for (const recovery of [false, true]) {
+        const result = await database.rpc('issue_operator_onboarding', { ...onboarding, p_recovery: recovery });
+        expect(result.error).toBeNull();
+        expect(result.data).toBe(false);
+      }
+      expect((await database.from('staff_accounts').update({ pin_hash: newHash }).eq('id', subject.id)).error?.code)
+        .toBe('42501');
+      expect((await database.from('auth_factors').delete().eq('id', subject.factor)).error?.code).toBe('42501');
+      const resetMfa = await database.rpc('invalidate_operator_sessions', {
+        p_account_id: subject.id, p_portal: 'hospital', p_reset_mfa: true,
+      });
+      expect(resetMfa.error).toBeNull();
+      expect(resetMfa.data).toBe(false);
+      expect((await role(signed.accessToken)).data).toBe('receptionist');
+      expect(await auth.getSession(signed.token, 'hospital')).not.toBeNull();
+
+      const link = await database.auth.admin.generateLink({
+        type: 'magiclink', email: 'hospital-' + subject.id + '@staff.ocais.invalid',
+      });
+      expect(link.error).toBeNull();
+      const native = await publicClient().auth.verifyOtp({ token_hash: link.data.properties!.hashed_token, type: 'magiclink' });
+      expect(native.error).toBeNull();
+      expect(native.data.user?.id).toBe(subject.userId);
+      const firstClaims = await publicClient().auth.getClaims(signed.accessToken);
+      const secondClaims = await publicClient().auth.getClaims(native.data.session!.access_token);
+      expect(firstClaims.data?.claims.session_id).toBeTruthy();
+      expect(secondClaims.data?.claims.session_id).toBeTruthy();
+      expect(secondClaims.data?.claims.session_id).not.toBe(firstClaims.data?.claims.session_id);
+
+      const pending = await auth.beginOperatorChallenge('hospital', subject.id, hospitalPin, '192.0.2.153');
+      expect(pending).toBeTruthy();
+      expect(await auth.revokeOperatorSessions(subject.id, 'hospital')).toBe(true);
+      expect(await auth.getSession(signed.token, 'hospital')).toBeNull();
+      expect((await role(signed.accessToken)).data).toBeNull();
+      expect((await role(unaffected.accessToken)).data).toBe('receptionist');
+      expect(await auth.completeOperatorChallenge('hospital', pending!, subject.nextCode(), '192.0.2.153')).toBeNull();
+      for (const credential of [signed.refreshToken, native.data.session!.refresh_token]) {
+        expect((await publicClient().auth.refreshSession({ refresh_token: credential })).data.session).toBeNull();
+      }
+      const unchanged = await database.from('auth_factors').select('id').eq('id', subject.factor).single();
+      expect(unchanged.data?.id).toBe(subject.factor);
+      const fresh = await subject.signIn(30_000);
+      const freshClaims = await publicClient().auth.getClaims(fresh.accessToken);
+      expect(freshClaims.data?.claims.sub).toBe(subject.userId);
+      expect((await role(fresh.accessToken)).data).toBe('receptionist');
+      expect((await role(signed.accessToken)).data).toBeNull();
+    } finally {
+      await subject.close();
+      await unrelated.close();
+      await actor.close();
+    }
+  }, 45_000);
 
   it('binds an independent scoped decision and revocations, serializes suspension, and contains at zero', async () => {
     const requester = await principal('admin');

@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { loadPortalSession, loadStaffContexts, staffContextVersion, type HumanPortal } from './portal-auth';
 import { StaffSession } from './staff-session';
 import { SignOut } from './sign-out';
-import { HospitalRecovery, PatientMfaSettings } from './security-settings';
+import { PatientMfaSettings } from './security-settings';
 import { AuthLanguagePicker, LocalizedText } from './auth-localization';
 import { StaffContextSwitcher } from './staff-context-switcher';
 
@@ -27,7 +27,6 @@ export async function PortalDashboard({ portal }: { portal: HumanPortal }) {
     <h1 className="mt-10 text-3xl font-semibold tracking-tight"><LocalizedText value={headings[current.session.identity.role]} /></h1>
     {staffContexts.length > 0 && <StaffContextSwitcher contexts={staffContexts} />}
     {current.session.identity.role === 'patient' && <PatientMfaSettings />}
-    {current.session.identity.role === 'admin' && <HospitalRecovery />}
   </>;
   return (
     <main className="min-h-screen bg-slate-50 px-5 py-8 text-slate-950 sm:px-10 sm:py-12">

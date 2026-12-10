@@ -4,6 +4,6 @@ Doctors, receptionists and hospital administrators use the hospital portal. The 
 
 A returning user receives an opaque five-minute TOTP challenge. A new user must supply both the initial PIN and a single-use, account- and credential-version-bound invitation. The enrollment factor is encrypted until the submitted authenticator code has been validated and the session-binding transaction commits.
 
-An eligible hospital administrator with a current session less than five minutes old must confirm their PIN before resetting another active staff account in the same hospital. Reset actions rotate the target credential version, revoke sessions, clear challenges and record an audit event. An MFA reset issues a fresh invitation for delivery through the hospital's approved channel.
+The temporary single-actor Hospital PIN and MFA resets are retired in Phase 5D.5. First enrollment is not recovery, and the compatibility command refuses an already-issued or canonical staff account. Independent recovery remains disabled pending a supported exact-subject native session invalidation contract; see the [staff recovery contract](./V2_STAFF_CREDENTIAL_RECOVERY_CONTRACT.md). Ordinary login, logout and independently authorized incident suspension remain separate.
 
-Hospital sessions are limited to eight hours with a 15-minute inactivity limit. Role-specific dashboard entry is authenticated server-side.
+New Hospital sessions have a 16-hour absolute lifetime and a 120-minute idle timeout; legacy sessions retain their original versioned clocks. Recent MFA for Hospital approval is five minutes. Role-specific dashboard entry is authenticated server-side.

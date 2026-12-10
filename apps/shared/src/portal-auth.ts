@@ -4,7 +4,7 @@ import QRCode from 'qrcode';
 import { isId } from '@ocaise/auth';
 import {
   clearCookieOptions, cookieOptions, createAuthService, createPatientPortal, createPatientRecovery, createPortalSessionStore,
-  allowAuthAttempt, hashPin, hashToken, issueOpaqueToken, platformEnrollment, readAuthRequest, readSessionToken, requestIp, verifyPin, type CookieTransport,
+  allowAuthAttempt, hashToken, platformEnrollment, readAuthRequest, readSessionToken, requestIp, type CookieTransport,
 } from '@ocaise/auth/server';
 import { createIsolatedAuthClient, getServerClient } from '@ocaise/database';
 import type { StaffContextOption } from './staff-context-switcher';
@@ -392,27 +392,6 @@ export async function portalAuthPost(request: Request, portal: HumanPortal) {
         return response({ error: 'We could not create this profile. Contact the hospital if you have an existing record.' }, 409);
       }
       return denied();
-    }
-
-    if (portal === 'hospital' && (input.action === 'reset-pin' || input.action === 'reset-mfa')) {
-      if (!sessionToken || !isId(input.target) || typeof input.confirmation !== 'string') return denied();
-      const active = await store.get(sessionToken, portal);
-      if (!active || active === 'refreshing' || active.session.identity.role !== 'admin' ||
-          Date.now() - active.session.authenticatedAt >= 300_000) return denied();
-      const actor = active.session.identity;
-      if (!await allowAuthAttempt(db, rateKey, 'pin', actor.staffId, ip)) return denied();
-      const { error, data } = await db.from('staff_accounts').select('pin_hash').eq('id', actor.staffId)
-        .is('disabled_at', null).is('deleted_at', null).maybeSingle();
-      if (error || !await verifyPin(input.confirmation, data?.pin_hash)) return denied();
-      const invitation = input.action === 'reset-mfa' ? issueOpaqueToken() : null;
-      const nextHash = input.action === 'reset-pin' ? await hashPin(input.newPin).catch(() => null) : null;
-      if (!invitation && !nextHash) return response({ error: 'Choose a stronger 8–16 digit PIN.' }, 400);
-      const reset = await db.rpc('reset_hospital_operator', {
-        p_actor_session_hash: hashToken(sessionToken), p_target_id: input.target, p_new_hash: nextHash,
-        p_invitation_hash: invitation?.hash ?? null, p_request_id: randomUUID(),
-      });
-      if (reset.error || reset.data !== true) return denied();
-      return response(invitation ? { invitation: invitation.value } : { recovered: true });
     }
 
     if (input.action === 'begin' && isId(input.account) && typeof input.credential === 'string' && input.credential.length <= 512) {

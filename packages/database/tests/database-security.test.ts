@@ -122,16 +122,31 @@ it('keeps patient recovery decisions and evidence private and requires recovery 
   expect(result.split(/\r?\n/u)).toEqual(['3','3','t']);
 });
 
-it('uses the private legacy credential target fence for both reset paths', async () => {
+it('retires both legacy credential reset RPCs without exposing private routines', async () => {
   const result = await query(`
-    SELECT position('ocais_private.lock_legacy_reset_target' IN pg_get_functiondef(
-      'public.reset_hospital_operator(text,uuid,text,text,uuid)'::regprocedure)) > 0;
-    SELECT position('ocais_private.invalidate_operator_sessions' IN pg_get_functiondef(
-      'public.invalidate_operator_sessions(uuid,text,boolean)'::regprocedure)) > 0
-      AND position('ocais_private.lock_legacy_reset_target' IN pg_get_functiondef(
-        'ocais_private.invalidate_operator_sessions(uuid,text,boolean)'::regprocedure)) > 0;
+    BEGIN;
+    SELECT NOT has_schema_privilege('service_role','ocais_private','USAGE')
+      AND NOT has_function_privilege('service_role','ocais_private.invalidate_operator_sessions(uuid,text,boolean)','EXECUTE')
+      AND NOT has_function_privilege('service_role','ocais_private.issue_operator_onboarding(uuid,text,uuid,uuid,text,text,uuid,boolean)','EXECUTE');
+    SET LOCAL ROLE service_role;
+    SELECT public.reset_hospital_operator(NULL,'${hospitalA.adminId}',NULL,NULL,NULL) = false;
+    SELECT public.invalidate_operator_sessions('${hospitalA.adminId}','hospital',true) = false;
+    ROLLBACK;
   `);
-  expect(result.split(/\r?\n/u)).toEqual(['t', 't']);
+  expect(result.split(/\r?\n/u)).toEqual(['t','t','t']);
+});
+
+it('requires governed writes for staff credential recovery artifacts', async () => {
+  const result = await query(`
+    SELECT NOT has_table_privilege('service_role', 'public.auth_operator_invitations', 'INSERT,UPDATE,TRUNCATE');
+    SELECT NOT has_column_privilege('service_role', 'public.auth_challenges', 'encrypted_factor', 'INSERT,UPDATE')
+      AND has_column_privilege('service_role', 'public.auth_challenges', 'token_hash', 'INSERT');
+    SELECT EXISTS (
+      SELECT 1 FROM pg_trigger WHERE tgname='protect_staff_credentials'
+        AND tgrelid='public.staff_accounts'::regclass AND tgenabled='O'
+    );
+  `);
+  expect(result.split(/\r?\n/u)).toEqual(['t','t','t']);
 });
 
 it('keeps privileged approvals private and limits suspension operations to the backend', async () => {

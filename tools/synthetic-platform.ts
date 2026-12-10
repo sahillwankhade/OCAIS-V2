@@ -10,8 +10,10 @@ export function fixtureLiteral(value: string) {
 
 function syntheticSqlCommand(api: string, sql: string) {
   const container = process.env.OCAIS_TEST_PSQL_CONTAINER;
-  if (container ? container !== 'supabase_db_ocais-phase5c2-proof-17af2c3d' || api !== 'http://127.0.0.1:57321'
-    : !process.env.CI || api !== 'http://127.0.0.1:54321') {
+  const localFixture = (api === 'http://127.0.0.1:57321' && container === 'supabase_db_ocais-phase5c2-proof-17af2c3d')
+    || (api === 'http://127.0.0.1:59321' && container === 'supabase_db_ocais-phase5d5-proof-7e48b0c')
+    || (api === 'http://127.0.0.1:59421' && container === 'supabase_db_ocais-phase5d5-final-7e48b0c');
+  if (container ? !localFixture : !process.env.CI || api !== 'http://127.0.0.1:54321') {
     throw new Error('Expected the authorized synthetic authentication fixture');
   }
   const psql = ['-XqAtw', '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose', '-c', sql];
@@ -72,5 +74,37 @@ export function removeSyntheticPlatformOperator(api: string, account: string) {
   syntheticAuthSql(api, `
     DELETE FROM public.auth_factors WHERE portal='admin' AND account_id=${fixtureLiteral(account)};
     DELETE FROM public.platform_operators WHERE id=${fixtureLiteral(account)};
+  `);
+}
+
+type SyntheticStaffAccount = {
+  id: string;
+  hospital_id: string;
+  auth_user_id: string;
+  full_name: string;
+  role: 'doctor' | 'receptionist' | 'admin';
+  pin_hash: string;
+  doctor_id?: string | null;
+};
+
+export function seedSyntheticHospitalStaff(api: string, account: SyntheticStaffAccount) {
+  const doctor = account.doctor_id ? fixtureLiteral(account.doctor_id) : 'NULL';
+  syntheticAuthSql(api, `
+    INSERT INTO public.staff_accounts(id,hospital_id,auth_user_id,full_name,role,pin_hash,doctor_id)
+    VALUES (${fixtureLiteral(account.id)},${fixtureLiteral(account.hospital_id)},${fixtureLiteral(account.auth_user_id)},
+      ${fixtureLiteral(account.full_name)},${fixtureLiteral(account.role)},${fixtureLiteral(account.pin_hash)},${doctor});
+  `);
+}
+
+export function seedSyntheticHospitalFactor(api: string, account: string, id: string, encrypted: string) {
+  syntheticAuthSql(api, `
+    INSERT INTO public.auth_factors(id,portal,account_id,encrypted_secret)
+    VALUES (${fixtureLiteral(id)},'hospital',${fixtureLiteral(account)},${fixtureLiteral(encrypted)});
+  `);
+}
+
+export function removeSyntheticHospitalFactor(api: string, account: string) {
+  syntheticAuthSql(api, `
+    DELETE FROM public.auth_factors WHERE portal='hospital' AND account_id=${fixtureLiteral(account)};
   `);
 }

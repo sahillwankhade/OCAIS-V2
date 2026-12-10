@@ -27,6 +27,15 @@ export async function provisionOperator(database: SupabaseClient, input: Provisi
   if (input.portal !== 'hospital' || !isId(input.accountId) || !isId(input.operatorReference) ||
       !isId(input.hospitalId)) throw new Error('Invalid Hospital provisioning request');
   const id = input.accountId.toLowerCase();
+  const [account, canonical] = await Promise.all([
+    database.from('staff_accounts').select('id').eq('id', id).eq('hospital_id', input.hospitalId)
+      .is('auth_user_id', null).eq('pin_hash', 'pending_phase_5')
+      .is('disabled_at', null).is('deleted_at', null).maybeSingle(),
+    database.from('staff_identities').select('staff_id').eq('staff_id', id).maybeSingle(),
+  ]);
+  if (account.error || canonical.error || !account.data || canonical.data) {
+    throw new Error('Initial Hospital enrollment is unavailable');
+  }
   const credential = await hashPin(input.credential);
   const lookup = { p_account_id: id, p_portal: input.portal };
   let principal = await database.rpc('lookup_reserved_principal', lookup);

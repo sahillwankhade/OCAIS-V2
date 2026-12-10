@@ -14,7 +14,7 @@ The three human portals expose an independent /api/auth boundary. JSON POSTs req
 | Hospital | POST begin | Hospital, role, staff ID, PIN and optional authorized invitation. |
 | Admin | POST begin | Platform ID and password. Approved account enrollment is a separate exchange. |
 | Hospital and admin | POST verify-mfa | Six-digit code and portal challenge cookie. |
-| Hospital | POST reset-pin or reset-mfa | Recent administrator session, administrator PIN and target staff ID, plus a new PIN for PIN reset. |
+| Hospital | POST reset-pin or reset-mfa (retired) | Generic denial. No PIN/factor change, session mutation or recovery invitation. No replacement staff recovery endpoint is exposed; see the [staff recovery contract](./V2_STAFF_CREDENTIAL_RECOVERY_CONTRACT.md). |
 | All three | GET /api/auth | Returns the verified application session view. Provider tokens are kept server-side. |
 | All three | POST logout | Revokes the portal session and clears the matching cookie. |
 

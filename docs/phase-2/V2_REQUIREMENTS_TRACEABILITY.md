@@ -22,7 +22,7 @@ See the [approved decisions](../phase-5/V2_PHASE_5D_OWNER_DECISIONS.md) and [loc
 
 | Requirement | 5D.2 implementation and remaining scope |
 | --- | --- |
-| SES-04, HA-01 | Authoritative Hospital-local reset denial for Administrator and canonical targets. Limited unmapped Doctor/Receptionist compatibility remains until 5D.5; patient assisted recovery and exact historical association are 5D.4. |
+| SES-04, HA-01 | Authoritative Hospital-local reset denial for Administrator and canonical targets. 5D.2 temporarily retained unmapped Doctor/Receptionist resets; 5D.5 retires them. Patient assisted recovery and exact historical disposition remain separate. |
 | RBA-04, SA-01, D04 | Fixed, private operator suspension decisions, independently verified scoped actors, proof/version expiry, single execution and serialized last-eligible checks. Separate one-way authorized containment. Full operator provisioning and offline continuity remain 5D.3. |
 | GLB-03, RBA-01/03 | Existing native and application binding, station leases and per-snapshot authorization govern access cutoff. No new money/clinical authority, customer evidence intake or hosted rollout. |
 
@@ -48,6 +48,14 @@ See the [patient recovery contract](../phase-5/V2_PATIENT_AUTHENTICATION.md#staf
 | SES-01, SES-04, GLB-03 | Durable recovery hold, old-binding and refresh invalidation, one-use exchange and fresh ordinary login. No intermediate protected access. Production evidence, delivery and custody are not represented by local verification. |
 
 **5D.4V2 status — PAT-01, SES-03/04, RBA-01/04, NOT-01:** The [blocker report](../phase-5/PHASE_5D_4V2_BLOCKER_RESOLUTION_REPORT.md) distinguishes supported JWT-bound native revocation from a proposed but unapproved [durable OCAIS cutoff](../phase-5/V2_PATIENT_RECOVERY_ALTERNATIVE_SECURITY_DECISION.md). No credential-preserving public revoke-by-ID operation was established without a target JWT. Both contact-changing paths stay disabled. The [MSG91 setup guide](../phase-5/V2_MSG91_OWNER_SETUP_GUIDE.md) and [bounded live proposal](../phase-5/V2_MSG91_CONTROLLED_LIVE_TEST_PLAN.md) are owner-readiness evidence only; live Widget, delivery and trusted dispatch are not verified. No architecture, requirements or authorization policy was changed.
+
+## Phase 5D.5 boundary
+
+| Trace | Implementation and required future evidence |
+| --- | --- |
+| SES-04, HA-01, DOC-01, REC-01, RBA-04, D04/D05-C | [5D.5](../phase-5/PHASE_5D_5_COMPLETION_REPORT.md) retires temporary single-actor Hospital PIN/MFA reset and restricts initial enrollment against rebinding. No independent recovery execution, intake or appeal endpoint is enabled. Verify local whole-credential eligibility and distinct Hospital authority; require platform authority for Administrator, shared or ambiguous cases. |
+| SES-01/02/04, RBA-01/03, GLB-03 | Preserve existing suspension/continuity, exact signed binding, staff session clocks and scoped protected streams. Native invalidation without an old subject JWT cannot be inferred from application denial or the local Auth row cleanup. See the [security review](../phase-5/PHASE_5D_5_SECURITY_REVIEW.md). |
+| PAT-01, SES-03/04, NOT-01 | Owner sequencing deferral only: 5D.4C remains gated; neither patient changed-contact action nor live MSG91 is enabled. The original 5D.4C requirements and patient TOTP remain in force. |
 
 ## Controlled hosting amendment (HOST-001 and HOST-002)
 

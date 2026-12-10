@@ -15,7 +15,7 @@ try {
     throw new Error('Provisioning requires isolated localhost Auth, an approved ticket and masked credential input');
   }
   if (values.portal !== 'hospital' || !values.hospital || values.recovery) {
-    throw new Error('The compatibility command supports only Hospital enrollment');
+    throw new Error('The compatibility command supports only initial Hospital enrollment');
   }
   let credential = '';
   process.stdin.setEncoding('utf8');
