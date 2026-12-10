@@ -577,9 +577,35 @@ for (const account of staff) {
       expect((await page.request.post(hospital + '/api/auth', { headers, data: recovery })).status()).toBe(401);
     }
     const cookie = (await page.context().cookies(hospital)).find((item) => item.name === 'ocais-local-hospital')!;
-    const live = await openLive(hospital + '/api/live', { Cookie: cookie.name + '=' + cookie.value });
+    const liveHeaders = { Cookie: cookie.name + '=' + cookie.value };
+    const live = await openLive(hospital + '/api/live', liveHeaders);
     try {
       expect(await live.next()).toMatchObject({ type: 'snapshot', sequence: 1 });
+      if (account.role === 'receptionist') {
+        const clocks = () => database.from('app_sessions').select('last_active_at, expires_at, created_at')
+          .eq('token_hash', hashToken(cookie.value)).single();
+        const before = await clocks();
+        expect(before.error).toBeNull();
+        const peers = await Promise.allSettled([
+          openLive(hospital + '/api/live', liveHeaders),
+          openLive(hospital + '/api/live', liveHeaders),
+        ]);
+        const opened = peers.flatMap((result) => result.status === 'fulfilled' ? [result.value] : []);
+        try {
+          expect(opened).toHaveLength(2);
+          for (const peer of opened) expect(await peer.next()).toMatchObject({ type: 'snapshot', sequence: 1 });
+          const [disconnecting, surviving] = opened;
+          disconnecting!.close();
+          await expect(disconnecting!.next()).rejects.toThrow();
+          expect(await surviving!.next()).toMatchObject({ type: 'snapshot', sequence: 2 });
+          expect(await live.next()).toMatchObject({ type: 'snapshot', sequence: 2 });
+          const after = await clocks();
+          expect(after.error).toBeNull();
+          expect(after.data).toEqual(before.data);
+        } finally {
+          for (const peer of opened) peer.close();
+        }
+      }
       await page.getByRole('button', { name: 'Sign out', exact: true }).click();
       await expect(page).toHaveURL(hospital + '/login');
       await expectLiveCutoff(live);
