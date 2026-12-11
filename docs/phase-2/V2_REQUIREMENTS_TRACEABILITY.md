@@ -73,6 +73,13 @@ See the [patient recovery contract](../phase-5/V2_PATIENT_AUTHENTICATION.md#staf
 | RBA-01–04, SEC-A/B/C, R18–R22 | [Matrix](../phase-5/V2_PHASE_5D_R01_R22_ACCEPTANCE_MATRIX.md) records local RLS, key/rate, evidence, active Hospital/Display and station cutoffs plus inherited closed restore drill. No hosted native restore, operational custody, or durable history from a synthetic result. |
 | NOT-01, PAT-01, SES-04 | MSG91 WhatsApp-first and explicit SMS remain the approved direction, not live evidence. [Blocked action and release criteria](../phase-5/V2_AUTHENTICATION_SECURITY_BLOCKER_REGISTER.md) and [Phase 5E prerequisites](../phase-5/V2_PHASE_5E_HOSTED_VERIFICATION_PREREQUISITES.md) are separate from local/CI results. |
 
+## Phase 5E.1 read-only development baseline
+
+| Trace | Evidence and retained release gate |
+| --- | --- |
+| SES-01–04, PAT-01, HA-01, D04/D05 | [Managed Auth preflight](../phase-5/V2_MANAGED_AUTH_COMPATIBILITY_PREFLIGHT.md): exact target, native catalog and public key observation only. No managed session/refresh/trigger contract or supported missing-target-JWT revocation established; patient and independent staff recovery gates unchanged. |
+| GLB-03, RBA-01–04, SEC-A/B/C, NOT-01 | [Stage-12 applied/pending comparison](../phase-5/V2_HOSTED_LOCAL_MIGRATION_COMPARISON.md) and [Security Advisor](../phase-5/V2_HOSTED_SECURITY_ADVISOR_PREFLIGHT.md) are read-only. No tested hosted DB/Auth/Storage restore, durable independent history, signed runtime or live MSG91. [B01–B10](../phase-5/V2_AUTHENTICATION_SECURITY_BLOCKER_REGISTER.md) remain open. |
+
 ## Controlled hosting amendment (HOST-001 and HOST-002)
 
 [HOST-001](./HOST_001_ARCHITECTURE_AMENDMENT.md) records the owner selection of Hostinger and the proposed five-origin topology. [HOST-002](../phase-3/HOST_002_INFRASTRUCTURE_COMPATIBILITY_AUDIT.md) establishes repository compatibility findings and local regression evidence, not hosted acceptance. No change to the 17 specification IDs, six registration groups, 19 approved additional features, ₹20 model or accepted Phase 5 decisions.

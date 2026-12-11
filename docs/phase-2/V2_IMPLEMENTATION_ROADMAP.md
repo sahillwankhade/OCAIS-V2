@@ -27,6 +27,8 @@
 
 [Phase 5D.7](../phase-5/PHASE_5D_7_INTEGRATED_VERIFICATION_REPORT.md) integrates fresh local evidence against [R01–R22](../phase-5/V2_PHASE_5D_R01_R22_ACCEPTANCE_MATRIX.md). [Conditional closure](../phase-5/PHASE_5D_SECURITY_CLOSURE_REPORT.md) leaves Phase 5D partial and Phase 5 hosted/production not ready. 5D.4C remains deferred; 5D.5/5D.6 remain partial; native exact-subject revocation, live MSG91, native restore release, independent post-backup history and production custody remain open in the [blocker register](../phase-5/V2_AUTHENTICATION_SECURITY_BLOCKER_REGISTER.md). [5E prerequisites](../phase-5/V2_PHASE_5E_HOSTED_VERIFICATION_PREREQUISITES.md) are preparation, not authorization or execution.
 
+[Phase 5E.1](../phase-5/PHASE_5E_1_HOSTED_PREFLIGHT_REPORT.md) verifies read-only development identity, the 12 applied/16 pending ledger, stage-12 catalog and Advisor baseline; preflight remains partial because hosted Auth and Data API settings were not verified. Managed Auth compatibility is not verified; hosted migration and production readiness are **not ready**. The [risk register](../phase-5/V2_HOSTED_MIGRATION_RISK_REGISTER.md) and [B01–B10](../phase-5/V2_AUTHENTICATION_SECURITY_BLOCKER_REGISTER.md) govern future work. Phase 5D remains partial, and 5E.2 requires separate owner authorization.
+
 ## Phase 6 — UI recreation and enhancement
 
 Plan states and fixtures honestly; UI may not authorize, simulate real production success, or bypass the future protected APIs.

@@ -9,7 +9,7 @@
 | B03 | Stale native Auth restore reconciliation and Auth/Storage restore: release blocked. |
 | B04 | Durable independent post-backup security history: release blocked. |
 | B05 | Production key, backup, evidence and operational custody decisions: outstanding. |
-| B06 | Managed Supabase compatibility and exact hosted migration baseline: not verified. |
+| B06 | Hosted migration baseline verified read-only; managed Auth compatibility and migration readiness remain unverified. |
 | B07 | Independently staffed operations, recovery procedures and complete proof classes: incomplete. |
 | B08 | Exact historical association and privacy gates: disposition only. |
 | B09 | Hosted authorization, transport and operational readiness: not executed. |
@@ -30,7 +30,7 @@
 ## B03 — Native restoration reconciliation
 
 - **Risk and containment:** An older dump can retain native authority despite application fences. The isolated restore remains stopped, with no ingress or port mappings. No SQL-only or app-only release.
-- **Available evidence:** The [5D.6 drill](./V2_ISOLATED_BACKUP_RESTORE_DRILL_REPORT.md) restored PostgreSQL, reconciled the tested application cutoffs and left a stale Auth session row. 5D.7 checked its ciphertext digest, release assertions and target isolation without reopening it. Ephemeral keys are gone; the artifact is not a reusable production backup.
+- **Available evidence:** The [5D.6 drill](./V2_ISOLATED_BACKUP_RESTORE_DRILL_REPORT.md) restored PostgreSQL, reconciled the tested application cutoffs and left a stale Auth session row. 5D.7 checked its ciphertext digest, release assertions and target isolation without reopening it. Ephemeral keys are gone; the artifact is not a reusable production backup. The [5E.1 physical backup listing](./V2_HOSTED_SUPABASE_BASELINE_INVENTORY.md#backup-availability-and-release-boundary) returned none with PITR disabled; the isolated stale target is still offline. This does not establish current hosted native, object or application restoration.
 - **To close:** Provider-supported Auth reconciliation, an approved isolated hosted Auth/database and Storage object restore, stale bearer and refresh denial, and verified current controls before opening ingress. Provider and owner must approve a same-environment method and evidence. Both this item and B04 must pass; B05/B06 custody and compatibility are independent prerequisites.
 
 ## B04 — Durable independent post-backup security history
@@ -47,8 +47,8 @@
 
 ## B06 — Managed Auth and hosted migration compatibility
 
-- **Risk and containment:** Managed ownership, grants, API and native session behavior may differ from local GoTrue/PostgreSQL. The exact hosted project, active ledger, drift, and pending set were not verified. Do not link, apply migrations or broaden grants.
-- **Available evidence:** 28 accepted local migrations; fresh/forward effective catalog and type evidence in the [integrated report](./PHASE_5D_7_INTEGRATED_VERIFICATION_REPORT.md). Current native binding and existing cleanup depend on provider-managed relations. This is distinct from the unsupported missing-JWT revoker (B01).
+- **Risk and containment:** Managed ownership, grants, API and native session behavior may differ from local GoTrue/PostgreSQL. 5E.1 confirmed the authorized development project and 12/28 ledger, but managed support, safe future execution and tested recovery remain unverified. Do not change the linked project, apply migrations or broaden grants.
+- **Available evidence:** [5E.1 read-only preflight](./PHASE_5E_1_HOSTED_PREFLIGHT_REPORT.md) verified the exact project, stage-12 comparison and 16 pending migrations, and found real managed/default ACL differences. [Managed Auth metadata](./V2_MANAGED_AUTH_COMPATIBILITY_PREFLIGHT.md) establishes native object/role presence, not support for existing trigger, lock and cleanup semantics. [5D.7](./PHASE_5D_7_INTEGRATED_VERIFICATION_REPORT.md) still supplies only local signed/forward evidence. B06 remains open and distinct from B01.
 - **To close:** Owner approves exact nonproduction project, allowed access and pinned source. Obtain supported managed compatibility for *existing* native dependencies; verify actual Auth API, roles, ownership and RLS/ACLs, and compare current/pending migration IDs. Address drift and test backup/abort before considering any separately approved application. Follow the [5E prerequisites](./V2_PHASE_5E_HOSTED_VERIFICATION_PREREQUISITES.md); B03–B05 and B09 govern restore/release.
 
 ## B07 — Human recovery, provisioning and appeals
@@ -66,7 +66,7 @@
 ## B09 — Hosted operational and ingress proof
 
 - **Risk and containment:** Proxy, origin, provider, signing/cache, transport, logging and environment differences may reopen access or disclose protected data. No hosted auth rollout, Hostinger deployment, provider rotation, purchases or real onboarding.
-- **Available evidence:** Local signed RLS, browser/NDJSON cutoffs, clean final builds and security contracts; [HOST-001](../phase-2/HOST_001_ARCHITECTURE_AMENDMENT.md) and [HOST-002](../phase-3/HOST_002_INFRASTRUCTURE_COMPATIBILITY_AUDIT.md) establish a selected direction, not runtime certification.
+- **Available evidence:** Local signed RLS, browser/NDJSON cutoffs, clean final builds and security contracts; [HOST-001](../phase-2/HOST_001_ARCHITECTURE_AMENDMENT.md) and [HOST-002](../phase-3/HOST_002_INFRASTRUCTURE_COMPATIBILITY_AUDIT.md) establish a selected direction, not runtime certification. The [5E.1 security baseline](./V2_HOSTED_SECURITY_ADVISOR_PREFLIGHT.md) is current catalog and Advisor evidence only. The hosted Data API schema allowlist and deployed enforcement remain unverified.
 - **To close:** Owner-approved staged identity, roles, five HTTPS origins, trusted ingress and proxy buffering, host/runtime and no-cache/negative reconnect checks, genuine hosted signed authorization and Security Advisor review, monitored bounded abuse/incident response and log/APM redaction. Verify multi-replica key/lease behavior, supported managed provider gates and measured capacity as separately authorized. B01–B07 remain required where applicable; no release based on CI or local evidence.
 
 ## B10 — Business authorization foundations are not implemented workflows

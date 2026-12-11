@@ -1,13 +1,13 @@
 # Phase 5E hosted verification prerequisites
 
-**Preparation only — not executed or authorized by Phase 5D.7.** No hosted account, project, database, migration ledger, backup, Advisor, hook, provider setting, DNS, Hostinger service or production credential was accessed or changed in this batch. An existing local success or GitHub check is not permission to apply migrations or onboard patients. Use the [blocker register](./V2_AUTHENTICATION_SECURITY_BLOCKER_REGISTER.md) and [closure report](./PHASE_5D_SECURITY_CLOSURE_REPORT.md).
+**Phase 5E.1 read-only observation is recorded** in the [preflight report](./PHASE_5E_1_HOSTED_PREFLIGHT_REPORT.md). It did not authorize or perform any hosted mutation, migration, backup/restore, Auth runtime, provider configuration, deployment or onboarding. The Phase 5D.7 closure still describes only local verification. See [B01–B10](./V2_AUTHENTICATION_SECURITY_BLOCKER_REGISTER.md); neither local CI nor this inventory confers write or release authority.
 
 ## Pin the intended environment and approval
 
-| Record before starting | Current Phase 5D.7 state and future verification |
+| Record before starting | Phase 5E.1 evidence and future verification |
 | --- | --- |
-| Exact Supabase identity | **Unverified here.** Under separate authorization, record owner, organization, project reference/name, nonproduction environment, region, region-specific service URLs and approved access roles in restricted evidence. Cross-check dashboard/control plane against approved project and isolated client configuration. A historical ref or local URL is not authority. |
-| Exact code and migrations | 28 ordered local migrations at the approved comparison baseline. Hosted applied versions and pending versions are **unknown**. Record exact source/PR head, complete ordered hosted ledger, drift/differences and proposed pending set. Verify checksum/source correspondence where supported, role ownership, extensions and flags; distinguish unknown from pending and from non-applicable. An unexplained item stops the write plan, not the evidence record. |
+| Exact Supabase identity | [Verified read-only](./V2_HOSTED_SUPABASE_BASELINE_INVENTORY.md): OCAIS development project `ocais-v2-dev`, matching `oontjgfpbxsovktrrplg` in `ap-south-1`. Reconfirm before any proposed later action. No other environment, native issuance or Data API access is certified by this identification. |
+| Exact code and migrations | [Verified stage and vectors](./V2_HOSTED_LOCAL_MIGRATION_COMPARISON.md): 12 hosted and 16 pending of 28 accepted files. Reconfirm exact source, ledger/order and same-stage ACL/exposure after any change; unexplained drift, managed dependencies or missing tested recovery stop a write plan. Original raw hosted file checksums are not recorded. |
 | Scope and owner authorization | Record named independent approver, exact project, allowed read/write/provider actions, nonproduction accounts and time/cost/rollback limits. Start with separately scoped read-only identity, inventory and capability evidence if approved; any migration, provider configuration, test messages, restore/release, deployment or production activity requires its own explicit scope. Use no production records or credentials in fixtures. |
 
 ## Managed database and Auth proof
