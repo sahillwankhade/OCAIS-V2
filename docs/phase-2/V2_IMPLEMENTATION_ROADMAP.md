@@ -29,6 +29,8 @@
 
 [Phase 5E.1](../phase-5/PHASE_5E_1_HOSTED_PREFLIGHT_REPORT.md) verifies read-only development identity, the 12 applied/16 pending ledger, stage-12 catalog and Advisor baseline; preflight remains partial because hosted Auth and Data API settings were not verified. Managed Auth compatibility is not verified; hosted migration and production readiness are **not ready**. The [risk register](../phase-5/V2_HOSTED_MIGRATION_RISK_REGISTER.md) and [B01–B10](../phase-5/V2_AUTHENTICATION_SECURITY_BLOCKER_REGISTER.md) govern future work. Phase 5D remains partial, and 5E.2 requires separate owner authorization.
 
+[Phase 5E.2](../phase-5/PHASE_5E_2_COMPATIBILITY_ASSESSMENT_REPORT.md) rehearsed all 28 accepted migrations locally. The observed ACL profile blocks two active server paths despite successful DDL; actual hosted configuration, provider contract, backup and restoration gates remain open. Phase 5D stays partial; hosted migration and production readiness remain **not ready**. Development backup preparation is planned, not started, in the separately authorized [Phase 5E.3 scope](../phase-5/V2_PHASE_5E_3_BACKUP_AND_MIGRATION_PREREQUISITES.md). Production disaster recovery remains a commercial-launch requirement.
+
 ## Phase 6 — UI recreation and enhancement
 
 Plan states and fixtures honestly; UI may not authorize, simulate real production success, or bypass the future protected APIs.

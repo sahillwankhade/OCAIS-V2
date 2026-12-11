@@ -80,6 +80,12 @@ See the [patient recovery contract](../phase-5/V2_PATIENT_AUTHENTICATION.md#staf
 | SES-01–04, PAT-01, HA-01, D04/D05 | [Managed Auth preflight](../phase-5/V2_MANAGED_AUTH_COMPATIBILITY_PREFLIGHT.md): exact target, native catalog and public key observation only. No managed session/refresh/trigger contract or supported missing-target-JWT revocation established; patient and independent staff recovery gates unchanged. |
 | GLB-03, RBA-01–04, SEC-A/B/C, NOT-01 | [Stage-12 applied/pending comparison](../phase-5/V2_HOSTED_LOCAL_MIGRATION_COMPARISON.md) and [Security Advisor](../phase-5/V2_HOSTED_SECURITY_ADVISOR_PREFLIGHT.md) are read-only. No tested hosted DB/Auth/Storage restore, durable independent history, signed runtime or live MSG91. [B01–B10](../phase-5/V2_AUTHENTICATION_SECURITY_BLOCKER_REGISTER.md) remain open. |
 
+## Phase 5E.2 managed compatibility boundary
+
+- **SES-01–04, RBA-01–04, R01–R22:** existing native and application scopes remain unchanged. [Exact stage-12→28 evidence](../phase-5/V2_STAGE_12_TO_28_MIGRATION_REHEARSAL_REPORT.md) is local; [provider support](../phase-5/V2_MANAGED_AUTH_DEPENDENCY_COMPATIBILITY_MATRIX.md) and signed hosted proof remain open.
+- **PAT-01, HA-01, RBA-01–04:** [hosted-like ACL evidence](../phase-5/V2_DATABASE_LEAST_PRIVILEGE_ASSESSMENT.md) shows missing onboarding/audit rights and excess server default/object privileges. Review narrow correction without weakening isolation, authorization, recovery or audit.
+- **NOT-01, restoration and commercial release:** no live dispatch or actual Auth/Data API configuration verification, no backup or stale release. [Development backup prerequisites](../phase-5/V2_PHASE_5E_3_BACKUP_AND_MIGRATION_PREREQUISITES.md) and B01–B10 remain separately gated. No approval to begin follow-up work.
+
 ## Controlled hosting amendment (HOST-001 and HOST-002)
 
 [HOST-001](./HOST_001_ARCHITECTURE_AMENDMENT.md) records the owner selection of Hostinger and the proposed five-origin topology. [HOST-002](../phase-3/HOST_002_INFRASTRUCTURE_COMPATIBILITY_AUDIT.md) establishes repository compatibility findings and local regression evidence, not hosted acceptance. No change to the 17 specification IDs, six registration groups, 19 approved additional features, ₹20 model or accepted Phase 5 decisions.
