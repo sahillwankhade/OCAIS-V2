@@ -767,6 +767,9 @@ isOneToOne: false
 "open_patient_session":
 { Args: { "p_auth_session_id": string,"p_auth_user_id": string,"p_remember": boolean,"p_token_hash": string }; Returns: string
                            },
+"patient_profile_exists_for_subject":
+{ Args: { "p_subject": string }; Returns: boolean
+                           },
 "patient_recovery_otp_destination":
 { Args: { "p_intake_hash": string,"p_invitation_hash": string }; Returns: string
                            },
@@ -790,6 +793,9 @@ isOneToOne: false
                            },
 "read_station_display":
 { Args: { "p_credential": string,"p_device_id": string }; Returns: Json
+                           },
+"record_authentication_audit_event":
+{ Args: { "p_action": string,"p_actor_id": string,"p_hospital_id": string,"p_request_id": string,"p_role": string }; Returns: undefined
                            },
 "record_staff_activity":
 { Args: { "p_token_hash": string }; Returns: boolean

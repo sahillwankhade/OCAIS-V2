@@ -11,7 +11,7 @@
 | A-5E3-05 | Approve custody, off-site location, retention and deletion | Named owner/custodian/alternate, storage provider/controls, retention and destruction policy | Independent reviewer | **PENDING** |
 | A-5E3-06 | Approve RPO/RTO and recovery authority | Measured target period, data-loss tolerance and escalation authority | Operations/security reviewer | **PENDING** |
 | A-5E3-07 | Approve provider-compatibility questions to be sent | Named Supabase plan/support channel and authorized sender | Architecture/security reviewer | **PENDING** |
-| A-5E3-08 | Approve additive ACL correction implementation | Exact migration/RPC scope, application caller changes and regression plan | Independent database/security reviewer | **PENDING** |
+| A-5E3-08 | Approve additive ACL correction implementation | Owner authorized the local Phase 5E.3A migration 29, two caller changes, generated types and regression/CI scope. Hosted execution remains separately gated. | Local database/security verification complete; independent hosted review remains pending | **LOCAL IMPLEMENTATION AUTHORIZED AND VERIFIED; HOSTED APPLY NOT APPROVED** |
 | A-5E3-09 | Approve isolated restoration execution | New target identity, no-ingress proof, restore method and abort authority | Independent restore reviewer | **PENDING** |
 | A-5E3-10 | Approve stale-auth/native reconciliation and post-backup history design | Provider contract, exact-subject revocation/reconciliation evidence, journal authority and durability | Independent security reviewer | **PENDING** |
 | A-5E3-11 | Approve a future hosted migration | Correction, provider confirmation, backup/restore evidence, executor, lock window and failure handling | Independent approver | **PENDING** |
@@ -24,7 +24,7 @@
 - Separate custody for backup encryption, Supabase provider root key and OCAIS application envelope keys.
 - RPO/RTO, maintenance/downtime tolerance, lock/abort thresholds and recovery incident ownership.
 - Whether to use a supported provider clone/branch/physical route, a provider-confirmed managed-schema export, or defer native Auth/Storage backup until a supported route exists.
-- Whether to use action-specific RPC correction or an alternative, with explicit acceptance of the residual direct-table surface if any.
+- Local action-specific RPC implementation is selected and verified; whether to apply migration 29 to a managed environment and under which executor remains an owner/provider decision.
 - Reviewer reassignment, cooldown and operational ownership for security events.
 
 ## Approval handoff rules

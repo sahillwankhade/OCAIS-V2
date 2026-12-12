@@ -9,7 +9,7 @@
 | B03 | Stale native Auth restore reconciliation and Auth/Storage restore: release blocked. |
 | B04 | Durable independent post-backup security history: release blocked. |
 | B05 | Production key, backup, evidence and operational custody decisions: outstanding. |
-| B06 | Hosted migration baseline verified read-only; managed Auth compatibility and migration readiness remain unverified. |
+| B06 | Repository chain is now 29; hosted baseline remains at 12. Managed Auth compatibility and hosted execution remain unverified. |
 | B07 | Independently staffed operations, recovery procedures and complete proof classes: incomplete. |
 | B08 | Exact historical association and privacy gates: disposition only. |
 | B09 | Hosted authorization, transport and operational readiness: not executed. |
@@ -47,13 +47,13 @@
 
 ## B06 — Managed Auth and hosted migration compatibility
 
-- **Risk and containment:** Managed ownership, grants, API and native session behavior may differ from local GoTrue/PostgreSQL. 5E.1 confirmed the authorized development project and 12/28 ledger, but managed support, safe future execution and tested recovery remain unverified. Do not change the linked project, apply migrations or broaden grants.
+- **Risk and containment:** Managed ownership, grants, API and native session behavior may differ from local GoTrue/PostgreSQL. The historical 5E.1 baseline was the authorized development project at 12/28; the repository now has 29 migrations, leaving 17 pending. Managed support, safe future execution and tested recovery remain unverified. Do not change the linked project, apply migrations or broaden grants.
 - **Available evidence:** [5E.1 read-only preflight](./PHASE_5E_1_HOSTED_PREFLIGHT_REPORT.md) verified the exact project, stage-12 comparison and 16 pending migrations, and found real managed/default ACL differences. [Managed Auth metadata](./V2_MANAGED_AUTH_COMPATIBILITY_PREFLIGHT.md) establishes native object/role presence, not support for existing trigger, lock and cleanup semantics. [5D.7](./PHASE_5D_7_INTEGRATED_VERIFICATION_REPORT.md) still supplies only local signed/forward evidence. B06 remains open and distinct from B01.
 - **To close:** Owner approves exact nonproduction project, allowed access and pinned source. Obtain supported managed compatibility for *existing* native dependencies; verify actual Auth API, roles, ownership and RLS/ACLs, and compare current/pending migration IDs. Address drift and test backup/abort before considering any separately approved application. Follow the [5E prerequisites](./V2_PHASE_5E_HOSTED_VERIFICATION_PREREQUISITES.md); B03–B05 and B09 govern restore/release.
 
 **5E.2 evidence; B06 remains open.** Both populated 12→28 replays finished in isolation, but hosted-like defaults deny two active operations: patient onboarding lookup and authentication audit insert. See the [least-privilege assessment](./V2_DATABASE_LEAST_PRIVILEGE_ASSESSMENT.md) and [provider matrix](./V2_MANAGED_AUTH_DEPENDENCY_COMPATIBILITY_MATRIX.md). Separately verify owner/executor, official managed behavior, actual Auth and Data API configuration, corrected signed runtime and backup readiness before proposing a hosted apply. No earlier activation or release requirement was removed.
 
-**5E.3 proposal; B06 remains open.** The [ACL corrective proposal](./V2_HOSTED_ACL_CORRECTIVE_PROPOSAL.md) replaces the two direct table calls with action-specific service-only RPCs and supplies regression gates. It is not a migration change and is not implemented. The [hosted migration checklist](./V2_HOSTED_MIGRATION_EXECUTION_CHECKLIST.md) continues to require provider confirmation, current settings/ACL evidence, backup/restore proof and separate authorization.
+**5E.3A local correction; B06 remains open.** Migration 29 implements two action-specific service-only RPCs and the application callers use them. The [Phase 5E.3A report](./PHASE_5E_3A_ACL_CORRECTION_REPORT.md) records local RED/GREEN, ACL, migration and direct-denial evidence. No hosted migration was applied. The [hosted migration checklist](./V2_HOSTED_MIGRATION_EXECUTION_CHECKLIST.md) still requires provider confirmation, actual settings/ACL evidence, backup/restore proof, an approved executor and separate authorization.
 
 ## B07 — Human recovery, provisioning and appeals
 

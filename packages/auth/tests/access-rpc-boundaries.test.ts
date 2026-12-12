@@ -23,7 +23,7 @@ function accessToken(subject: string, sessionId: string) {
 function patientHarness(profileResult: boolean | null, profileError: unknown = null) {
   const subject = randomUUID();
   const sessionId = randomUUID();
-  const token = 'patient-token-' + randomUUID();
+  const token = randomBytes(32).toString('base64url');
   const hash = hashToken(token)!;
   const key = randomBytes(32);
   const access = accessToken(subject, sessionId);

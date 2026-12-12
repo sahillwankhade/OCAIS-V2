@@ -22,7 +22,8 @@ async function query(sql: string) {
 describe('restricted authentication data access RPCs', () => {
   it('owns and pins both action-specific functions behind service_role only', async () => {
     const rows = await query(`
-      SELECT p.proname, pg_get_userbyid(p.proowner) = trusted.owner, p.prosecdef, p.proconfig,
+      SELECT p.proname, pg_get_userbyid(p.proowner) = trusted.owner, p.prosecdef,
+             coalesce(p.proconfig = ARRAY['search_path=""'], false),
              has_function_privilege('service_role', p.oid, 'EXECUTE'),
              has_function_privilege('anon', p.oid, 'EXECUTE'),
              has_function_privilege('authenticated', p.oid, 'EXECUTE'),
@@ -46,10 +47,28 @@ describe('restricted authentication data access RPCs', () => {
       ORDER BY p.proname;
     `);
     expect(rows.split(/\r?\n/u)).toEqual([
-      'patient_profile_exists_for_subject|t|t|{"search_path=\"\"}|t|f|f|f|f',
-      'record_authentication_audit_event|t|t|{"search_path=\"\"}|t|f|f|f|f',
+      'patient_profile_exists_for_subject|t|t|t|t|f|f|f|f',
+      'record_authentication_audit_event|t|t|t|t|f|f|f|f',
     ]);
-  });
+
+    for (const role of ['anon', 'authenticated', 'authenticator']) {
+      for (const call of [
+        `SELECT public.patient_profile_exists_for_subject(gen_random_uuid());`,
+        `SELECT public.record_authentication_audit_event(
+           'auth_failure','unknown',gen_random_uuid(),NULL,NULL
+         );`,
+      ]) {
+        await expect(query(`
+          BEGIN;
+          SET LOCAL ROLE ${role};
+          ${call}
+          ROLLBACK;
+        `)).rejects.toMatchObject({
+          stderr: expect.stringMatching(/42501: permission denied for function/),
+        });
+      }
+    }
+  }, 30_000);
 
   it('returns only non-deleted existence for the exact subject and fails closed on null', async () => {
     const subject = randomUUID();
@@ -77,15 +96,21 @@ describe('restricted authentication data access RPCs', () => {
     const valid = await query(`
       BEGIN;
       SET LOCAL ROLE service_role;
-      SELECT public.record_authentication_audit_event(
-        'auth_failure','unknown','${requestId}',NULL,NULL
-      ) IS NULL;
+      DO $$
+      BEGIN
+        PERFORM public.record_authentication_audit_event(
+          'auth_failure','unknown','${requestId}',NULL,NULL
+        );
+      END
+      $$;
       RESET ROLE;
-      SELECT count(*), min(entity_type), min(entity_id)=('${requestId}'::uuid), min(user_id) IS NULL, min(hospital_id) IS NULL
+      SELECT count(*), bool_and(entity_type='authentication'),
+             bool_and(entity_id=('${requestId}'::uuid)),
+             bool_and(user_id IS NULL), bool_and(hospital_id IS NULL)
       FROM public.audit_logs WHERE request_id='${requestId}';
       ROLLBACK;
     `);
-    expect(valid).toBe('t|1|authentication|t|t|t');
+    expect(valid).toBe('1|t|t|t|t');
 
     for (const args of [
       "NULL,'unknown',gen_random_uuid(),NULL,NULL",
@@ -103,7 +128,7 @@ describe('restricted authentication data access RPCs', () => {
         stderr: expect.stringMatching(/22023/),
       });
     }
-  });
+  }, 30_000);
 
   it('keeps the original direct table operations denied even when hosted-like service rights are absent', async () => {
     for (const sql of [

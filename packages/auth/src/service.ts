@@ -234,7 +234,14 @@ export function createAuthService(options: AuthOptions) {
     },
 
     async recordAudit(event: AuthAuditEvent) {
-      const { error } = await service.from('audit_logs').insert(authAuditRecord(event));
+      const record = authAuditRecord(event);
+      const { error } = await service.rpc('record_authentication_audit_event', {
+        p_action: record.action,
+        p_role: record.role,
+        p_request_id: record.request_id,
+        p_actor_id: record.user_id ?? undefined,
+        p_hospital_id: record.hospital_id ?? undefined,
+      });
       if (error) throw new Error('Authentication audit write failed');
     },
   };

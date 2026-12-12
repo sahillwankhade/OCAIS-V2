@@ -6,13 +6,13 @@
 
 - [ ] Owner approval names exact project `ocais-v2-dev` (`oontjgfpbxsovktrrplg`), nonproduction/development classification, permitted operation, time window and abort authority.
 - [ ] Independent approver, migration executor, verifier, backup custodian and incident contact are named; no roles are inferred from this document.
-- [ ] Git commit, branch, 28 ordered SQL blobs and 12 hosted versions are pinned. Any unexpected version, source hash, ledger duplicate, branch or linkage stops work.
+- [ ] Git commit, branch, 29 ordered SQL blobs and 12 current hosted versions are pinned. The historical 5E.1 comparison remains 12/28; migration 29 is the current additional pending source. Any unexpected version, source hash, ledger duplicate, branch or linkage stops work.
 - [ ] The current managed plan/region/database/Auth service identity and relevant support confirmations are recorded without secrets.
 - [ ] Actual Auth nonsecret settings and Data API schema/search-path exposure are captured or an owner decision explicitly accepts their remaining unverified status as a blocker.
 
 ## B. Corrective and source prerequisites
 
-- [ ] The two Phase 5E.2 `42501` callers have an approved additive correction proposal or an approved alternative. Do not apply migration 29 merely because DDL can succeed.
+- [ ] The two Phase 5E.2 `42501` callers have an approved additive correction. Migration 29 is implemented and locally verified, but a successful local DDL pass does not authorize hosted application.
 - [ ] Migration 19 and all preceding accepted migrations retain their exact bytes.
 - [ ] Provider confirmation or contracted support evidence covers native `auth.users`/`auth.sessions` primary-key references, custom triggers on Auth-owned tables, exact scoped cleanup, refresh/cascade behavior and the intended executor.
 - [ ] Fresh and populated forward rehearsals include the same ACL/default/owner conditions and the corrected callers; any residual direct service privileges are reviewed.

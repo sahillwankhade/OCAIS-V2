@@ -43,10 +43,12 @@ export function createPatientPortal(options: PortalSessionOptions, store: Return
     if (challenge.data) return { next: 'mfa' as const };
 
     if (!profile) {
-      const { data, error } = await service.from('patients').select('id')
-        .eq('user_id', state.userId).is('deleted_at', null).maybeSingle();
+      const { data, error } = await service.rpc('patient_profile_exists_for_subject', {
+        p_subject: state.userId,
+      });
       if (error) return null;
-      if (!data) return { next: 'profile' as const };
+      if (data === false) return { next: 'profile' as const };
+      if (data !== true) return null;
     }
     const session = issueOpaqueToken();
     const result = await service.rpc('complete_patient_onboarding', {

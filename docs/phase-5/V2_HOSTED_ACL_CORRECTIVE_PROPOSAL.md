@@ -1,6 +1,6 @@
 # Hosted ACL corrective proposal — Phase 5E.3
 
-**Status: proposed only; not authorized or implemented.** The accepted migration chain ends at migration 28. Any correction must be a new additive migration after owner review and provider/ACL confirmation; existing migrations remain byte-for-byte unchanged.
+**Status: locally implemented under Phase 5E.3A; not applied to hosted Supabase.** Migration 29 is additive and existing migrations 1–28 remain byte-for-byte unchanged. Hosted execution still requires the provider, backup/restore, executor, owner and independent-review gates.
 
 ## Findings
 
@@ -87,9 +87,9 @@ GRANT EXECUTE ON FUNCTION public.record_authentication_audit_event(
 ) TO service_role;
 ```
 
-The illustrative SQL is not a committed migration file. A future implementation must use the pinned Supabase migration tool, inspect the current default ACL behavior, verify object owner/qualified names, generate public types only if the schema surface changes, and run Security Advisor after the isolated apply.
+The SQL shape is implemented in [migration 29](../../supabase/migrations/20261212163458_restrict_authentication_data_access_rpcs.sql). Local fresh and populated-forward checks verify the owner, fixed path and effective execution boundary. A managed hosted apply must still use the pinned migration tool, inspect current default ACL behavior, verify the actual executor/owner, regenerate types and run Security Advisor.
 
-## Application changes required later
+## Application changes implemented locally
 
 - In `patient-portal.ts`, call `service.rpc('patient_profile_exists_for_subject', { p_subject: state.userId })` and treat only a boolean `true` as existing. Preserve the current fail-closed behavior on error.
 - In `service.ts`, call `service.rpc('record_authentication_audit_event', { ... })` with the exact existing normalized fields. Keep the existing typed event validation at the application boundary and retain the generic error message.
@@ -107,19 +107,11 @@ GRANT INSERT (action, role, request_id, user_id, hospital_id, entity_type, entit
 
 They would repair the calls with no application edit, but create durable direct Data API table surfaces for a bypass-RLS service principal and do not enforce the authentication event semantics. They are retained as a fallback only if the RPC path is proven incompatible. Full-table grants, RLS disabling, direct `PUBLIC` execution, or restoring local fixture ACLs are not acceptable.
 
-## Required regression and evidence
+## Implemented regression and evidence
 
-Before any future implementation:
+The local regression now covers the missing-call RED state, function uniqueness/path/ownership, effective execution, direct client denial, matching/wrong/null/deleted subjects, the complete accepted audit vocabulary, invalid/null input, fixed audit fields, caller behavior and continued direct-table denial. The populated hosted-like stage-28 fixture was advanced to migration 29 without a data rewrite. See the [Phase 5E.3A report](./PHASE_5E_3A_ACL_CORRECTION_REPORT.md).
 
-1. Add a failing synthetic assertion for both current callers under the hosted-like ACL profile. The signed suite must fail for the missing access, not a fixture credential/transport issue.
-2. Prove accepted migration files remain unchanged; create one new ordered migration after migration 28.
-3. Assert the two functions exist once, have fixed empty search paths, expected owners, and effective execute only for `service_role`.
-4. Assert `PUBLIC`, `anon`, `authenticated` and `authenticator` still cannot execute either function; `service_role` cannot SELECT/INSERT/UPDATE/DELETE the protected tables except through the approved RPC.
-5. Check patient existence for matching, wrong, null, deleted and cross-tenant synthetic subjects; wrong subject must return false/deny and must not expose an ID.
-6. Check audit insert for each accepted action/role class and reject unknown action/role, null request, arbitrary `entity_type`, arbitrary `entity_id`, malformed IDs and client execution.
-7. Verify `authAuditRecord` still validates and redacts; audit failure remains non-secret and observable to the trusted server; no raw record values are logged.
-8. Run DB/RLS/signed Auth, unit/contract, Chromium/transport, smoke, fresh 28+1, populated 12→28+1, generated-type and effective-privilege tests.
-9. Re-run hosted-like ACL comparison after an authorized isolated correction, then Security Advisor. Do not apply to hosted until the [migration checklist](./V2_HOSTED_MIGRATION_EXECUTION_CHECKLIST.md) gates pass.
+Fresh exact-head CI still provides the authoritative Linux signed Auth, Chromium/transport and six-job evidence. Hosted application remains blocked until the [migration checklist](./V2_HOSTED_MIGRATION_EXECUTION_CHECKLIST.md) gates pass.
 
 ## Residual grants
 

@@ -33,6 +33,8 @@
 
 [Phase 5E.3](../phase-5/PHASE_5E_3_BACKUP_PREPARATION_REPORT.md) prepares the development database, native Auth, Storage and isolated-restoration procedures, and proposes a narrow additive RPC correction for the two ACL failures. It does not execute a backup, restore or migration and does not close any provider/custody gate. Native Auth/Storage backup requires provider confirmation; B03/B04 restoration release and B05 custody decisions remain open. Production disaster recovery remains a commercial-launch requirement.
 
+[Phase 5E.3A](../phase-5/PHASE_5E_3A_ACL_CORRECTION_REPORT.md) locally implements migration 29 with two service-only, fixed-path RPCs and updates both server callers without broad grants. Fresh 1→29, hosted-like access, direct-denial, type, lint, audit, build and smoke evidence is recorded. Hosted application, managed-provider execution, backup/restore and production readiness remain **not ready** under B06 and the existing independent gates.
+
 ## Phase 6 — UI recreation and enhancement
 
 Plan states and fixtures honestly; UI may not authorize, simulate real production success, or bypass the future protected APIs.

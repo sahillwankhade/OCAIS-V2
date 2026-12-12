@@ -89,7 +89,7 @@ See the [patient recovery contract](../phase-5/V2_PATIENT_AUTHENTICATION.md#staf
 ## Phase 5E.3 backup and migration preparation
 
 - **RBA-01–04, SEC-01, B03/B05:** the [development backup plan](../phase-5/V2_DEVELOPMENT_DATABASE_BACKUP_PLAN.md), [isolated restore plan](../phase-5/V2_ISOLATED_HOSTED_RESTORE_PLAN.md) and [owner approval register](../phase-5/V2_PHASE_5E_3_OWNER_APPROVAL_REGISTER.md) define scope, encryption/integrity, native Auth/Storage limitations, custody and release gates. No hosted backup or restore has executed.
-- **SES-01–04, HA-01, RBA-01–04, B06:** the [ACL corrective proposal](../phase-5/V2_HOSTED_ACL_CORRECTIVE_PROPOSAL.md) scopes the two demonstrated server permission failures to action-specific service-only RPCs. It is proposed, not implemented; disabled recovery and native revocation requirements remain unchanged.
+- **SES-01–04, HA-01, RBA-01–04, B06:** [Phase 5E.3A](../phase-5/PHASE_5E_3A_ACL_CORRECTION_REPORT.md) implements migration 29 with two action-specific service-only RPCs and updates both callers. Fresh local, populated-forward and direct-denial checks pass; hosted application remains unapproved. Disabled recovery and native revocation requirements remain unchanged.
 - **GLB-03, restoration and commercial release:** the [hosted migration checklist](../phase-5/V2_HOSTED_MIGRATION_EXECUTION_CHECKLIST.md) preserves provider, backup, isolation, executor, signed-runtime and owner gates. Preparation does not authorize a hosted migration or release.
 
 ## Controlled hosting amendment (HOST-001 and HOST-002)
