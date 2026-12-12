@@ -1,6 +1,6 @@
 # OCAIS V2 — master development roadmap
 
-[MASTER-SPEC-001](../V2_REQUIREMENTS.md) defines scope; [traceability](./V2_REQUIREMENTS_TRACEABILITY.md) cross-references acceptance requirements; [authorization and data strategy](./V2_FUTURE_DATA_AND_SECURITY_IMPACT.md) and the [revision report](../V2_REQUIREMENTS_ROADMAP_REVISION_REPORT.md) record gaps and decisions. Future batches are **not started**. A usable UI, local green checks, hosted verification, production release and owner acceptance are different gates.
+[MASTER-SPEC-001](../V2_REQUIREMENTS.md) defines scope; [traceability](./V2_REQUIREMENTS_TRACEABILITY.md) cross-references acceptance requirements; [authorization and data strategy](./V2_FUTURE_DATA_AND_SECURITY_IMPACT.md) and the [revision report](../V2_REQUIREMENTS_ROADMAP_REVISION_REPORT.md) record gaps and decisions. Phase 5E.3C is locally accepted. The owner-approved [roadmap amendment](../phase-5/V2_PHASE_5E_3C_ROADMAP_AMENDMENT_PROPOSAL.md) permits independently eligible local Phase 6 and Phase 7 development while every B01–B10 and hosted release gate remains open. A usable UI, local green checks, hosted verification, production release and owner acceptance remain different gates.
 
 ## Completed foundation
 
@@ -39,13 +39,17 @@
 
 [Phase 5E.3B](../phase-5/PHASE_5E_3B_LEAST_PRIVILEGE_REPORT.md) assesses stage-29 residual service non-DML privileges, public default inheritance and five PUBLIC helper routines. It proposes a smallest forward-only correction but implements none. SU-591012 remains pending; hosted migration and production remain **not ready**.
 
+[Phase 5E.3C](../phase-5/PHASE_5E_3C_RESIDUAL_ACL_CORRECTION.md) locally implements migration 30, removes the confirmed residual non-DML and future-table privileges, and restricts the five legacy routines. Fresh and populated-forward rehearsals, generated-type parity and 165 accepted cases passed in CI run `49010814533`. Hosted provider evidence, hosted application, restore/release gates, B01–B10 and production readiness remain open.
+
 ## Phase 6 — UI recreation and enhancement
+
+**Owner-authorized for independently eligible local development.** Phase 6A completes design preparation; 6B may start only after 6A acceptance. Phase 6 delivery does not authorize, simulate or bypass protected APIs, hosted checks or production release.
 
 Plan states and fixtures honestly; UI may not authorize, simulate real production success, or bypass the future protected APIs.
 
 | Batch | Prerequisites | Deliverable and exit evidence |
 | --- | --- | --- |
-| 6A — V1 visual audit and UX requirements | Approved baseline; historical V1 UI/workflows | Inventory real screens/navigation and weak workflows; reconcile parity, additions and exclusions; present visual direction. |
+| 6A — V1 visual audit and UX requirements | Approved baseline; historical V1 UI/workflows | **Locally accepted delivery:** [visual audit](../phase-6/PHASE_6A_VISUAL_AUDIT.md), [UX requirements](../phase-6/PHASE_6A_UX_REQUIREMENTS.md) and [design direction](../phase-6/PHASE_6A_DESIGN_DIRECTION.md). |
 | 6B — Shared design system | 6A | Typography, colours, spacing, components, layouts, responsive states, loading/empty/errors, accessible feedback and interaction patterns. Verify shared components and tokens across sizes. |
 | 6C — Patient portal | 6B; 5C ownership contracts | Auth, patient/family profiles, discovery, favourites/card, same-day checkout, Virtual Waiting Room, history, follow-ups, preferences and Senior Citizen Mode. Verify owner/no-smartphone alternatives and unchanged security confirmations. |
 | 6D — Hospital portal | 6B; 5C tenant and role switching | Separate Administrator/Doctor/Receptionist views; staff, attendance/leave, scheduling, walk-ins/assistance/cash, consultations and reports. Verify role transitions do not retain stale state. |
@@ -55,6 +59,8 @@ Plan states and fixtures honestly; UI may not authorize, simulate real productio
 | 6H — UI verification and approval | 6G | Impeccable design review and Playwright visual/functional regression; review responsiveness, accessible navigation and no fake production behavior; owner approval. |
 
 ## Phase 7 — Complete business features
+
+Independently eligible local design and implementation may proceed under the owner-approved amendment. Phase 7 dependencies, acceptance evidence, ₹20 model, data/privacy rules and B01–B10 release gates are unchanged; local implementation is not hosted or production acceptance.
 
 | Batch | Prerequisites | Deliverable and exit evidence |
 | --- | --- | --- |

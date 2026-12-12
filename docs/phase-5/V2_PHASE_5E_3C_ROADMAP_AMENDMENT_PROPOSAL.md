@@ -1,10 +1,13 @@
-# Phase 5E.3C roadmap amendment proposal
+# Phase 5E.3C roadmap amendment
 
-## Proposed amendment
+**Owner approved.** Phase 5 remains partial, and no hosted or production
+readiness is implied.
 
-Permit independently eligible local UI and business-development work to proceed
-after Phase 5E.3C is accepted, without representing the application as hosted
-release ready.
+## Approved amendment
+
+Independently eligible local Phase 6 and Phase 7 development may proceed after
+Phase 5E.3C was locally accepted with migration 30 and 165 passing regression
+cases. Phase 6A is the current design-preparation batch.
 
 Work is independently eligible only when all of the following hold:
 
@@ -12,8 +15,8 @@ Work is independently eligible only when all of the following hold:
   credentials.
 - It does not weaken migrations 1–30, RLS, least-privilege ACLs or authentication
   boundaries.
-- It does not implement Phase 6 or resolve a B01–B10 release blocker by
-  assumption.
+- It does not claim completion, hosted verification, production acceptance or
+  resolution of B01–B10 unless separate evidence and authorization exist.
 - It retains the six CI gates and adds tests proportional to its changes.
 
 ## Unchanged gates

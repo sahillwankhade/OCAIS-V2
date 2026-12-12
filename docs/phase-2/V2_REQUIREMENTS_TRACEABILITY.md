@@ -92,7 +92,14 @@ See the [patient recovery contract](../phase-5/V2_PATIENT_AUTHENTICATION.md#staf
 - **SES-01–04, HA-01, RBA-01–04, B06:** [Phase 5E.3A](../phase-5/PHASE_5E_3A_ACL_CORRECTION_REPORT.md) implements migration 29 with two action-specific service-only RPCs and updates both callers. Fresh local, populated-forward and direct-denial checks pass; hosted application remains unapproved. Disabled recovery and native revocation requirements remain unchanged.
 - **PAT-01, HA-01, RBA-01–04:** [Phase 5E.3A-R](../phase-5/PHASE_5E_3A_R_TRANSPORT_CORRECTION_REPORT.md) verifies all four nullable audit identifier combinations through the pinned SDK and local PostgREST. Explicit null preserves correlation and nullable fields without migration or authorization changes; hosted evidence remains pending.
 - **SES-01–04, HA-01, RBA-01–04, B06:** [Phase 5E.3B](../phase-5/PHASE_5E_3B_LEAST_PRIVILEGE_REPORT.md) isolates residual service non-DML privileges on 26 tables, broad public default inheritance and five PUBLIC helper routines. The [forward correction](../phase-5/V2_RESIDUAL_ACL_CORRECTIVE_PROPOSAL.md) is proposed only; SU-591012 and hosted verification remain pending.
+- **GLB-01, GLB-03, SES-01–04, HA-01, RBA-01–04, B06:** [Phase 5E.3C](../phase-5/PHASE_5E_3C_RESIDUAL_ACL_CORRECTION.md) locally implements migration 30 and records fresh/populated forward evidence, ordinary/hosted-like ACL checks, generated-type parity and 165 passing cases in accepted CI. Migration 30 and the six gates are preserved; SU-591012, hosted application, restoration and production acceptance remain open.
 - **GLB-03, restoration and commercial release:** the [hosted migration checklist](../phase-5/V2_HOSTED_MIGRATION_EXECUTION_CHECKLIST.md) preserves provider, backup, isolation, executor, signed-runtime and owner gates. Preparation does not authorize a hosted migration or release.
+
+## Phase 6–7 local-development amendment
+
+The owner approved the [Phase 5E.3C roadmap amendment](../phase-5/V2_PHASE_5E_3C_ROADMAP_AMENDMENT_PROPOSAL.md). Independently eligible local Phase 6 and Phase 7 work may proceed without a hosted database, provider purchase or production credential, provided it preserves migrations 1–30, RLS/ACLs, authentication boundaries, tests and all six CI gates. This changes sequencing authority only: requirement status, acceptance evidence, B01–B10, hosted gates and production readiness remain unchanged.
+
+[Phase 6A](../phase-6/PHASE_6A_VISUAL_AUDIT.md) records the V1/V2 visual inventory, [UX requirements](../phase-6/PHASE_6A_UX_REQUIREMENTS.md) and [design direction](../phase-6/PHASE_6A_DESIGN_DIRECTION.md). It prepares Phase 6B and does not implement the portal UI or approve a business workflow.
 
 ## Controlled hosting amendment (HOST-001 and HOST-002)
 

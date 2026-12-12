@@ -9,7 +9,7 @@
 | B03 | Stale native Auth restore reconciliation and Auth/Storage restore: release blocked. |
 | B04 | Durable independent post-backup security history: release blocked. |
 | B05 | Production key, backup, evidence and operational custody decisions: outstanding. |
-| B06 | Repository chain is now 29; hosted baseline remains at 12. Managed Auth compatibility and hosted execution remain unverified. |
+| B06 | Repository chain is now 30; hosted baseline remains at 12. Managed Auth compatibility and hosted execution remain unverified. |
 | B07 | Independently staffed operations, recovery procedures and complete proof classes: incomplete. |
 | B08 | Exact historical association and privacy gates: disposition only. |
 | B09 | Hosted authorization, transport and operational readiness: not executed. |
@@ -47,7 +47,7 @@
 
 ## B06 — Managed Auth and hosted migration compatibility
 
-- **Risk and containment:** Managed ownership, grants, API and native session behavior may differ from local GoTrue/PostgreSQL. The historical 5E.1 baseline was the authorized development project at 12/28; the repository now has 29 migrations, leaving 17 pending. Managed support, safe future execution and tested recovery remain unverified. Do not change the linked project, apply migrations or broaden grants.
+- **Risk and containment:** Managed ownership, grants, API and native session behavior may differ from local GoTrue/PostgreSQL. The historical 5E.1 baseline was the authorized development project at 12/28; the repository now has 30 migrations, leaving 18 pending. Managed support, safe future execution and tested recovery remain unverified. Do not change the linked project, apply migrations or broaden grants.
 - **Available evidence:** [5E.1 read-only preflight](./PHASE_5E_1_HOSTED_PREFLIGHT_REPORT.md) verified the exact project, stage-12 comparison and 16 pending migrations, and found real managed/default ACL differences. [Managed Auth metadata](./V2_MANAGED_AUTH_COMPATIBILITY_PREFLIGHT.md) establishes native object/role presence, not support for existing trigger, lock and cleanup semantics. [5D.7](./PHASE_5D_7_INTEGRATED_VERIFICATION_REPORT.md) still supplies only local signed/forward evidence. B06 remains open and distinct from B01.
 - **To close:** Owner approves exact nonproduction project, allowed access and pinned source. Obtain supported managed compatibility for *existing* native dependencies; verify actual Auth API, roles, ownership and RLS/ACLs, and compare current/pending migration IDs. Address drift and test backup/abort before considering any separately approved application. Follow the [5E prerequisites](./V2_PHASE_5E_HOSTED_VERIFICATION_PREREQUISITES.md); B03–B05 and B09 govern restore/release.
 
@@ -55,7 +55,7 @@
 
 **5E.3A local correction; B06 remains open.** Migration 29 implements two action-specific service-only RPCs and the application callers use them. The [Phase 5E.3A report](./PHASE_5E_3A_ACL_CORRECTION_REPORT.md) records local RED/GREEN, ACL, migration and direct-denial evidence. The [5E.3A-R report](./PHASE_5E_3A_R_TRANSPORT_CORRECTION_REPORT.md) records the later nullable-identifier transport correction and real SDK/PostgREST regression. No hosted migration was applied. The [hosted migration checklist](./V2_HOSTED_MIGRATION_EXECUTION_CHECKLIST.md) still requires provider confirmation, actual settings/ACL evidence, backup/restore proof, an approved executor and separate authorization.
 
-**5E.3B residual ACL assessment; B06 remains open.** The [assessment](./PHASE_5E_3B_LEAST_PRIVILEGE_REPORT.md) confirms service-role non-DML residue on 26 tables, broad future-table defaults and five PUBLIC helper routines. A forward-only correction is [proposed](./V2_RESIDUAL_ACL_CORRECTIVE_PROPOSAL.md), not implemented. SU-591012 remains pending and is not provider confirmation.
+**5E.3B residual ACL assessment; B06 remains open.** The [assessment](./PHASE_5E_3B_LEAST_PRIVILEGE_REPORT.md) confirms service-role non-DML residue on 26 tables, broad future-table defaults and five PUBLIC helper routines. The forward-only [Phase 5E.3C correction](./PHASE_5E_3C_RESIDUAL_ACL_CORRECTION.md) now implements migration 30 locally with ordinary and hosted-like evidence and 165 accepted cases. It does not establish managed ACL behavior. SU-591012 remains pending and is not provider confirmation.
 
 ## B07 — Human recovery, provisioning and appeals
 
@@ -77,4 +77,4 @@
 
 ## B10 — Business authorization foundations are not implemented workflows
 
-Local scoped projections, adult privacy, entitlement fences, station QR and finance/clinical denials do not certify appointment/queue/payment workflows, financial dual approval, legal evidence access, notifications or reporting in production. Preserve the [approved requirements](../V2_REQUIREMENTS.md), [registration groups](../V2_REGISTRATION_FIELDS.md), [feature register](../V2_APPROVED_FEATURE_REGISTER.md), ₹20 model and [approved product decision backlog](../V2_REQUIREMENTS_ROADMAP_REVISION_REPORT.md#outstanding-decisions-and-risks). Those future scopes need their original owner decisions, staged positive and negative evidence, and release authorization; no Phase 6 or 7 work was begun.
+Local scoped projections, adult privacy, entitlement fences, station QR and finance/clinical denials do not certify appointment/queue/payment workflows, financial dual approval, legal evidence access, notifications or reporting in production. Preserve the [approved requirements](../V2_REQUIREMENTS.md), [registration groups](../V2_REGISTRATION_FIELDS.md), [feature register](../V2_APPROVED_FEATURE_REGISTER.md), ₹20 model and [approved product decision backlog](../V2_REQUIREMENTS_ROADMAP_REVISION_REPORT.md#outstanding-decisions-and-risks). The owner-approved [roadmap amendment](./V2_PHASE_5E_3C_ROADMAP_AMENDMENT_PROPOSAL.md) permits independently eligible local Phase 6 and Phase 7 development; those scopes still need their original decisions, staged positive and negative evidence, hosted authorization where applicable, and release approval. Local UI progress does not close B10.
