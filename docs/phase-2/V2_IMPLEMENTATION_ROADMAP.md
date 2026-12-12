@@ -37,6 +37,8 @@
 
 [Phase 5E.3A-R](../phase-5/PHASE_5E_3A_R_TRANSPORT_CORRECTION_REPORT.md) corrects nullable authentication-audit identifiers at the real SDK/PostgREST boundary. Explicit JSON null replaces omitted `undefined` properties; migration 29 remains unchanged and a four-combination transport regression verifies exact persisted fields. Hosted and production gates remain open.
 
+[Phase 5E.3B](../phase-5/PHASE_5E_3B_LEAST_PRIVILEGE_REPORT.md) assesses stage-29 residual service non-DML privileges, public default inheritance and five PUBLIC helper routines. It proposes a smallest forward-only correction but implements none. SU-591012 remains pending; hosted migration and production remain **not ready**.
+
 ## Phase 6 — UI recreation and enhancement
 
 Plan states and fixtures honestly; UI may not authorize, simulate real production success, or bypass the future protected APIs.

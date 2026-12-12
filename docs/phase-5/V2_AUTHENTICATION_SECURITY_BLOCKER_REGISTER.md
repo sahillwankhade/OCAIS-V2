@@ -55,6 +55,8 @@
 
 **5E.3A local correction; B06 remains open.** Migration 29 implements two action-specific service-only RPCs and the application callers use them. The [Phase 5E.3A report](./PHASE_5E_3A_ACL_CORRECTION_REPORT.md) records local RED/GREEN, ACL, migration and direct-denial evidence. The [5E.3A-R report](./PHASE_5E_3A_R_TRANSPORT_CORRECTION_REPORT.md) records the later nullable-identifier transport correction and real SDK/PostgREST regression. No hosted migration was applied. The [hosted migration checklist](./V2_HOSTED_MIGRATION_EXECUTION_CHECKLIST.md) still requires provider confirmation, actual settings/ACL evidence, backup/restore proof, an approved executor and separate authorization.
 
+**5E.3B residual ACL assessment; B06 remains open.** The [assessment](./PHASE_5E_3B_LEAST_PRIVILEGE_REPORT.md) confirms service-role non-DML residue on 26 tables, broad future-table defaults and five PUBLIC helper routines. A forward-only correction is [proposed](./V2_RESIDUAL_ACL_CORRECTIVE_PROPOSAL.md), not implemented. SU-591012 remains pending and is not provider confirmation.
+
 ## B07 — Human recovery, provisioning and appeals
 
 - **Risk and containment:** A same-person, wrong-scope or unavailable reviewer, weak official contact, indefinite held case or unsafe delivery may grant authority or prevent service. No real assignments, generic executor, shared master account or automatic hold release. Use only accepted current human controls in verified contexts.

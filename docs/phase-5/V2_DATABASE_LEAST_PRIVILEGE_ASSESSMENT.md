@@ -2,6 +2,8 @@
 
 **Corrective change required.** This is the stage-28 target boundary and observed ACL profile, not an authorization to modify any grant. Comparing literal grant text is not enough: check namespace USAGE, owner/membership inheritance, table and column rights, EXECUTE, RLS, configured exposure and actual signed runtime independently.
 
+**Stage-29 follow-up:** the [Phase 5E.3B assessment](./PHASE_5E_3B_LEAST_PRIVILEGE_REPORT.md) preserves this historical matrix and adds the exact current residual-table/default/legacy-routine correction proposal. No grant was changed by that assessment.
+
 ## Roles and intended boundary
 
 | Role | Observed and required boundary |
