@@ -154,8 +154,8 @@ describe('restricted authentication audit RPC', () => {
       p_action: 'auth_failure',
       p_role: 'unknown',
       p_request_id: requestId,
-      p_actor_id: undefined,
-      p_hospital_id: undefined,
+      p_actor_id: null,
+      p_hospital_id: null,
     });
   });
 
