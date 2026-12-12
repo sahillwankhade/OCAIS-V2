@@ -1,5 +1,7 @@
 # V2 Scalability Plan
 
+> Historical estimates, not measured capacity. [HOST-001](./HOST_001_ARCHITECTURE_AMENDMENT.md) supersedes the Vercel edge, cache and capacity assumptions. Use Phase 9B measurements and Phase 10A review to size the selected Hostinger infrastructure; the tables below are not commitments or an implementation checklist.
+
 ## Overview
 
 Scalability design for OCAIS V2 to support growth from thousands to millions of users.

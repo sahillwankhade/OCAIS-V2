@@ -14,7 +14,7 @@
     "lint": "eslint .",
     "typecheck": "turbo run typecheck",
     "test": "pnpm run test:unit",
-    "test:unit": "vitest run tools/foundation.test.ts",
+    "test:unit": "vitest run tools/foundation.test.ts packages/auth/tests",
     "test:e2e": "turbo run test:e2e",
     "format": "prettier --write \"**/*.{ts,tsx,json,md}\"",
     "db:generate": "pnpm --filter @ocaise/database db:generate",
@@ -22,6 +22,7 @@
     "db:reset": "pnpm --filter @ocaise/database db:reset",
     "db:migrate": "pnpm --filter @ocaise/database db:migrate",
     "validate:env": "tsx --env-file=.env.local tools/validate-env.ts",
+    "test:auth-browser": "tsx tools/run-auth-browser-tests.ts",
     "test:smoke": "playwright test --config tools/playwright.config.ts"
   },
   "devDependencies": {

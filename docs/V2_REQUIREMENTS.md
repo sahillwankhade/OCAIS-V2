@@ -1,342 +1,153 @@
-# V2 Requirements
+# MASTER-SPEC-001 — OCAIS V2 product requirements
 
-## Overview
+**Authority:** Owner-approved consolidated baseline. This document governs future scope; the accepted implementation and historical evidence remain intact. “Must” denotes required behavior, not a claim of delivery. Use the [traceability matrix](./phase-2/V2_REQUIREMENTS_TRACEABILITY.md) for IDs and evidence, [roadmap](./phase-2/V2_IMPLEMENTATION_ROADMAP.md) for ordering, [feature register](./V2_APPROVED_FEATURE_REGISTER.md) for approved and excluded features, and [revision report](./V2_REQUIREMENTS_ROADMAP_REVISION_REPORT.md) for conflicts and open decisions.
 
-Requirements for OCAIS V2 based on the complete reverse engineering audit of V1. This document defines what must be preserved, what must be fixed, and what architecture decisions are needed for the rebuild.
+OCAIS is a commercially deployable, multi-tenant Smart Appointment & Queue Management Platform: it reduces waits and congestion, provides transparent consultation estimates, supports online and walk-in care at clinics of any size, and offers sustainable ₹20 digital booking/tracking. It is not a hospital management suite, EHR, pharmacy, or doctor billing platform. The [V1 inventory](./V1_FEATURE_INVENTORY.md), [routes](./V1_PAGE_AND_ROUTE_INVENTORY.md), [workflows](./V1_WORKFLOW_DOCUMENTATION.md), [visual specification](./V1_UI_DESIGN_SPECIFICATION.md), [database analysis](./V1_DATABASE_ANALYSIS.md), and [known issues](./V1_KNOWN_ISSUES.md) describe the relevant baseline, not defects or superseded scope to reproduce.
 
----
+## Specification register
 
-## 1. Non-Functional Requirements
+The owner’s consolidation supplies the confirmed scope below. No separately versioned originals for these 17 IDs were located in the repository; unstated field limits, policies and workflows are not inferred. Each label anchors the relevant requirements and has a corresponding trace group.
 
-### 1.1 Independence Requirements (MANDATORY)
-| Requirement | Description |
-|-------------|-------------|
-| REQ-NF-001 | Completely separate codebase in `C:\Users\Sahil\OCAIS-V2` |
-| REQ-NF-002 | Independent Git repository with new history |
-| REQ-NF-003 | New private GitHub repository `OCAIS-V2` |
-| REQ-NF-004 | New Supabase project (separate from V1) |
-| REQ-NF-005 | New PostgreSQL schema (no shared migrations) |
-| REQ-NF-006 | New authentication implementation |
-| REQ-NF-007 | New environment configuration (no shared secrets) |
-| REQ-NF-008 | Independent deployment configuration |
-| REQ-NF-009 | No V1 database credentials reused |
-| REQ-NF-010 | No V1 authentication secrets reused |
+| Approved source | Requirement section |
+| --- | --- |
+| SA-SPEC-001 | [Super Admin](#super-admin) |
+| HOS-SPEC-001 | [Hospital registration and management](#hospital-registration-and-management) |
+| HA-SPEC-001 | [Hospital Administrator](#hospital-administrator) |
+| DOC-SPEC-001 | [Doctor](#doctor) |
+| REC-SPEC-001 | [Receptionist](#receptionist) |
+| PAT-SPEC-001 | [Patient and family](#patient-and-family) |
+| FLEX-SPEC-001 | [Flexible staffing](#flexible-staffing) |
+| SESSION-SPEC-001 | [Authentication and sessions](#authentication-and-sessions) |
+| BOOK-SPEC-001 | [Booking services](#booking-services) |
+| PAY-SPEC-001 | [Service fee policy](#service-fee-policy) |
+| RBAC-SPEC-001 | [Authorization](#authorization) |
+| APPT-SPEC-001 | [Appointment lifecycle](#appointment-lifecycle) |
+| QUEUE-SPEC-001 | [Smart Queue Engine](#smart-queue-engine) |
+| CONSULT-SPEC-001 | [Operational consultation](#operational-consultation) |
+| PAYMENT-SPEC-001 | [Financial infrastructure](#financial-infrastructure) |
+| NOTIFY-SPEC-001 | [Notification infrastructure](#notification-infrastructure) |
+| REPORT-SPEC-001 | [Reports and analytics](#reports-and-analytics) |
 
-### 1.2 Security Requirements (MANDATORY)
-| Requirement | Description |
-|-------------|-------------|
-| REQ-SEC-001 | Secure authentication with session management |
-| REQ-SEC-002 | Server-side authorization on every sensitive operation |
-| REQ-SEC-003 | Role-based access control (RBAC) enforced server-side |
-| REQ-SEC-004 | Hospital-level data isolation via RLS |
-| REQ-SEC-005 | Database-level Row Level Security on all tables |
-| REQ-SEC-006 | Secure session management with rotation |
-| REQ-SEC-007 | PIN/password hashing with scrypt/Argon2 |
-| REQ-SEC-008 | Input validation on all API endpoints |
-| REQ-SEC-009 | Rate limiting on auth endpoints |
-| REQ-SEC-010 | Audit logging for clinical operations |
-| REQ-SEC-011 | Protection against IDOR and privilege escalation |
-| REQ-SEC-012 | Protection against SQL injection (parameterized queries) |
-| REQ-SEC-013 | Protection against XSS (CSP, sanitization) |
-| REQ-SEC-014 | Safe error handling (no stack traces to client) |
-| REQ-SEC-015 | Secure environment variable management |
-| REQ-SEC-016 | No hardcoded production credentials |
-| REQ-SEC-017 | No exposed credential hashes in API responses OR internal types |
-| REQ-SEC-018 | All authorization checks use `await` |
-| REQ-SEC-019 | Defense in depth: RLS + application checks (not service-role bypass) |
-| REQ-SEC-020 | Content-Security-Policy headers |
-| REQ-SEC-021 | Mock implementations completely unavailable in production |
+## Application and universal requirements
 
-### 1.3 Scalability & Performance Requirements
-| Requirement | Description |
-|-------------|-------------|
-| REQ-PERF-001 | Database indexes for all query patterns |
-| REQ-PERF-002 | Pagination on all list endpoints |
-| REQ-PERF-003 | Connection pooling for database |
-| REQ-PERF-004 | Caching strategy for reference data |
-| REQ-PERF-005 | Background jobs for non-critical operations |
-| REQ-PERF-006 | Efficient API design (avoid N+1 queries) |
-| REQ-PERF-007 | Database transaction safety for multi-step ops |
-| REQ-PERF-008 | Monitoring and logging infrastructure |
-| REQ-PERF-009 | Horizontal scalability design |
-| REQ-PERF-010 | Backup and recovery procedures |
+| Portal | Port | Primary responsibility and actor |
+| --- | --- | --- |
+| Patient | 3000 | Account owner/authorized family booker: registration, discovery, booking, history and entitled tracking. |
+| Hospital | 3001 | Administrator, Doctor or Receptionist in one validated role and tenant at a time; operational workflows. |
+| Super Admin | 3002 | Individually authorized platform operators; onboarding, finance, oversight and maintenance with scoped privileged approvals. |
+| Display | 3003 | Restricted station; waiting-room audience receives only anonymous token, doctor and cabin projection. |
+| Scan | 3004 | Restricted station; authorized QR verification/check-in only; manual alternative in Hospital. |
 
-### 1.4 Maintainability Requirements
-| Requirement | Description |
-|-------------|-------------|
-| REQ-MAINT-001 | Modular architecture with clear boundaries |
-| REQ-MAINT-002 | TypeScript strict mode throughout |
-| REQ-MAINT-003 | Comprehensive test coverage (unit, integration, E2E) |
-| REQ-MAINT-004 | Migration versioning with rollback capability |
-| REQ-MAINT-005 | Documentation for all architectural decisions |
-| REQ-MAINT-006 | Consistent code style and patterns |
-| REQ-MAINT-007 | Single source of truth for schema (no mock/prod drift) |
+Preserve the modular monolith and shared packages: Next.js, React, TypeScript, Tailwind CSS, pnpm, Turborepo, Supabase PostgreSQL/Auth/Realtime/Storage, GitHub Actions, Docker and Playwright. Razorpay, MSG91 and Web Push are approved integrations, not production evidence. No parallel token issuer or unnecessary microservices.
 
----
+Hostinger is the selected application hosting provider. Keep five independent portal origins and managed Supabase services separated by environment. The candidate VPS size, region, OS and deployment tooling remain subject to verification, measured capacity and owner approval. See [HOST-001](./phase-2/HOST_001_ARCHITECTURE_AMENDMENT.md) and [HOST-002](./phase-3/HOST_002_INFRASTRUCTURE_COMPATIBILITY_AUDIT.md).
 
-## 2. Functional Requirements (Feature Parity)
+All applicable surfaces use 12-hour AM/PM displays and timezone-aware timestamps (hospital-local consultation day), English/Hindi/Marathi, desktop/tablet/mobile layouts, accessible navigation and WCAG 2.2 AA target. Minimize patient information; enforce server authorization and tenant/owner RLS, keep credentials server-only, make critical operations atomic and finance/admin actions auditable. Require protected backups and verified restoration, comprehensive functional/integration/concurrency/browser tests, at least 80% business-logic unit coverage target and zero known release-blocking defects. Preserve Phase 5 controls; never weaken authorization to pass tests.
 
-### 2.1 Patient Portal (MUST Preserve)
-| Req ID | Feature | V1 Reference | Notes |
-|--------|---------|--------------|-------|
-| REQ-F-PAT-001 | Phone/OTP authentication | `/patient/login` | SMS via adapter |
-| REQ-F-PAT-002 | New patient registration | Profile creation step | DPDP consent required |
-| REQ-F-PAT-003 | Doctor search & discovery | `/patient/search` | By name, specialty, city |
-| REQ-F-PAT-004 | Live queue booking | `/patient/book/[doctorId]` | Next available token |
-| REQ-F-PAT-005 | Family member booking | Family member selection | Spouse, child, parent |
-| REQ-F-PAT-006 | Booking fee payment | Razorpay integration | ₹20 fee |
-| REQ-F-PAT-007 | WhatsApp/SMS confirmation | Notification adapters | Token, QR link |
-| REQ-F-PAT-008 | Live queue tracking | `/patient/queue/[id]` | 30s polling + realtime |
-| REQ-F-PAT-009 | Leave-home-by time | Travel estimate + buffer | Google Maps adapter |
-| REQ-F-PAT-010 | QR code for check-in | HMAC-signed payload | Cabin scan verification |
-| REQ-F-PAT-011 | Appointment history | `/patient/appointments` | Upcoming/Past/Cancelled |
-| REQ-F-PAT-012 | Profile management | `/patient/profile` | Name, age, gender, blood |
-| REQ-F-PAT-013 | Family member management | Add/view dependents | |
-| REQ-F-PAT-014 | Digital forms | Consent, medical history | |
-| REQ-F-PAT-015 | Multi-language (EN/HI/MR) | i18n context | All patient-facing text |
-| REQ-F-PAT-016 | Walk-in claiming | `/patient/profile` | Link receipt to account |
+Keep V2's repository, provider project, schema, secrets and deployment separate from V1. Retain strict TypeScript, one typed schema, versioned migrations and documented architecture decisions. Validate untrusted input, await authorization, parameterize queries, use CSP/safe errors, exclude credentials from DTOs and forbid production mock fallbacks. Review query-driven indexes, list pagination, pooling, tenant-safe caching, background delivery, N+1 patterns and protected monitoring; measure scaling rather than assume it.
 
-### 2.2 Hospital Portal (MUST Preserve)
-| Req ID | Feature | V1 Reference | Notes |
-|--------|---------|--------------|-------|
-| REQ-F-HOS-001 | Staff login with hospital selection | `/hospital/login` | Search + dropdown |
-| REQ-F-HOS-002 | Role-based access (Dr/Recep/Admin) | Session role claim | Server-enforced |
-| REQ-F-HOS-003 | PIN authentication | 6-16 digits, scrypt | Rate limited |
-| REQ-F-HOS-004 | Dashboard KPIs | `/dashboard` | Real-time metrics |
-| REQ-F-HOS-005 | Doctor queue table | `/dashboard` | Current/next/waiting |
-| REQ-F-HOS-006 | Device heartbeat monitoring | `/api/dashboard/devices` | Scan/Display status |
-| REQ-F-HOS-007 | Walk-in registration | `/dashboard/reception` | Receptionist only |
-| REQ-F-HOS-008 | Patient check-in | QR or manual | |
-| REQ-F-HOS-009 | Walk-in linking | Link to existing patient | |
-| REQ-F-HOS-010 | Doctor console | `/dashboard/consultation` | Doctor only |
-| REQ-F-HOS-011 | State transitions | CHECKED_IN→IN_CONSULT→COMPLETED | Validated server-side |
-| REQ-F-HOS-012 | Auto-complete on scan | Previous patient completes | |
-| REQ-F-HOS-013 | Consultation timer | Actual duration tracking | |
-| REQ-F-HOS-014 | Prescription entry | Diagnosis, meds, advice | Structured data |
-| REQ-F-HOS-015 | Skip/No-show actions | Patient state management | |
-| REQ-F-HOS-016 | Doctor pause/delay | Toggle pause, set delay | |
-| REQ-F-HOS-017 | Staff management (Admin) | `/dashboard/staff` | Add/remove/reactivate |
-| REQ-F-HOS-018 | PIN reset (Admin) | Admin can reset staff PIN | |
-| REQ-F-HOS-019 | Hospital settings (Admin) | `/dashboard/settings` | Hours, contact, holidays |
-| REQ-F-HOS-020 | Digital forms (Admin) | Consent, history forms | |
-| REQ-F-HOS-021 | Cabin display board | `/display/[doctorId]` | Public, real-time |
-| REQ-F-HOS-022 | Scan kiosk | `/scan/[doctorId]` | QR + manual entry |
-| REQ-F-HOS-023 | Attendance tracking | Staff present today | |
+## Super Admin
 
-### 2.3 Admin Portal (MUST Preserve)
-| Req ID | Feature | V1 Reference | Notes |
-|--------|---------|--------------|-------|
-| REQ-F-ADM-001 | Super-admin authentication | `/admin/login` | Email + PIN |
-| REQ-F-ADM-002 | Hospital onboarding | `/admin` wizard | Name, city, admin creds |
-| REQ-F-ADM-003 | Hospital directory | `/admin` list | Active tenants |
-| REQ-F-ADM-004 | System monitoring stats | `/admin` dashboard | Counts, health % |
-| REQ-F-ADM-005 | Staff account creation | `/api/admin/staff` | Superadmin only |
+Named operators use a private login ID, never their business email, plus strong password and mandatory TOTP. Official business email is contact only. No shared credentials. Secure offline bootstrap/recovery; controlled dashboard provisioning of additional operators; independent approval for sensitive privileges/actions; suspend, deactivate and reactivate with a guard against losing the last operational administrator. Verify hospitals and initial/additional Hospital Administrators, activate/suspend tenants, oversee platform finances, authorize hospital cash collection, reconcile amounts and approve exceptional corrections under independent controls. Oversee notifications, platform analytics, support and maintenance. No routine medical data access: exceptional access requires independent approval, documented justification, minimum scope, recent authentication, expiry and audit.
 
-### 2.4 Real-time & Notifications (MUST Preserve)
-| Req ID | Feature | V1 Reference | Notes |
-|--------|---------|--------------|-------|
-| REQ-F-RT-001 | Supabase Realtime subscriptions | Queue, appointments | RLS-scoped tokens |
-| REQ-F-RT-002 | Short-lived JWT tokens | `/api/realtime/token` | 5-min expiry |
-| REQ-F-RT-003 | SMS notifications (MSG91) | OTP, confirmations | Adapter pattern |
-| REQ-F-RT-004 | WhatsApp notifications | Token, delay, follow-up | Template-based |
-| REQ-F-RT-005 | Push notifications | Web push | Adapter pattern |
-| REQ-F-RT-006 | Follow-up reminders | Post-consultation | Scheduled |
+## Hospital registration and management
 
-### 2.5 Payment (MUST Preserve)
-| Req ID | Feature | V1 Reference | Notes |
-|--------|---------|--------------|-------|
-| REQ-F-PAY-001 | Booking fee (₹20) | Razorpay hosted checkout | |
-| REQ-F-PAY-002 | Atomic reservation | `reserve_checkout` RPC | Prevents double-booking |
-| REQ-F-PAY-003 | Pending checkout limit | Max 3 per patient | Configurable |
-| REQ-F-PAY-004 | Webhook handling | `/api/payments/webhook` | Signature verification |
-| REQ-F-PAY-005 | Payment reconciliation | `/api/payments/reconcile` | |
+Each physical branch is a distinct tenant. Multi-step drafts capture official identity/address, ownership/organization, contact and authorized representative, and applicable registration/licensing verification. Optional logo/photos and map coordinates. Configure departments, hours, holidays/temporary closures, individual schedules, optional cabins and Scan/Display stations, booking and queue parameters. No facilities information module. Track onboarding progress separately from verification. Pre-activation administrators may configure setup, never process real appointments/payments. Platform approval activates, including single-doctor clinics. Material identity/address/licence changes require controlled review.
 
----
+## Hospital Administrator
 
-## 3. Bug Fixes Required (from V1 Known Issues - Verified)
+Manage authorized tenant onboarding/configuration, staff and doctor lifecycle, employment, departments, schedules, leave, approved attendance corrections, capacity and optional cabins/devices. Review recommended capacity and adjust within approved controls. A clinic owner in the Administrator context may approve own routine schedules; formal leave and attendance corrections require independent approval. Cannot self-grant privileges or approve financial exceptions. Tenant reports, permitted financial reports and independently authorized cash collection are separate permissions; administrative access does not imply clinical access.
 
-| Fix ID | Issue | V1 Location | V2 Requirement |
-|--------|-------|-------------|----------------|
-| FIX-001 | Hardcoded doctor PIN | `doctors/route.ts:40` | Require unique PIN at creation |
-| FIX-002 | PIN hash in StaffMember type | `clinic-workspace.ts:12` | Separate StaffListItem type without sensitive fields |
-| FIX-003 | Missing await in auth check | `hospitals/route.ts:19` | All async auth checks awaited; add lint rule |
-| FIX-004 | Mock DB accessible in prod | `mock-db.ts` proxy + `isSupabaseDatabaseEnabled()` | Hard block mock when `USE_MOCK_SERVICES !== 'false'` |
-| FIX-005 | Non-transactional onboarding | `clinic-workspace.ts:136` | Database transaction for multi-table ops |
-| FIX-006 | Schema drift mock vs prod | `mock-db.ts` vs migrations | Single source of truth for schema |
-| FIX-007 | Service-role bypasses RLS | Multiple API routes | Use RLS-scoped clients; defense in depth |
-| FIX-008 | Inconsistent ID generation | Mixed UUID/custom | UUID v7 or ULID for all entities |
-| FIX-009 | Missing database indexes | Migration analysis | Add all query indexes (family_member_id, audit_logs.created_at) |
-| FIX-010 | Cascading delete risk | `ON DELETE CASCADE` | Soft delete pattern (deleted_at) |
-| FIX-011 | No CSP headers | `next.config.ts` | Implement CSP |
-| FIX-012 | Environment validation gaps | `production-guard.ts` | Startup validation with assert |
-| FIX-013 | RLS coverage gaps | Multiple tables | All tables must have RLS policies |
-| FIX-014 | Station/device RLS missing | `app_sessions`, `hospital_devices` | Add RLS policies for all tables |
+## Doctor
 
----
+Professionally verified and active in the applicable hospital assignment before clinical work. Doctor experience and consultation languages are mandatory before public profile publication; a database default is not proof that experience was supplied. Manage assigned queue (including pause/resume and authorized missed-token transitions), verify patient identity, record consultation timing/short notes, recommend next visit and view own operational reports. Access patient-reported medical information only for the authorized care context. No consultation charging, general EHR, unrestricted patient browsing or staff performance rankings.
 
-## 4. Architecture Decisions Needed
+## Receptionist
 
-### 4.1 Technology Stack Confirmation
-| Decision | Options | Recommendation |
-|----------|---------|----------------|
-| Frontend Framework | Next.js 15 (App Router) | ✅ Keep - V1 uses this |
-| Database | Supabase/PostgreSQL | ✅ Keep - V1 uses this |
-| Auth | Custom sessions vs Supabase Auth | Custom (V1 pattern works) |
-| Real-time | Supabase Realtime | ✅ Keep |
-| Styling | Tailwind CSS | ✅ Keep |
-| State Management | React Context + Hooks | ✅ Keep |
-| Testing | Vitest + Playwright | ✅ Keep |
+Within an authorized tenant/role, handle regular/paid walk-ins, assisted booking with patient consent, eligible manual/authorized QR arrival and printed slips. Scope patient lookup to task; do not impersonate. Separately authorized collectors record cash received and export restricted own-collection/own-activity views, not approve corrections. Preserve patient ownership, booking safeguards and historical records.
 
-### 4.2 Key Architectural Decisions (For Evaluation in Phase 2)
-| Decision | Description |
-|----------|-------------|
-| ARCH-001 | **Monorepo vs Multi-repo**: Single repo with portal-based builds (like V1) |
-| ARCH-002 | **Auth Strategy**: Custom session cookies with DB storage (not Supabase Auth) |
-| ARCH-003 | **RLS Enforcement**: All tables RLS + application-level checks (defense in depth) |
-| ARCH-004 | **Transaction Boundaries**: Explicit transactions for multi-table operations |
-| ARCH-005 | **ID Strategy**: UUID v7 (time-ordered) for all entities |
-| ARCH-006 | **Soft Delete**: `deleted_at` timestamp instead of CASCADE deletes |
-| ARCH-007 | **API Layer**: Next.js Route Handlers (App Router) with middleware auth |
-| ARCH-008 | **Adapter Pattern**: Keep for SMS/WhatsApp/Push/Payment/Maps |
-| ARCH-009 | **Mock Mode**: Complete separation - mock implementations only in dev |
-| ARCH-010 | **Portal Builds**: Three separate builds with distinct origins |
-| ARCH-011 | **Service Role Usage**: Minimize - prefer RLS-scoped clients for all operations |
-| ARCH-012 | **Session Storage**: Database-backed with credential version rotation |
+## Patient and family
 
----
+Registration is phone-first: mobile number, name, age, gender response including **Prefer not to say**, applicable privacy information and required acknowledgements. Optional: DOB, email, alternate contact, address, justified emergency contact, preferred language and medical profile. No patient/family photos or unnecessary identity documents. Family permissions distinguish relationship, guardianship, booking delegation and medical access; adult booking authority does not grant medical access. Support non-smartphone users via walk-ins, authorized assistance and printable slips.
 
-## 5. Database Schema Requirements (V2)
+Optional patient-reported medical data: blood group, allergies, medical conditions, current medicines, prior surgeries, relevant history, height/weight and assistance requirements. Label patient-reported versus professionally verified provenance; unknown allergy status is not “no known allergies.” Restricted to explicit patient/clinical authority; never expose in discovery, routine reports or messages.
 
-### 5.1 Core Tables (Enhanced from V1)
-- `hospitals` - Add `deleted_at`, `timezone`, `settings_json`
-- `doctors` - Add `deleted_at`, `avatar_url`, `bio`
-- `patients` - Add `deleted_at`, `email`, `communication_prefs`
-- `family_members` - Add `deleted_at`, `phone`
-- `appointments` - Add `deleted_at`, `source` (booking/walkin/referral), `checkin_method`
-- `doctor_schedules` - Add `effective_from`, `effective_to`
-- `clinic_holidays` - Add `recurring_rule`
-- `audit_logs` - Add `ip_address`, `user_agent`, `request_id`
+Support hospital/doctor discovery by applicable name, specialty and location, favourites, limited revocable QR Digital Patient Card (identifier, not authentication), ordinary appointment and payment history, optional Senior Citizen Mode for ages 60+ (ordinary accessibility for all ages), low-data mode, opt-in location with manual location/travel-duration alternatives, and simple follow-up reminders. Location is never proof of arrival. Preserve authorized walk-in linkage; a printed receipt, QR, SMS access or knowledge of a record is not sufficient to claim historical patient ownership.
 
-### 5.2 Security Tables (First-Class in V2 Initial Migration)
-- `staff_accounts` - In initial migration with all security columns (credential_version, disabled_at, pin_hash)
-- `app_sessions` - With RLS policies for staff self-service
-- `auth_attempts` - With RLS policies
-- `api_keys` - For service-to-service communication
+### Registration and collection classification
 
-### 5.3 New Tables for V2
-- `notifications` - Notification log with delivery status
-- `webhook_events` - Incoming webhook audit trail
-- `feature_flags` - Per-hospital feature toggles
-- `system_settings` - Global configuration
+The [approved six-category field register](./V2_REGISTRATION_FIELDS.md) defines field-level requiredness, activation and publication gates. The table below summarizes them and does not override the register or authorize full onboarding implementation in 5C.2.
 
----
+| Entity | Initial / before operational approval | Optional / progressive | Restricted / system-managed |
+| --- | --- | --- | --- |
+| Super Admin | Individually authorized private login ID, strong password, mandatory TOTP, official business email for contact, controlled bootstrap or dashboard provisioning. | No additional fields approved here. | Keep login identifiers, credentials, factors, independent approvals and recovery evidence restricted; business email is not a login ID. |
+| Hospital | Draft supports incremental collection; before activation verify official identity/address, organization and ownership, official contacts, representative and applicable registration/licences. Set up operational configuration and an approved initial Administrator. | Logo/photos, coordinates, cabins and dedicated stations; no facilities module. | Verification evidence and representative contact are restricted; tenant ID, approval state and onboarding completion derived/audited. |
+| Hospital Administrator | Verified staff identity, branch membership, mandatory employee ID unique in the hospital, and separately approved Administrator grant. Platform approves the initial and every additional appointment; no self-grant. | Shared staff profile fields only as operationally necessary. | Private staff credentials and approval evidence; no exposure through profile APIs. |
+| Doctor | Verified staff identity, branch membership, mandatory employee ID unique in the hospital, approved Doctor grant and verified professional registration/qualifications before clinical activation. Establish assignment, schedule and duration fallback before booking. Require experience and consultation languages before public publication. | Other relevant profile fields, specialty/department where applicable and cabin if used. | Verification evidence and contact restricted; availability derives from assignment/schedule/absence, not a substitute for approval. No consultation-fee field. |
+| Receptionist | Verified staff identity, branch membership, mandatory employee ID unique in the hospital, and approved Receptionist grant. Cash collection additionally requires separate authorization. | Shared staff profile fields only as operationally necessary. | Private credentials, approvals and limited task context; no implied clinical or finance correction access. |
+| Patient/family | Required patient fields above; verify relationship/guardian/delegation as applicable before restricted action. | Contact and patient-reported details above; collect only for clear purpose. | Medical, family permissions, contact, privacy evidence and optional location restricted; account/consent provenance and entitlements system-managed. |
 
-## 6. API Specification Requirements
+Shared staff fields: name and authorized private identity/contact for authorized staff onboarding; designation, department and employment/schedule details only as operationally necessary. Restrict attendance, leave reasons and employment status. No payroll scope.
 
-### 6.1 RESTful Conventions
-- Consistent resource naming (plural nouns)
-- Standard HTTP verbs (GET, POST, PATCH, DELETE)
-- Proper status codes (200, 201, 400, 401, 403, 404, 409, 429, 500, 503)
-- Cursor-based pagination for large lists
-- Request/response validation with Zod schemas
+## Flexible staffing
 
-### 6.2 Error Response Format
-```typescript
-interface ApiError {
-  error: string;
-  code?: string;
-  details?: Record<string, unknown>;
-}
-```
+One verified identity can have multiple independently approved hospital memberships and any valid combination of Administrator, Doctor and Receptionist. Validate **one active hospital and role** on the server with no union of privileges. Switching invalidates previous subscriptions/cached context and must not extend session expiry. Support account-, membership- and role-level revocation. Employee IDs are mandatory on active memberships and unique within each hospital, not global identifiers. Additional Hospital Administrator appointments require platform approval. Prevent cross-hospital schedule conflicts; preserve historical records and audit on deactivation. A verified doctor may perform all three roles when separately authorized but cannot grant themselves privileges. Never automatically merge identities by name, email or phone. All essential workflows have manual alternatives to optional Scan/Display hardware.
 
----
+## Authentication and sessions
 
-## 7. Testing Requirements
+Supabase Auth remains sole issuer; retain exact native subject/session, portal and factor binding. Supabase generates and verifies ordinary patient OTPs; MSG91 WhatsApp and SMS are delivery only. Patient assurance is application-managed TOTP, never falsely labelled native AAL2. Staff policy changes below are future Phase 5C work, not accepted 5B runtime claims.
 
-| Test Type | Coverage Target | Tools |
-|-----------|----------------|-------|
-| Unit Tests | ≥80% for business logic | Vitest |
-| Integration Tests | All API endpoints | Vitest + Test DB |
-| RLS Tests | All policies verified | Custom SQL tests |
-| Auth Tests | All roles, cross-hospital | Vitest |
-| E2E Tests | Critical user flows | Playwright |
-| Load Tests | Booking concurrency | k6 or similar |
-| Security Tests | OWASP Top 10 | Manual + automated |
+| Identity | Login and MFA | Target session and recent authentication |
+| --- | --- | --- |
+| Hospital staff | Private identity, 8–16 digit PIN, mandatory TOTP. | Default idle 120 min; maximum 16 h; recent 5 min; configurable within approved security limits. |
+| Super Admin | Private login ID, strong password, mandatory TOTP. | Max 8 h; idle 5 min; recent 2 min. |
+| Patient | Mobile Supabase OTP: MSG91 WhatsApp first, with user-requested MSG91 SMS as the alternative. Both share the approved four requests and eight verification attempts per ten minutes and 30 s resend control; live delivery is subject to provider validation. Optional TOTP; once enrolled required on subsequent authentication. | Standard 8 h; explicit Remember Me up to 30 days within provider limits. |
+| Dedicated devices | Restricted revocable station identities/leases; not staff login. | Invalidate on revocation/expiry; narrow permitted context/actions. |
 
----
+Passive polling, notifications and automatic queue updates do not extend inactivity. Switching roles must not extend session expiry. Recovery is independently verified and human-assisted; neither WhatsApp nor SMS OTP alone bypasses enrolled TOTP. The MSG91 OTP Widget is the selected replacement-contact proof candidate, subject to validation; possession is neither patient identity nor recovery authority. Historical patient record ownership requires hospital-assisted verification. Authorized same-hospital administration may recover eligible hospital-local staff only within approved scope. Shared multi-hospital staff credential recovery is independently verified and platform-controlled; one hospital must not reset shared credentials affecting other hospitals. Hospital Administrator recovery remains under platform oversight and platform operator recovery uses a controlled offline procedure. Verify identity and authorization, audit, invalidate old access, securely re-enroll. No unverified recovery endpoint.
 
-## 8. Deployment Requirements
+## Authorization
 
-| Requirement | Description |
-|-------------|-------------|
-| DEP-001 | Three portal deployments (patient, hospital, admin) |
-| DEP-002 | Separate origins for each portal (CORS/cookies) |
-| DEP-003 | HTTPS enforcement in production |
-| DEP-004 | Environment-specific configs (dev/staging/prod) |
-| DEP-005 | Database migration strategy (supabase db push) |
-| DEP-006 | Rollback procedure for failed deployments |
-| DEP-007 | Health check endpoints for each portal |
-| DEP-008 | Log aggregation and alerting |
-| DEP-009 | Backup schedule and recovery testing |
+Require role, tenant, current native session/factor, relationship/ownership, resource state and any separate approval or paid entitlement at the relevant server and database boundary. No permission by UI visibility, legacy claims alone, QR possession, phone knowledge, or client-supplied tenant. Keep public projections, private tracking, sensitive clinical records and financial authorization separate. The [Phase 5C authorization matrix](./phase-2/V2_FUTURE_DATA_AND_SECURITY_IMPACT.md) defines deny-by-default paths and future evidence.
 
----
+## Booking services
 
-## 9. Documentation Requirements
+Online appointment ₹20; paid walk-in ₹20; regular walk-in ₹0. Optional ₹20 upgrade preserves appointment identity, token, queue position and arrival status. Paying has no effect on clinical treatment or operational queue priority. Private tracking, Virtual Waiting Room, personal estimates and travel alerts require verified entitlement. Regular walk-ins retain public display, physical announcements and slips. Registration, family profiles, Digital Patient Cards, ordinary history and simple follow-ups are not paywalled. Doctor consultation charges are wholly outside OCAIS: no display, capture, collection, filters, settings, accounting or revenue; [safely retire legacy dependencies](./phase-2/V2_FUTURE_DATA_AND_SECURITY_IMPACT.md#consultation-fee-retirement) later.
 
-| Document | Description |
-|----------|-------------|
-| DOC-001 | Architecture Decision Records (ADRs) |
-| DOC-002 | API Specification (OpenAPI) |
-| DOC-003 | Database Schema Documentation |
-| DOC-004 | Deployment Runbooks |
-| DOC-005 | Security Incident Response |
-| DOC-006 | Developer Onboarding Guide |
-| DOC-007 | User Manuals (Patient, Staff, Admin) |
+## Service fee policy
 
----
+₹20 including applicable taxes, no surcharge. Voluntary cancellation and no-show are non-refundable. Use a small inline checkout warning, no checkbox/pop-up/extra acknowledgement; repeat prominently in the mandatory cancellation confirmation. Preserve legally required exceptional corrections for duplicate collection, failed debit, wrong amount, undelivered service or applicable hospital disruption. No ordinary voluntary refund and no hospital approval of corrections; use restricted platform authorization and independent controls. Tax, merchant and cash agreements, remittance deadlines and outstanding limits need professional review before commercial rollout.
 
-## 10. Phase 2 Deliverables
+## Appointment lifecycle
 
-Based on this requirements document, Phase 2 must produce:
+Only same-day appointments in hospital-local time. Configurable opening, default two hours before a consultation session, never before the consultation date. Checkout reservation defaults to five minutes, constrained to 3–10 minutes; max three unresolved checkouts. Atomically allocate token sequence from 001 per hospital/doctor assignment/consultation date, resetting daily not by shift; never reuse cancelled numbers. Prevent duplicate active visits and duplicate check-ins. Manual or authorized QR arrival only (never GPS-only).
 
-1. **System Architecture Document** - Overall architecture with diagrams
-2. **Database ER Diagram** - Visual entity relationships
-3. **Database Schema Proposal** - Complete SQL DDL for V2
-4. **API Specification** - OpenAPI 3.0 document
-5. **Authentication & Authorization Design** - Session, RLS, RBAC details
-6. **Folder Structure** - Monorepo layout with package boundaries
-7. **Implementation Roadmap** - Phased implementation plan with dependencies
+No voluntary rescheduling; eligible cancellation then new booking is distinct. Hospital-caused cancellation or absence allows controlled free replacement/reschedule/transfer with patient agreement and no second fee. Follow-up recommendation is not advance booking. Keep visit, queue, payment and tracking entitlement states independent. Receipt of payment alone never bypasses booking fulfilment safeguards.
 
----
+## Smart Queue Engine
 
-## 11. Approval Criteria for Phase 1
+One unified paid/regular queue for the applicable doctor/session. Recommend capacity; authorized Administrator approves/adjusts; reserve 30% walk-in capacity by default, configurable. Actual call begins missed-token grace (default 5 min, allowed 2–15). Authorized transition; multiple controlled recalls until closure. First verified recall first served; recalled patient comes next eligible after active consultation and any already valid call. No interruption of an active consultation, priority manipulation or payment priority. Recompute on arrival, delay, pause/resume, duration and cabin changes; automatic occupancy with audited corrections.
 
-Phase 1 is complete when:
-- [x] All 8 documentation files created in `C:\Users\Sahil\OCAIS-V2/docs/`
-- [x] V1_REVERSE_ENGINEERING_REPORT.md
-- [x] V1_FEATURE_INVENTORY.md
-- [x] V1_PAGE_AND_ROUTE_INVENTORY.md
-- [x] V1_UI_DESIGN_SPECIFICATION.md
-- [x] V1_WORKFLOW_DOCUMENTATION.md
-- [x] V1_KNOWN_ISSUES.md
-- [x] V1_DATABASE_ANALYSIS.md
-- [x] V2_REQUIREMENTS.md
-- [x] PHASE_1_FINAL_VERIFICATION_REPORT.md (this verification)
-- [x] Files verified for completeness and accuracy
-- [x] No V1 files modified during audit
-- [x] No secrets exposed in documentation
+Estimate ranges using both paid and regular patients, actual durations and operational signals; configured duration fallback when evidence insufficient, freshness/uncertainty visible, never exact-time guarantees. No diagnoses, medicines or note contents as inputs. Detect congestion. Entitled Virtual Waiting Room and optional travel guidance use default 20-minute patient-configurable arrival buffer. Target normal Realtime sync in two seconds, fallback refresh ten seconds; show freshness and read-only degraded state on connectivity failure. Manual authorized contingency and later audited reconciliation, not unsafe offline mutations. Public displays show current/upcoming eligible tokens, doctor and cabin only; never names, medical/phone data or payment class.
 
----
+## Operational consultation
 
-## 12. Conflicting/Overlapping Requirements Identified
+Verify arrival → call eligible token → verify identity → start → optionally review authorized patient-reported data → deliver treatment outside OCAIS clinical documentation → enter mandatory short note → optionally recommend next visit → complete → update queue, duration, cabin occupancy and estimates. Protect the short note as sensitive; finalized corrections retain audit history; exclude notes and medical data from ordinary reports, displays and external messages. Provide operational appointment history and simple reminders only. Clinical summaries, prescriptions, medicine catalogues, diagnosis, detailed clinical documentation, vitals, lab/medical reports, treatment plans and EHR are [deferred](./V2_APPROVED_FEATURE_REGISTER.md#deferred-and-unapproved).
 
-| Conflict | Description | Resolution Needed in Phase 2 |
-|----------|-------------|------------------------------|
-| REQ-SEC-004 vs REQ-SEC-019 | RLS isolation vs service-role bypass | Define clear policy: when service role allowed |
-| REQ-F-PAT-004 vs REQ-F-PAT-006 | Live queue booking vs fixed fee | Clarify if fee applies to all bookings |
-| ARCH-002 vs ARCH-011 | Custom auth vs minimal service role | Define exact service role use cases |
-| REQ-NF-004 vs REQ-NF-005 | New Supabase vs new schema | Can share Supabase org, separate project |
+## Financial infrastructure
 
----
+Razorpay primary behind a provider-independent boundary; UPI/dynamic UPI QR only for digital, with transaction-scoped secure UPI links. Verify authenticity, order ID, signature, amount 2,000 paise, INR, merchant environment, captured status, appointment association and fulfilment eligibility server-side. Duplicate, delayed, missing or reordered events cannot duplicate appointment, charge records or entitlement activation. All service revenue belongs to OCAIS, no hospital share. Integer paise; no banking passwords, UPI PINs, card credentials or payment OTPs.
 
-*Requirements derived from OCAIS V1 reverse engineering audit (2026-12-08), verified against source code.*
+Issue automatic receipts, downloadable PDF and cash prints when needed. Daily reconciliation, support tickets and restricted financial exceptions. Cash: independently authorize hospital and individual collector; require explicit received confirmation; immutable history, cash ledger, collection reconciliation, remittance and outstanding balance tracking, verified bank evidence and independent correction controls. Remittance is not a second patient payment. No real payment tests until separately approved release activities.
+
+## Notification infrastructure
+
+Routine notifications use Web Push and in-app first. Essential notifications may use MSG91 WhatsApp or SMS under approved delivery policies. Keep messaging interfaces provider-independent; no promotion. Persist recipient-authorized jobs with deduplication, expiry, secure links and verified callbacks. At most three automatic retries for eligible non-authentication messages. English/Hindi/Marathi; no clinical details/notes externally. Essential security/disruption messages independent of payment; private queue milestones require live entitlement. Messaging cost target below ₹1 per paid booking, with essential exceptions.
+
+Milestones: five ahead, three ahead, next eligible, token called, significant delay ≥15 min with deduplication, prepare ten minutes before suggested departure, departure, one day before a recommended visit, and when same-day booking opens. WhatsApp use beyond patient OTP and policy-approved essential notifications remains deferred to separate approval. Use central OCAIS identity, the applicable consent and approved localized templates; WhatsApp booking remains unapproved.
+
+## Reports and analytics
+
+Platform dashboards for authorized Super Admin, hospital operations/finance for scoped Administrator, own operations for Doctor, own activity/authorized collection reports for Receptionist, own appointment/payment history for Patient. Daily, weekly, monthly, yearly and custom periods; default Today for hospital operations, current month for platform finance. Live views, automatic daily/monthly summaries and on-demand PDF, Excel and CSV exports. Reception exports only own authorized slices. Default aggregate/masked; detailed access independently authorized.
+
+Measure unique, active and completed appointments, cancellations/no-shows/hospital disruptions, missed and recalled tokens, mean/median/P90 and wait distributions, hourly/weekday heatmaps, doctor/department filters, capacity, prediction error/range coverage/availability, attendance/leave, cabin occupancy, paid/regular adoption, UPI/cash collections, settlements/remittances/outstanding balances, reconciliation, notification delivery/cost, support tickets and onboarding progress. Exclude clinical data and notes. Never double count upgrades, duplicate events or remittance; do not rank staff competitively, score clinical performance misleadingly or create revenue pressure incentives.

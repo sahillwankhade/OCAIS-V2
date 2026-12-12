@@ -1,0 +1,52 @@
+# Phase 5D — independent approvals (D04)
+
+**Design approved; implementation staged.** See the [owner-approved decisions](./V2_PHASE_5D_OWNER_DECISIONS.md). Add one reusable case-and-decision mechanism behind existing portal and database authorization. It does not replace RLS, issue a token, or create a generic service-role API. [Existing audit references](./V2_PHASE_5D_1_EXISTING_SECURITY_AUDIT.md) prove recorded history, not independent decisions.
+
+## Who may act
+
+| Role | Proposed authority |
+| --- | --- |
+| Claimant/subject | May initiate contact, supply proof and take back their own credentials in the approved setup exchange. The subject or beneficiary cannot approve or manually execute their own privileged change. |
+| Verifier/requester | Named operator assigned to this action and tenant verifies evidence, then submits a specific change. A verifier may also be requester, never approver. A hospital representative attests facts only for that hospital. |
+| Approver | Independently identified person with current action-specific delegation and scope. Not the requester, verifier, subject, beneficiary or an alternate identity of any of them. Pre-authorize substitutes or escalate; a case cannot grant its own reviewer authority. |
+| Executor | Narrow server handler runs the exact allowlisted action from the decision. A human directing execution needs current scoped authority and recent MFA, distinct from the subject. A worker can resume only that fixed operation, not substitute another action. |
+| Custodian/auditor | Custodians approve only defined offline actions; auditors see redacted provenance. Evidence decryption, case processing and independent review are separate grants. |
+
+Check the verified **person**, not session, account row, role or employee ID. The canonical staff anchor already ties a person's roles. Where different operator namespaces could belong to one person, require verified appointment provenance and an explicit mapping for independence only; never auto-merge patient/staff/operator identities by contact or name. Unresolved independence means deny. Preserve each actor's scope and version snapshot.
+
+| Action | Proposed approval |
+| --- | --- |
+| Patient recovery or historical association | Assigned verification and distinct action-authorized approver. A historical link requires independent tenant records review of the exact record and beneficiary, separate from account recovery. |
+| Local staff credential recovery | Branch verifier and distinct delegated Administrator at that hospital. No Administrator or shared credential target; unclear targets escalate to platform. |
+| Shared staff or Hospital Administrator recovery | Platform verifier and distinct designated platform approver; affected branches may attest local facts. Recheck full credential scope and continuity. |
+| New Super Admin, Administrator role grant, sensitive role change, planned administrator removal | Authorized sponsor requests the exact account/tenant/authority. Distinct designated platform approver. No grant through recovery. Check succession before removing eligibility. |
+| Emergency containment | Named incident authority may immediately suspend or revoke access without granting anything; independent review and separately approved reinstatement/replacement follow. Offline approval can stage only specifically authorized named recovery/replacement. |
+| Future finance corrections and exceptional access | Separate action type, scope and expiry for one ledger correction or approved resource/purpose, distinct reviewer. No actual finance/clinical workflow, generic override or permanent entitlement in 5D. |
+
+## State, execution and audit
+
+Keep the existing same-origin state-changing request boundary and no-store handling. Approval, execution and handoff require verified server context; case receipts, navigation, notifications and passive reads cannot mutate a case or renew authentication.
+
+1. **Submit.** Freeze an action-specific manifest: case ID, action, typed subject, tenant or explicit platform scope, precise target change, reason code, protected evidence reference/revision, actor versions, deadline and policy version. Use canonical typed representation and protect the fingerprint for sensitive payloads. Keep contacts/evidence out of logs. Scope, action, subject or evidence edits invalidate previous decisions. The server derives actors, scope and timestamps.
+2. **Decide.** Use live exact bound session, effective role and current mandate. Submission, approval and manual execution use the existing recent-MFA windows (Hospital 5 minutes, platform 2 minutes), with database time. Do not renew qualified proof via a passive action. Offline uses independent verification and explicit expiry, not a fabricated session. Use a 72-hour review window and a 15-minute approval validity capped at review expiry. Rejection creates no authority.
+3. **Consume.** Under a case lock, check expiry, policy version, quorum/conflicts, evidence revision, both actors' current relevant appointments/versions, subject state, and the proposed mutation's version fences. Revocation of the relevant deciding session or authority before first use requires renewed approval. Approval alone makes no state change. Consume once with the authorized mutation or persist a durable hold and fixed external operation; append audit in that same transaction. Bind scoped grant triggers to this action plus its matching audit outcome rather than a free-standing audit ID.
+4. **Retry, revoke or compensate.** A rolled-back SQL transaction consumes no authorization. Retries of a committed operation use a stable operation ID and return safe status, never redisplay secrets. Before consumption, a veto or revocation blocks execution. During external work, stop before granting authority, preserve the hold and reconcile. If the deadline passes while a held case is being reconciled, allow only containment/proven reconciliation, not a new grant or access release without fresh approval. After execution, compensate with a separately authorized change; never restore stale bindings. Requests without a matching manifest cannot compete for the same decision.
+5. **Record minimal evidence.** Correlate case, typed action, actor IDs/scopes, review and outcome times, policy version, coarse reason, evidence reference, invalidation and enrollment outcome. Write to the protected authentication audit path. No raw attachments, contact values, credential data, bearer or role payload echoes. Separate entitlement checks for evidence reads; record accesses. A routine mutation fails if the audit event cannot commit. In an emergency with untrustworthy persistence, isolate affected ingress and record incident evidence; never grant over an audit failure.
+
+## Last-administrator protection
+
+Count **distinct eligible persons**, not sessions, role rows, pending invitations or quorum seats. Each counted person must be verified, have current authority, an effective scope with usable credentials and confirmed factor, and not be disabled, compromised or under a disabling hold. A currently idle portal session does not itself make the person ineligible. Legacy counts only for a verified eligible active administrator before cutover; canonical revocation never falls back. Count platform and each hospital separately.
+
+- **Planned loss of eligibility:** serialize on the platform or hospital guard and check post-operation eligibility. Require an approved, activated and ready replacement before ordinary suspension/removal, scope withdrawal or recovery hold on the last person. Where an action spans multiple hospitals, lock and check all affected scopes in deterministic order. Apply the guard on each authoritative mutation path; parallel revocations must not both succeed on the assumption that the other survivor is active.
+- **Single-doctor clinic:** three separately allowed roles still count as one person. Pre-authorize a platform-led continuity route; no forced second staff hire, self-approval or implicit role elevation. Manual services can continue while administrative capability is suspended.
+- **Sole administrator already unavailable:** loss of a required factor can leave zero eligible people without an attack. Use the independently authorized continuity route to restore an eligible person through bounded re-enrollment, or activate a separately approved replacement. Do not unblock an unusable or unverified old credential to make the count positive.
+- **Confirmed or credible compromise:** revoke/suspend immediately through the explicitly authorized containment path, even if it leaves zero. Persist a restricted zero-eligible state/incident so ordinary mutations cannot bypass the guard. Recovery or replacement requires the independent action in the [offline and continuity design](./V2_PHASE_5D_RECOVERY_DESIGN.md#super-admin-provisioning-and-offline-recovery); never keep an unsafe old grant live. Hospital recovery uses a distinctly authorized platform route.
+- **Release and concurrency:** prove the replacement is eligible and normal MFA works; expire emergency authority, invalidate superseded access and reconcile custody/audit. Ordinary, emergency and renewal paths all recheck live versions under the same guard. Never restore old grants, invitations or sessions from backup to get a positive count.
+
+Storage details are in the [database design](./V2_PHASE_5D_DATABASE_IMPACT.md); policy selections are in the [owner decisions](./V2_PHASE_5D_OWNER_DECISIONS.md).
+
+## Implemented action boundary
+
+[5D.2](./PHASE_5D_2_SECURITY_REVIEW.md) implements fixed operator suspension and separate one-way containment. [5D.3](./PHASE_5D_3_SECURITY_REVIEW.md) adds only fixed platform appointment and isolated platform incident recovery actions. Appointment-specific delegations use the same verified-person, exact session and serialized readiness foundation. Quorum authorizes a bounded enrollment, never a privileged session or a generic executor. The consumed case, issued-invitation history and redacted audit evidence verify the effect.
+
+[5D.4](./PHASE_5D_4_SECURITY_REVIEW.md) adds separately delegated platform patient containment and application-factor replacement, plus hospital-local historical disposition with distinct verifier and reviewer. No contact mutation, record linking or generic privileged executor is exposed. Staff, financial and clinical actions remain designs.

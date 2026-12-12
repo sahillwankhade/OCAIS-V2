@@ -63,7 +63,7 @@ ocaise-v2/
 - Single Git history, shared dependencies via pnpm workspaces
 - TypeScript path aliases resolve from root (`@ocaise/*`)
 - Independent portal builds with shared dependencies
-- Independent deployment via separate Vercel projects
+- Independent origins and deployable portal builds; [HOST-001](../phase-2/HOST_001_ARCHITECTURE_AMENDMENT.md) selects Hostinger and proposes separate private application containers, not separate hosting projects per portal.
 
 ---
 

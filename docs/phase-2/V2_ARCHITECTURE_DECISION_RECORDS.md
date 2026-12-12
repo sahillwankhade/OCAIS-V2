@@ -1,5 +1,7 @@
 # V2 Architecture Decision Records
 
+> The original Phase 2 ADRs are preserved. [HOST-001](./HOST_001_ARCHITECTURE_AMENDMENT.md) supersedes their Vercel hosting, preview, deployment and cost assumptions. Use the [master requirements](../V2_REQUIREMENTS.md) and [Phase 5 identity contract](../phase-5/V2_AUTH_IDENTITY_CONTRACT.md) for current portal and authentication decisions.
+
 ## Overview
 
 Formal Architecture Decision Records (ADRs) for OCAIS V2. Each ADR documents a significant architectural decision with context, options, consequences, and rationale.

@@ -3,7 +3,7 @@ import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
 
 // Test configuration for local Supabase
-const SUPABASE_URL = 'http://127.0.0.1:54321';
+const SUPABASE_URL = process.env.OCAIS_TEST_SUPABASE_URL ?? 'http://127.0.0.1:54321';
 const SERVICE_ROLE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImV4cCI6MTk4MzgxMjk5Nn0.EGIM96RAZx35lJzdJsyH-qQwv8Hdp7fsn3W0YpN81IU';
 const ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0';
 
@@ -123,7 +123,7 @@ describe('RLS Tests', () => {
   it('should allow anonymous read of hospitals', async () => {
     const { data } = await anonClient
       .from('hospitals')
-      .select('*')
+      .select('id,name,city')
       .limit(1);
 
     // expect(data).toBeDefined();
@@ -131,14 +131,16 @@ describe('RLS Tests', () => {
     expect(data!.length).toBeGreaterThan(0);
   });
 
-  it('should allow anonymous read of doctors', async () => {
-    const { data } = await anonClient
+  it('keeps unpublished doctor records and raw settings out of public discovery', async () => {
+    const { data, error } = await anonClient
       .from('doctors')
       .select('*')
       .limit(1);
-
-    // expect(data).toBeDefined();
-    expect(data).toBeDefined();
+    expect(data).toBeNull();
+    expect(error?.code).toBe('42501');
+    const settings = await anonClient.from('hospitals').select('settings').limit(1);
+    expect(settings.data).toBeNull();
+    expect(settings.error?.code).toBe('42501');
   });
 
   it('should deny anonymous read of patients (RLS blocks)', async () => {
@@ -545,12 +547,21 @@ describe('Seed Data Validation', () => {
   });
 
   it('should have devices registered', async () => {
-    const { data: devices } = await supabase
+    const scanId = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+    const displayId = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
+    const doctorId = 'c3d4e5f6-a7b8-9012-3456-78901cdef012';
+    // Signed security tests create additional isolated inventory concurrently.
+    const { data: devices, error } = await supabase
       .from('hospital_devices')
-      .select('*');
+      .select('device_id, hospital_id, doctor_id, device_type')
+      .in('device_id', [scanId, displayId])
+      .order('device_id');
 
-    // expect(data).toBeDefined();
-    expect(devices!.length).toBe(2); // SCAN and DISPLAY
+    expect(error).toBeNull();
+    expect(devices).toEqual([
+      { device_id: scanId, hospital_id: HOSPITAL_A_ID, doctor_id: doctorId, device_type: 'SCAN' },
+      { device_id: displayId, hospital_id: HOSPITAL_A_ID, doctor_id: doctorId, device_type: 'DISPLAY' },
+    ]);
   });
 
   it('should have payments', async () => {

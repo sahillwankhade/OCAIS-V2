@@ -4,6 +4,13 @@ test('serves the portal, health endpoint, compiled tokens and local fonts', asyn
   const health = await request.get('/api/health');
   expect(health.status()).toBe(200);
   expect(await health.json()).toMatchObject({ status: 'ok', portal: info.project.name });
+  if (info.project.name === 'scan' || info.project.name === 'display') {
+    const station = await request.fetch('/api/station', { method: info.project.name === 'scan' ? 'POST' : 'GET' });
+    expect(station.status()).toBe(403);
+    expect(station.headers()['cache-control']).toContain('no-store');
+    const wrongMethod = await request.fetch('/api/station', { method: info.project.name === 'scan' ? 'GET' : 'POST' });
+    expect(wrongMethod.status()).toBe(405);
+  }
   const response = await page.goto('/');
   expect(response?.status()).toBe(200);
   await expect(page.getByRole('heading', { name: 'OCAIS V2' })).toBeVisible();

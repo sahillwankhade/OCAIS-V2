@@ -290,19 +290,9 @@ stateDiagram-v2
     ReturnSuccess --> [*]
 ```
 
-### 7.2 PIN Reset
+### 7.2 Staff credential recovery
 
-```mermaid
-stateDiagram-v2
-    [*] --> AdminSelectsStaff
-    AdminSelectsStaff --> NewPinEntry: PIN 8-16 digits
-    NewPinEntry --> HashPin: scrypt(N=16384)
-    HashPin --> UpdateAccount: UPDATE staff_accounts
-    UpdateAccount --> TriggerRotation: revoke_staff_sessions
-    TriggerRotation --> SessionsRevoked
-    SessionsRevoked --> ReturnSuccess
-    ReturnSuccess --> [*]
-```
+The former single-actor reset design is retired. The [D05-C contract](../phase-5/V2_STAFF_CREDENTIAL_RECOVERY_CONTRACT.md) requires independently verified scope and authority, exact-subject native invalidation, and claimant-controlled enrollment. PIN/TOTP replacement is not enabled in 5D.5; no direct staff-account update stands in for the governed action.
 
 ### 7.3 Staff Removal (Soft Disable)
 
@@ -447,7 +437,7 @@ stateDiagram-v2
 | State transition | `transition_clinic_visit` RPC | Read Committed | Automatic |
 | Hospital onboarding | `register_hospital` RPC | Read Committed | Automatic |
 | Payment webhook | Single (payment + appointment) | Read Committed | Idempotent |
-| Staff PIN reset | Single + trigger | Read Committed | Automatic |
+| Staff credential recovery (disabled) | Governed credential-wide hold and scoped transition | Subject/case/continuity serialization | Fail closed until native invalidation and reconciliation are verified |
 | Prescription save | Single (prescription + appointment) | Read Committed | Automatic |
 
 ---

@@ -1,0 +1,25 @@
+# Phase 5C.3 — resource authorization and stations
+
+## Scope and checkpoint
+
+Starting checkpoint: `9a4fbbd7327309b4b1ad1231e8367d7c1f4e63bd`, branch `codex/phase-5-authentication-security`, [draft PR #3](https://github.com/sahillwankhade/OCAIS-V2/pull/3). Preflight confirmed the Phase 5B and CI optimization checkpoints are ancestors and [the exact starting CI run](https://github.com/sahillwankhade/OCAIS-V2/actions/runs/48418435775) passed all six jobs. The inherited regression baseline is 63 database/signed Auth, 22 unit, 9 authentication browser and 5 smoke tests (99 tests), five builds, and 18 migrations. These are **not** results for the new changes.
+
+The [security review and permission matrix](./PHASE_5C_3_SECURITY_REVIEW.md) distinguish request-time enforcement from planned product functionality. The [resource migration](../../supabase/migrations/20261210113000_resource_authorization.sql) narrows earlier grants for both canonical and legacy staff. The [station migration](../../supabase/migrations/20261210113100_restricted_station_leases.sql) adds scoped credentials, explicit renewal/revocation, an anonymous projection and QR verification without an arrival write. This batch does not change the human token issuer, assurance model, switching semantics or session clocks.
+
+## Source backup
+
+`D:\OCAIS-Backups\Phase5C3-preimplementation-20261210-112402-9a4fbbd7.tar`: 221 tracked paths, 1,812,480 bytes, SHA-256 `82a91513d0a731ff8489f11fe4d09e18463c915fe7040b7587cdf26d729cdca9`. The archive was compared byte-for-byte with a new Git archive of the starting revision, and its embedded commit was checked. This is a source archive only; no database restore was performed.
+
+## Verification evidence
+
+The strengthened public-directory test failed against the starting migration chain on the isolated fixture before the hardening was applied. Both added migrations applied on the populated synthetic fixture (local API/DB ports 57321/57322). The first fresh Supabase stack stalled at service health checks and emitted a Logflare database DNS error under WSL resource pressure. Docker recovered without a restart; an isolated Postgres-only fresh installation on port 59322 replayed all 20 migrations and seeded successfully. Genuine signed Auth and Data API checks ran on the healthy populated instance, not the Postgres-only fixture. The official generator produced byte-identical public TypeScript on both fixtures (SHA-256 `75088aeeebd4aaae99d4b436222325bae9a19018909bd01f11c2ebc112356cf1`).
+
+The recorded database migration versions exactly matched all 20 files on both fixtures, and the 25 database security tests also passed independently on the fresh fixture. All 64 database and signed Auth tests passed on the populated fixture after isolating the seeded-inventory assertion. The first full run found one fixture error: it asserted the entire test database contained only two devices while the signed tests had registered synthetic station inventory. The corrected assertion still requires both original seed devices, their exact type, hospital and assignment. The signed tests cover owner and family-booking access, unrelated clinical/finance/paid-tracking denial, legacy and canonical roles, stale signed bearers, revocation and the station lifecycle—including concurrent one-time verification and no arrival mutation.
+
+Local regression: **100 passed, 0 failed, 0 skipped, 0 not run** — 64 database and signed Auth, 22 unit, 9 authentication browser, and 5 Playwright portal smoke tests. The independent fresh database security rerun above is not counted twice. All 5 uncached production builds also passed. The station smoke assertions verified unauthenticated denial, `no-store` and disallowed HTTP methods. Lint, TypeScript (14 tasks), the high-threshold dependency audit, scoped secret scanning, documentation links and whitespace passed. GitHub acceptance is separate and requires all six mandatory checks on the exact pull request head.
+
+## Dependencies and release limits
+
+- **5C.4, after owner approval:** prove active channel admission and revocation for stale human scopes and devices, including in-flight and cached event behavior. Implement the approved staff clock transition separately and prove existing sessions are not extended. This batch did not exercise or change Realtime transports.
+- **5D / 5E:** independent privileged approval/recovery and hosted configuration verification remain separate. Verify trusted ingress redaction of authorization and scan-identifier headers, storage policies, actual restoration, Auth signing/issuer, RLS/grants and key custody before rollout. Device credential provisioning into a real station and operational lease defaults require review.
+- **Phase 7:** add the authoritative state transition for arrival, preserve manual alternatives, and wire only approved business actions. Full clinical, payments, promotions, exception finance, paid private tracking, device inventory provisioning, published discovery and queue workflows are not delivered here. Printed tokens, QR identifiers and booking relationships are not identity or medical authorization.
