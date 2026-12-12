@@ -86,6 +86,12 @@ See the [patient recovery contract](../phase-5/V2_PATIENT_AUTHENTICATION.md#staf
 - **PAT-01, HA-01, RBA-01–04:** [hosted-like ACL evidence](../phase-5/V2_DATABASE_LEAST_PRIVILEGE_ASSESSMENT.md) shows missing onboarding/audit rights and excess server default/object privileges. Review narrow correction without weakening isolation, authorization, recovery or audit.
 - **NOT-01, restoration and commercial release:** no live dispatch or actual Auth/Data API configuration verification, no backup or stale release. [Development backup prerequisites](../phase-5/V2_PHASE_5E_3_BACKUP_AND_MIGRATION_PREREQUISITES.md) and B01–B10 remain separately gated. No approval to begin follow-up work.
 
+## Phase 5E.3 backup and migration preparation
+
+- **RBA-01–04, SEC-01, B03/B05:** the [development backup plan](../phase-5/V2_DEVELOPMENT_DATABASE_BACKUP_PLAN.md), [isolated restore plan](../phase-5/V2_ISOLATED_HOSTED_RESTORE_PLAN.md) and [owner approval register](../phase-5/V2_PHASE_5E_3_OWNER_APPROVAL_REGISTER.md) define scope, encryption/integrity, native Auth/Storage limitations, custody and release gates. No hosted backup or restore has executed.
+- **SES-01–04, HA-01, RBA-01–04, B06:** the [ACL corrective proposal](../phase-5/V2_HOSTED_ACL_CORRECTIVE_PROPOSAL.md) scopes the two demonstrated server permission failures to action-specific service-only RPCs. It is proposed, not implemented; disabled recovery and native revocation requirements remain unchanged.
+- **GLB-03, restoration and commercial release:** the [hosted migration checklist](../phase-5/V2_HOSTED_MIGRATION_EXECUTION_CHECKLIST.md) preserves provider, backup, isolation, executor, signed-runtime and owner gates. Preparation does not authorize a hosted migration or release.
+
 ## Controlled hosting amendment (HOST-001 and HOST-002)
 
 [HOST-001](./HOST_001_ARCHITECTURE_AMENDMENT.md) records the owner selection of Hostinger and the proposed five-origin topology. [HOST-002](../phase-3/HOST_002_INFRASTRUCTURE_COMPATIBILITY_AUDIT.md) establishes repository compatibility findings and local regression evidence, not hosted acceptance. No change to the 17 specification IDs, six registration groups, 19 approved additional features, ₹20 model or accepted Phase 5 decisions.

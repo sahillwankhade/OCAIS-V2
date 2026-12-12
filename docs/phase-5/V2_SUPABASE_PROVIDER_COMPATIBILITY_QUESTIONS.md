@@ -10,4 +10,23 @@ For owner review only. Context: approved development project `ocais-v2-dev` (`oo
 6. **Auth, PostgREST and messaging:** Is there a supported field-restricted read-only export of the [required Auth and Data API values](./V2_HOSTED_AUTH_AND_DATA_API_CONFIGURATION_ASSESSMENT.md) without exposing secrets or authentication material? Confirm project availability of a signed Send SMS Hook and verification/dispatch correlation requirements, without enabling it. Explain default table versus per-project exposed schemas and how to audit REST, GraphQL and protected namespaces without using patient data.
 7. **Restoration:** What is the supported logical coverage for native Auth and database roles, and how can a verified isolated restore reconcile native sessions, refresh tokens and stale JWTs with current authority? Identify independent Storage object protection and safe system-managed import guidance; include verified behavior after platform upgrades. Do not prescribe a managed write/restore in this assessment.
 
+## Phase 5E.3 refinement
+
+The following distinctions must be answered explicitly:
+
+- **Documented:** the CLI migration guide documents role/schema/data dumps, migration-history dumps, COPY data, custom Auth/Storage schema considerations and separate Storage object transfer. It also states that backup files do not contain the provider root key and that custom Login-role passwords are not restored.
+- **Documented:** Storage metadata is in Postgres while object bytes live in provider storage; storage records are managed through the Storage API, not SQL writes.
+- **Documented:** native user deletion cascades to sessions/refresh-token records, but an already-issued JWT remains valid until expiry. This is not a credential-preserving no-target-JWT revoke operation.
+- **Locally verified:** a synthetic GoTrue/PostgREST stack accepts the accepted 28-migration chain and exercises exact user/session behavior, but this is not a managed-provider contract.
+- **Unverified:** a field-restricted export of actual Auth settings/Data API exposure, native identity/factor export/restore, managed-schema export/restore, provider root-key transfer, and exact hosted executor/trigger/lock semantics.
+
+Please confirm:
+
+1. The supported primary-key FK/cascade, trigger and exact session cleanup contract for the existing objects, and whether any existing operation must be rewritten before hosted apply.
+2. The supported way to export/restore managed Auth identities and factors without copying live sessions/refresh tokens as authority, including root-key and upgrade behavior.
+3. The supported way to restore Storage object bytes and metadata into an isolated target while preserving ownership and policies.
+4. The supported non-superuser executor/role and method to apply the exact 28-migration chain to the primary/development project, including lock/timeout/observability guidance.
+5. Whether the intended RPC correction (two service-only functions replacing the direct `patients` SELECT and `audit_logs` INSERT) is compatible with managed default privileges and Data API exposure, and how to verify it without exposing private schemas.
+6. A field-restricted read-only snapshot of Auth, PostgREST and project-config values, or an owner-supplied redacted dashboard snapshot, without secrets.
+
 If an operation is unsupported or only happens to work, keep it blocked for hosted execution and propose the smallest separately authorized correction. See the [compatibility matrix](./V2_MANAGED_AUTH_DEPENDENCY_COMPATIBILITY_MATRIX.md) and [blocker register](./V2_AUTHENTICATION_SECURITY_BLOCKER_REGISTER.md). Owner approval and independent verification remain required even if the provider confirms support.
