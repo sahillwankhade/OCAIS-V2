@@ -35,6 +35,8 @@
 
 [Phase 5E.3A](../phase-5/PHASE_5E_3A_ACL_CORRECTION_REPORT.md) locally implements migration 29 with two service-only, fixed-path RPCs and updates both server callers without broad grants. Fresh 1→29, hosted-like access, direct-denial, type, lint, audit, build and smoke evidence is recorded. Hosted application, managed-provider execution, backup/restore and production readiness remain **not ready** under B06 and the existing independent gates.
 
+[Phase 5E.3A-R](../phase-5/PHASE_5E_3A_R_TRANSPORT_CORRECTION_REPORT.md) corrects nullable authentication-audit identifiers at the real SDK/PostgREST boundary. Explicit JSON null replaces omitted `undefined` properties; migration 29 remains unchanged and a four-combination transport regression verifies exact persisted fields. Hosted and production gates remain open.
+
 ## Phase 6 — UI recreation and enhancement
 
 Plan states and fixtures honestly; UI may not authorize, simulate real production success, or bypass the future protected APIs.

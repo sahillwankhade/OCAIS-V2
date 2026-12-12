@@ -41,3 +41,9 @@ The direct `service_role` table operations were replaced with two narrowly scope
 ## Conclusion
 
 Phase 5E.3A closes the local implementation gap without broad grants or weakened tests. It does not close B06, backup/recovery gates, native-provider limitations or production readiness. Hosted application remains **NOT READY**.
+
+## Phase 5E.3A-R transport addendum
+
+Independent review found that mocked and direct-SQL tests did not exercise JSON omission. The original caller converted nullable UUIDs to `undefined`; the pinned SDK serialized the RPC argument object by omitting those keys, and PostgREST rejected the reduced signature with `PGRST202` for any call missing actor or hospital.
+
+The corrected caller sends explicit `null`. A real SDK/PostgREST regression now verifies all four nullable combinations, exact audit fields, request correlation, fixed entity semantics, null metadata/context, continued generic caller errors and synthetic cleanup. It does not use unsafe casts or change migration 29. The security boundary and all residual provider/recovery gates are otherwise unchanged.

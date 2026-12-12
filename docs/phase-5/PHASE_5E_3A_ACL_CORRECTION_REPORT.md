@@ -2,6 +2,8 @@
 
 **Local implementation complete; hosted application not executed.** Phase 5E.3A adds migration 29 and replaces two direct service-role table operations with fixed, service-only RPCs. The hosted development project remains at its verified migration-12 baseline. Hosted migration, backup, restoration, production readiness and Phase 6 remain separately blocked and unauthorized.
 
+**Post-completion transport correction:** Phase 5E.3A-R subsequently corrected nullable audit identifier serialization from omitted `undefined` properties to explicit JSON `null`. Migration 29 and all prior local ACL evidence remain unchanged. See the [transport correction report](./PHASE_5E_3A_R_TRANSPORT_CORRECTION_REPORT.md).
+
 ## Starting checkpoint
 
 - Repository: `sahillwankhade/OCAIS-V2`

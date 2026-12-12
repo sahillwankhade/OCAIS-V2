@@ -239,8 +239,8 @@ export function createAuthService(options: AuthOptions) {
         p_action: record.action,
         p_role: record.role,
         p_request_id: record.request_id,
-        p_actor_id: record.user_id ?? undefined,
-        p_hospital_id: record.hospital_id ?? undefined,
+        p_actor_id: record.user_id,
+        p_hospital_id: record.hospital_id,
       });
       if (error) throw new Error('Authentication audit write failed');
     },
