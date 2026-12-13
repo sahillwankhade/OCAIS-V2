@@ -24,6 +24,13 @@ import {
 import { copy, formats, type Locale } from "../src/copy";
 import "../src/styles.css";
 
+const sections = {
+  queue: "M3 5h5m4 0h9M3 12h5m4 0h6M3 19h5m4 0h3",
+  records: "M5 3h14v18H5zM9 8h6m-6 4h6m-6 4h3",
+  forms: "M13 5H4v15h15v-9M10 14l1-4 8-8 3 3-8 8z",
+  states: "M3 4h18v13H9l-5 4v-4H3zM8 9h8m-8 4h5",
+  display: "M2 4h20v13H2zM12 17v4m-5 0h10",
+};
 const visits: VisitStatus[] = [
   "consult",
   "arrived",
@@ -50,10 +57,10 @@ function ExampleTable({ locale }: { locale: Locale }) {
     <section id="records" className="stack">
       <div className="bar">
         <h2>{t.records}</h2>
-        <label className="row">
+        <label className="row filter">
           {t.status}
           <select
-            style={{ width: "auto" }}
+            name="status"
             value={filter}
             onChange={(e) => {
               select(e.target.value);
@@ -69,7 +76,7 @@ function ExampleTable({ locale }: { locale: Locale }) {
         </label>
       </div>
       <Records
-        caption={t.demo}
+        caption={t.records + " · " + t.demo}
         columns={[
           {
             key: "token",
@@ -83,16 +90,18 @@ function ExampleTable({ locale }: { locale: Locale }) {
           { key: "time", label: t.time },
           { key: "status", label: t.status },
         ]}
-        rows={data
-          .slice(page * 5, page * 5 + 5)
-          .map(({ state, i }) => ({
-            id: String(i),
-            cells: {
-              token: <strong>A{42 + i}</strong>,
-              time: time.format(Date.UTC(2026, 0, 1, 5, i * 10)),
-              status: <Status state={state} locale={locale} />,
-            },
-          }))}
+        rows={data.slice(page * 5, page * 5 + 5).map(({ state, i }) => ({
+          id: String(i),
+          cells: {
+            token: <strong>A{42 + i}</strong>,
+            time: (
+              <span className="time">
+                {time.format(Date.UTC(2026, 0, 1, 5, i * 10))}
+              </span>
+            ),
+            status: <Status state={state} locale={locale} />,
+          },
+        }))}
       />
       <div className="bar">
         <Button kind="secondary" disabled={!page} onClick={() => go(page - 1)}>
@@ -116,13 +125,13 @@ function ExampleForm({ locale }: { locale: Locale }) {
   const [checks, count] = useState(0);
   const [result, show] = useState<"invalid" | "valid" | null>(null);
   return (
-    <section id="forms" className="stack patient">
+    <section id="forms" className="stack">
       <h2>{t.forms}</h2>
       <Form
         failure={t.error}
         label={t.code}
         onSave={async () => {
-          if (!/^[0-9]{4}$/.test(code)) {
+          if (!/^[0-9०-९]{4}$/.test(code)) {
             show("invalid");
             return;
           }
@@ -135,6 +144,7 @@ function ExampleForm({ locale }: { locale: Locale }) {
           <>
             <Field
               label={t.code}
+              name="sampleCode"
               autoComplete="off"
               inputMode="numeric"
               value={code}
@@ -213,9 +223,29 @@ function Preview() {
     document.title = "OCAIS · " + t.sample;
   }, [locale, t.sample]);
   useEffect(() => {
-    const update = () => navigate(location.hash || "#queue");
-    window.addEventListener("hashchange", update);
-    return () => window.removeEventListener("hashchange", update);
+    const panels = Array.from(document.querySelectorAll("main > section"));
+    const update = () => {
+      const atEnd =
+        window.scrollY + innerHeight >=
+        document.documentElement.scrollHeight - 1;
+      const active = atEnd
+        ? panels.at(-1)
+        : panels
+            .filter(
+              (el) =>
+                el.getBoundingClientRect().top <=
+                Math.min(innerHeight / 3, 180),
+            )
+            .at(-1);
+      navigate("#" + (active?.id ?? "queue"));
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
   }, []);
   const projection = {
     locale,
@@ -242,16 +272,35 @@ function Preview() {
       <div className="shell">
         <Navigation
           label={t.sample}
-          items={(
-            ["queue", "records", "forms", "states", "display"] as const
-          ).map((k) => ({ href: "#" + k, label: t[k] }))}
+          items={(Object.keys(sections) as (keyof typeof sections)[]).map(
+            (k) => ({
+              href: "#" + k,
+              label: t[k],
+              icon: (
+                <svg
+                  data-decorative
+                  aria-hidden="true"
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                >
+                  <path d={sections[k]} />
+                </svg>
+              ),
+            }),
+          )}
           current={route}
         />
         <main>
           <section id="queue" className="stack">
             <div className="bar">
               <h1>{t.title}</h1>
-              <small>{t.demo}</small>
+              <small className="sample">{t.demo}</small>
             </div>
             <Queue {...projection} />
           </section>
@@ -263,11 +312,11 @@ function Preview() {
               label={t.states}
               items={[
                 {
-                  name: t.queue,
+                  name: t.outdated,
                   body: <Queue {...projection} connection="stale" />,
                 },
                 {
-                  name: t.offline,
+                  name: t.disconnected,
                   body: <Queue {...projection} connection="offline" />,
                 },
               ]}

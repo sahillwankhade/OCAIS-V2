@@ -1,6 +1,8 @@
 export type Locale = "en" | "hi" | "mr";
 export const languages = { en: "English", hi: "हिन्दी", mr: "मराठी" };
 const words = {
+  disconnected: ["Offline", "ऑफ़लाइन", "ऑफलाइन"],
+  outdated: ["Stale", "पुरानी जानकारी", "जुनी माहिती"],
   sample: ["Component preview", "घटक पूर्वावलोकन", "घटकांचे पूर्वावलोकन"],
   demo: ["Sample data", "नमूना डेटा", "नमुना माहिती"],
   settings: ["Preferences", "प्राथमिकताएँ", "पसंती"],

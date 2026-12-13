@@ -47,6 +47,7 @@ export function Settings({
       <label>
         {t.language}
         <select
+          name="language"
           value={value.locale}
           onChange={(e) =>
             onChange({ ...value, locale: e.target.value as Locale })
@@ -62,6 +63,7 @@ export function Settings({
       <label>
         {t.scale}
         <select
+          name="scale"
           value={value.scale}
           onChange={(e) =>
             onChange({
@@ -81,6 +83,7 @@ export function Settings({
         <label className="row" key={k}>
           <input
             type="checkbox"
+            name={k}
             checked={value[k]}
             onChange={(e) => onChange({ ...value, [k]: e.target.checked })}
           />
@@ -116,18 +119,19 @@ export function Navigation({
   current,
   label,
 }: {
-  items: { href: string; label: string }[];
+  items: { href: string; label: string; icon?: ReactNode }[];
   current: string;
   label: string;
 }) {
   return (
     <nav aria-label={label}>
-      {items.map(({ href, label }) => (
+      {items.map(({ href, label, icon }) => (
         <a
           key={href}
           href={href}
           aria-current={current === href ? "location" : undefined}
         >
+          {icon}
           {label}
         </a>
       ))}

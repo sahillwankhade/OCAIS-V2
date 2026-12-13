@@ -42,7 +42,11 @@ export function Feedback({
   locale: Locale;
 }) {
   return (
-    <div className="notice" role={state === "error" ? "alert" : "status"}>
+    <div
+      className="notice"
+      data-state={state}
+      role={state === "error" ? "alert" : "status"}
+    >
       {copy(locale)[state]}
     </div>
   );
@@ -81,7 +85,7 @@ export function Queue({
 }) {
   const t = copy(locale);
   return (
-    <div className={display ? "screen" : ""}>
+    <div className={display ? "screen" : "queue"} data-connection={connection}>
       {display && <strong>OCAIS</strong>}
       {connection !== "connected" && (
         <Feedback state={connection} locale={locale} />
@@ -90,11 +94,25 @@ export function Queue({
         <div>
           {t.current}
           <b className="number">{current}</b>
-          {location}
+          <strong className="destination">
+            <svg
+              aria-hidden="true"
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinejoin="round"
+            >
+              <path d="M2 21h20M5 21V3h14v18M14 12h2" />
+            </svg>
+            {location}
+          </strong>
         </div>
         <div>
           {t.next}
-          <ol aria-label={t.position} className="path">
+          <ol aria-label={t.position} className="upcoming">
             {next.map((token) => (
               <li key={token}>{token}</li>
             ))}
@@ -120,7 +138,7 @@ export function Records({
 }) {
   return (
     <table>
-      <caption>{caption}</caption>
+      <caption className="visually-hidden">{caption}</caption>
       <thead>
         <tr>
           {columns.map((c) => (

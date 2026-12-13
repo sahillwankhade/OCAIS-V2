@@ -4,9 +4,11 @@ const axe = createRequire(process.cwd() + "/package.json").resolve(
   "axe-core/axe.min.js",
 );
 for (const [width, height] of [
+  [320, 760],
   [390, 844],
   [768, 1024],
   [1440, 900],
+  [1920, 1080],
 ] as const) {
   test("layout and accessibility " + width, async ({ page }) => {
     const issues: string[] = [];
@@ -48,11 +50,29 @@ for (const [width, height] of [
             .filter((f) => f.status === "loaded")
             .map((f) => f.family),
           overflow: document.documentElement.scrollWidth > innerWidth,
+          queueFits: [...document.querySelectorAll<HTMLElement>(".projection")]
+            .filter((el) => el.offsetWidth)
+            .every((el) => {
+              const token = el.querySelector<HTMLElement>(".number")!;
+              const cabin = el.querySelector<HTMLElement>(".destination")!;
+              return (
+                el.clientWidth >= el.parentElement!.clientWidth * 0.75 &&
+                token.offsetHeight <
+                  1.5 * parseFloat(getComputedStyle(token).fontSize) &&
+                cabin.clientWidth >= 72 &&
+                cabin.scrollWidth <= cabin.clientWidth
+              );
+            }),
           small: [...document.querySelectorAll("button,nav a,label.row")]
             .filter(
-              (b) => b.clientHeight && b.getBoundingClientRect().height < 48,
+              (b) =>
+                b.clientHeight &&
+                (b.getBoundingClientRect().height < 48 ||
+                  b.getBoundingClientRect().width < 48),
             )
             .map((b) => b.textContent),
+          transition: getComputedStyle(document.querySelector("nav a")!)
+            .transitionDuration,
           motion: getComputedStyle(document.querySelector(".number")!)
             .animationName,
         };
@@ -61,7 +81,9 @@ for (const [width, height] of [
       if (locale !== "en")
         expect(metrics.fonts).toContain("Noto Sans Devanagari Variable");
       expect(metrics.overflow).toBe(false);
+      expect(metrics.queueFits).toBe(true);
       expect(metrics.small).toEqual([]);
+      expect(metrics.transition).toBe("0s");
       expect(metrics.motion).toBe("none");
       const violations = await page.evaluate(async () => {
         const { violations } = await (
@@ -143,4 +165,64 @@ test("table, keyboard tabs, stale projection and reflow", async ({ page }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     320,
   );
+});
+
+test("mobile wayfinding follows scroll and preserves a compact, named table", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const table = page.getByRole("table", { name: /Records/ });
+  await expect(table.getByRole("columnheader")).toHaveCount(3);
+  await expect(table.getByRole("row")).toHaveCount(6);
+  expect((await table.boundingBox())!.height).toBeLessThan(350);
+  await page.locator("#forms").evaluate((el) => el.scrollIntoView());
+  await expect(page.locator("nav [aria-current]")).toHaveText("Forms");
+  const tabs = page.getByRole("tab");
+  await tabs.first().press("ArrowRight");
+  await expect(tabs.last()).toHaveAttribute("aria-selected", "true");
+  const [a, b] = await tabs.evaluateAll((els) =>
+    els.map((el) => ({
+      top: el.getBoundingClientRect().top,
+      line: getComputedStyle(el).borderBottomColor,
+    })),
+  );
+  expect(a!.top).toEqual(b!.top);
+  expect(a!.line).not.toEqual(b!.line);
+  await expect(page.getByRole("tabpanel")).toContainText(
+    "Check your connection",
+  );
+});
+test("local digits, scale and low data stay usable without additional media", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  await expect(page.locator("h1")).toBeVisible();
+  const requests: string[] = [];
+  page.on("request", (r) => requests.push(r.resourceType()));
+  await page.locator("header button[aria-haspopup]").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.locator("select").first().selectOption("mr");
+  await dialog.locator("select").last().selectOption("150");
+  await dialog.getByRole("checkbox").first().check();
+  await dialog.getByRole("checkbox").last().check();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("nav svg").first()).toBeHidden();
+  await expect(page.locator("nav a").first()).toHaveCSS(
+    "transition-duration",
+    "0s",
+  );
+  await expect(page.locator(".oc")).toHaveCSS("font-size", "24px");
+  const code = page.getByRole("textbox");
+  await code.fill("१२३४");
+  await code.press("Enter");
+  await expect(page.locator("[data-checks]")).toHaveAttribute(
+    "data-checks",
+    "1",
+  );
+  await expect(page.locator("form")).toHaveAttribute("aria-busy", "false");
+  await expect(code).toHaveAttribute("aria-invalid", "false");
+  expect(requests.filter((t) => t !== "font")).toEqual([]);
 });
