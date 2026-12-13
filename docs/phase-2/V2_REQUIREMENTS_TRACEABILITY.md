@@ -2,6 +2,17 @@
 
 [Normative requirements and sources](../V2_REQUIREMENTS.md) · [Roadmap](./V2_IMPLEMENTATION_ROADMAP.md) · [Data/security and RBAC](./V2_FUTURE_DATA_AND_SECURITY_IMPACT.md) · [Open decisions](../V2_REQUIREMENTS_ROADMAP_REVISION_REPORT.md#outstanding-decisions-and-risks).
 
+## [Owner amendments](../V2_REQUIREMENTS.md#owner-amendments-for-phase-6b-and-later)
+
+| ID | Surfaces and stage | Acceptance evidence still required |
+| --- | --- | --- |
+| BRAND-001 | All, 6B onward | [Preview](../phase-6/PHASE_6B_IMPLEMENTATION.md) uses OCAIS. Review every portal, manifest and public string. |
+| DEPLOY-001 | All, infrastructure | Verify [five origins](./V2_SYSTEM_ARCHITECTURE.md#8-deployment-topology), images, session isolation, three initial containers, full kiosk tests and manual fallback drill. |
+| MOBILE-001 | Patient and Hospital, post-PWA | Device matrix, native security checks and both store reviews. |
+| COST-001 | All, provider and operations gates | Unit cost and retry metrics, deduplication and essential fallback under budget pressure. |
+| PILOT-001 | First three, after release gates | Ownership, load and recovery evidence, capacity decision and phased cohort review. |
+| QUALITY-001 | Every critical workflow | Extend [failure scenarios](../phase-6/PHASE_6B_VERIFICATION.md), prove invariants under races and faults, check CI and record residual risks. |
+
 Rows group clauses only where the named roles, evidence and delivery path apply together. **A** = approved and planned; **V/A** = explicitly named verified subset, remaining clauses planned; **H** = outstanding human/hosted evidence; **P** = design awaiting decision; **D** = deferred; **X** = unapproved. Roles use the single active context in the authorization matrix. App names: **P** = Patient, **H** = Hospital, **SA** = Super Admin, **Dsp** = Display, **Scn** = Scan. Planned checks are not past results.
 
 ## Phase 5C verification and remaining scope

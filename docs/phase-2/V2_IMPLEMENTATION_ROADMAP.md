@@ -2,6 +2,12 @@
 
 [MASTER-SPEC-001](../V2_REQUIREMENTS.md) defines scope; [traceability](./V2_REQUIREMENTS_TRACEABILITY.md) cross-references acceptance requirements; [authorization and data strategy](./V2_FUTURE_DATA_AND_SECURITY_IMPACT.md) and the [revision report](../V2_REQUIREMENTS_ROADMAP_REVISION_REPORT.md) record gaps and decisions. Phase 5E.3C is locally accepted. The owner-approved [roadmap amendment](../phase-5/V2_PHASE_5E_3C_ROADMAP_AMENDMENT_PROPOSAL.md) permits independently eligible local Phase 6 and Phase 7 development while every B01–B10 and hosted release gate remains open. A usable UI, local green checks, hosted verification, production release and owner acceptance remain different gates.
 
+## Phase 6B sequencing amendment
+
+6A is accepted. Review [6B shared components](../phase-6/PHASE_6B_IMPLEMENTATION.md) visually with the owner before 6C. Apply BRAND-001 to every subsequent public surface. Require QUALITY-001 scenarios and evidence at each workflow gate, including genuine race tests for authoritative mutations. Apply COST-001 to delivery, payments and capacity reviews before rollout.
+
+Keep the scoped PWAs through 6G/6H. Schedule MOBILE-001 separately for Patient and Hospital on Android and iOS, including device and native API compatibility, session storage and deep-link security, privacy disclosures, accessibility and store review. DEPLOY-001 preserves five builds and full kiosk testing. After B01–B10 and applicable hosted, load and release approvals, start only Patient, Hospital and Super Admin with manual arrival and announcements. PILOT-001 ramps to 10–15 hospitals over 3–4 months with capacity, delivery and incident reviews between cohorts. Hold Scan and Display deployment for separate approval.
+
 ## Completed foundation
 
 | Phase | Status and preserved evidence |
