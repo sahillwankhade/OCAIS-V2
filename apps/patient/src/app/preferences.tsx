@@ -25,7 +25,13 @@ const Context = createContext<{
   prefs: Preferences;
   update: (value: Preferences) => void;
   offline: boolean;
-}>({ prefs: { ...defaults, locale: "en" }, update: () => {}, offline: false });
+  ready: boolean;
+}>({
+  prefs: { ...defaults, locale: "en" },
+  update: () => {},
+  offline: false,
+  ready: false,
+});
 
 export const usePatient = () => useContext(Context);
 
@@ -43,7 +49,7 @@ function readDisplay(): Display {
 }
 
 export function PatientPreferences({ children }: { children: ReactNode }) {
-  const { language: locale, choose } = useAuthLanguage();
+  const { language: locale, ready, choose } = useAuthLanguage();
   const [display, setDisplay] = useState<Display>(defaults);
   const [offline, setOffline] = useState(false);
   useEffect(() => {
@@ -74,14 +80,14 @@ export function PatientPreferences({ children }: { children: ReactNode }) {
   }
   const prefs = { ...display, locale };
   return (
-    <Context.Provider value={{ prefs, update, offline }}>
+    <Context.Provider value={{ prefs, update, offline, ready }}>
       <Surface prefs={prefs}>{children}</Surface>
     </Context.Provider>
   );
 }
 
 export function Language() {
-  const { prefs, update } = usePatient();
+  const { prefs, update, ready } = usePatient();
   return (
     <label className="patient-language">
       <Icon name="language" size={21} />
@@ -89,6 +95,7 @@ export function Language() {
         name="patient-language"
         aria-label={copy(prefs.locale).language}
         value={prefs.locale}
+        disabled={!ready}
         onChange={(e) =>
           update({ ...prefs, locale: e.target.value as Preferences["locale"] })
         }

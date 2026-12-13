@@ -6,6 +6,30 @@
 
 Before edits, the clean worktree and GitHub draft #4 both reported `codex/phase-6-ui-ux` at `9e9f632d6656efc810c7490a174083b60b4fb35c`. [Run 49096434697](https://github.com/sahillwankhade/OCAIS-V2/actions/runs/49096434697) passed the six existing gates. Git verified complete history and the branch ref in `%LOCALAPPDATA%\OCAIS-V2\phase6c-source-9e9f632.bundle`. SHA-256 `12DE9C7EFB37A8FAD4A7C5520C69374AE771FC5C351F16A21E52503E66604A15`. The bundle stays outside Git. See the draft PR for the run associated with the submitted commit.
 
+Phase 6C was then submitted at `dded13981e8503b0139330d74814b3048e5ceb38`. Before corrective edits, local Git and the remote branch matched that commit. A tracked-source archive was verified against all 393 tracked files at `%USERPROFILE%\.codex\backups\phase-6-ui-ux\dded1398-source.zip`; SHA-256 `C00D3E4B2B5F55FC93709EF0EFC3C49B43699079AD65570D18A51FF39E3F456E`.
+
+## Corrective closure
+
+[Run 49132047707](https://github.com/sahillwankhade/OCAIS-V2/actions/runs/49132047707), job `151137171703`, reproduced locally at `tools/auth.browser.ts:251`: after selecting Hindi, the dashboard remained at `<html lang="en">`. The Patient header's Phase 6C language control rendered enabled in server HTML before the shared authentication-language hook was ready, so an early interaction could be lost during hydration. The existing shared picker already prevents this with `disabled={!ready}`.
+
+The correction exposes that existing readiness state through `PatientPreferences` and disables the Patient language control until hydration completes. It adds no provider, storage key, timeout or authentication change. English, Hindi and Marathi transitions, translated authenticator controls, refresh/lease behavior and logout remain in the existing authentication browser test.
+
+Local corrective verification, after clearing only the stale generated Patient Next cache:
+
+| Check | Result |
+| --- | --- |
+| Original failing authentication test | 1 passed |
+| Authentication browser suite | 15 passed |
+| Patient browser suite | 17 passed |
+| Shared UI suite | 9 passed |
+| Five-portal smoke suite | 5 passed |
+| Lint and 14-package typecheck | Passed |
+| Unit tests | 58 passed across 8 files |
+| Production portal builds | All five passed sequentially on Node 22.24.0 |
+| Migrations | 30 preserved |
+
+The exact corrective commit's six GitHub Actions gates are authoritative in draft #4; local results are not substituted for that run.
+
 ## Captures
 
 Playwright, Chromium, local production build, synthetic scenarios at 1×. The checkout capture shows the top of a scrollable review. Scroll to inspect the inline cancellation warning, disabled payment and example confirmation.
