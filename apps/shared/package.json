@@ -25,6 +25,9 @@
   "exports": {
     "./portal-auth": "./src/portal-auth.ts",
     "./auth-screen": "./src/auth-screen.tsx",
+    "./auth-localization": "./src/auth-localization.tsx",
+    "./security-settings": "./src/security-settings.tsx",
+    "./sign-out": "./src/sign-out.tsx",
     "./dashboard": "./src/dashboard.tsx"
   }
 }

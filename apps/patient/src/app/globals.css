@@ -3,21 +3,14 @@
 @tailwind utilities;
 
 :root {
-  --font-geist: 'Geist Variable';
-  --font-display: 'Instrument Serif';
-  --background: #ffffff;
-  --foreground: #171717;
+  --font-geist: "Geist Variable";
+  --font-display: "Instrument Serif";
+  scroll-padding-block: var(--patient-header, 12px) var(--patient-footer, 12px);
+  scrollbar-color: #52645a #f7f7f2;
 }
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family: var(--font-geist), system-ui, sans-serif;
+  margin: 0;
+  background: #f7f7f2;
+  font-family:
+    var(--font-geist), "Noto Sans Devanagari Variable", system-ui, sans-serif;
 }

@@ -75,6 +75,7 @@ export function Queue({
   location,
   connection,
   display = false,
+  snapshot,
 }: {
   locale: Locale;
   current: string;
@@ -82,17 +83,25 @@ export function Queue({
   location: string;
   connection: "connected" | "stale" | "offline";
   display?: boolean;
+  snapshot?: { current: string; next: string; notice: string };
 }) {
   const t = copy(locale);
+  const last = connection !== "connected" ? snapshot : undefined;
   return (
     <div className={display ? "screen" : "queue"} data-connection={connection}>
       {display && <strong>OCAIS</strong>}
-      {connection !== "connected" && (
-        <Feedback state={connection} locale={locale} />
+      {last ? (
+        <div className="notice" data-state={connection} role="status">
+          {last.notice}
+        </div>
+      ) : (
+        connection !== "connected" && (
+          <Feedback state={connection} locale={locale} />
+        )
       )}
       <div className="projection" role="status" aria-atomic="true">
         <div>
-          {t.current}
+          {last?.current ?? t.current}
           <b className="number">{current}</b>
           <strong className="destination">
             <svg
@@ -111,7 +120,7 @@ export function Queue({
           </strong>
         </div>
         <div>
-          {t.next}
+          {last?.next ?? t.next}
           <ol aria-label={t.position} className="upcoming">
             {next.map((token) => (
               <li key={token}>{token}</li>

@@ -12,6 +12,7 @@
     "@fontsource-variable/geist": "^5.2.0",
     "@fontsource/instrument-serif": "^5.2.0",
     "@ocaise/apps-shared": "workspace:^",
+    "@ocaise/ui": "workspace:*",
     "next": "^15.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

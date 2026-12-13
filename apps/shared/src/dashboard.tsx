@@ -12,7 +12,7 @@ const headings = {
   admin: 'Hospital administration', superadmin: 'Platform administration', station: 'Station',
 };
 
-export async function PortalDashboard({ portal }: { portal: HumanPortal }) {
+export async function PortalDashboard({ portal, patientContent }: { portal: HumanPortal; patientContent?: React.ReactNode }) {
   const cookie = (await headers()).get('cookie') ?? '';
   const current = await loadPortalSession(portal, cookie);
   if (current === 'refreshing') return (
@@ -22,6 +22,7 @@ export async function PortalDashboard({ portal }: { portal: HumanPortal }) {
     </main>
   );
   if (!current) redirect('/login?expired=1');
+  if (portal === 'patient' && current.session.identity.role === 'patient' && patientContent) return patientContent;
   const staffContexts = portal === 'hospital' ? await loadStaffContexts(cookie) : [];
   const content = <>
     <h1 className="mt-10 text-3xl font-semibold tracking-tight"><LocalizedText value={headings[current.session.identity.role]} /></h1>

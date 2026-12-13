@@ -1,0 +1,137 @@
+.oc {
+  min-height: 100dvh;
+  --edge: max(
+    18px,
+    env(safe-area-inset-left),
+    env(safe-area-inset-right),
+    4.8vw
+  );
+  --gutter: max(var(--edge), (100% - 74rem) / 2);
+}
+.oc :is(h1, h2, h3) {
+  font-weight: 650;
+  text-wrap: balance;
+}
+.oc p {
+  text-wrap: pretty;
+}
+.oc .patient-icon {
+  flex: none;
+}
+.oc :is(button, .action) {
+  gap: 10px;
+  border-radius: 12px;
+}
+.oc .action {
+  padding-inline: 1.25em;
+  text-align: center;
+}
+.oc .skip-to {
+  position: fixed;
+  z-index: 12;
+  inset: 8px auto auto 8px;
+  background: var(--surface);
+  padding: 12px;
+  transform: translateY(-150%);
+}
+.oc .skip-to:focus {
+  transform: none;
+}
+.oc .patient-language {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--primary-strong);
+  font-size: 0.96em;
+}
+.oc .patient-language select {
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  font-weight: 550;
+  padding-inline: 3px;
+  width: auto;
+}
+.oc .patient-language:has(select:hover) {
+  text-decoration: underline;
+}
+.oc .preferences {
+  max-width: 38em;
+  line-height: 1.6;
+}
+.oc .preferences p {
+  color: var(--ink-muted);
+}
+.oc .preferences label.row {
+  display: flex;
+  flex-wrap: nowrap;
+}
+.oc .preferences select {
+  padding-inline: 10px;
+}
+.oc .preferences small {
+  font-size: 0.92em;
+}
+.oc .patient-skip {
+  display: flex;
+  align-items: center;
+}
+.oc .patient-links {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.oc .patient-links > a {
+  display: flex;
+  align-items: center;
+  padding: 1em;
+  gap: 0.8em;
+  min-height: 56px;
+  color: var(--ink);
+  font-weight: 550;
+  text-decoration: none;
+}
+.oc .patient-links > a + a {
+  border-top: 1px solid var(--line);
+}
+.oc .patient-links > a:first-child {
+  border-radius: 14px 14px 0 0;
+}
+.oc .patient-links > a:last-child {
+  border-radius: 0 0 14px 14px;
+}
+.oc .patient-links > a:only-child {
+  border-radius: 14px;
+}
+.oc .patient-links > a:hover {
+  background: var(--surface-muted);
+  text-decoration: underline;
+}
+.oc .patient-links > a > span {
+  flex: 1;
+}
+.oc .patient-links small {
+  display: block;
+  font-weight: 400;
+}
+.oc .patient-links svg {
+  color: var(--primary);
+}
+.oc .patient-links svg:last-child {
+  margin-left: auto;
+}
+.oc .offline {
+  color: var(--warning);
+  font-weight: 600;
+  padding: 12px var(--gutter);
+  background: var(--surface);
+}
+@media (max-width: 460px) {
+  .oc .preferences select {
+    padding-inline: 6px;
+  }
+  .oc .patient-links > a {
+    padding: 14px;
+    gap: 12px;
+  }
+}

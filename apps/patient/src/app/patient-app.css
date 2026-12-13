@@ -1,0 +1,294 @@
+.oc .app-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 10px var(--gutter);
+  gap: 4px 16px;
+}
+.oc .app-bar > .row {
+  gap: 12px;
+}
+.oc .app-bar .row a,
+.oc .account-back,
+.oc .low-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  font-weight: 550;
+  width: fit-content;
+}
+.oc .app-bar .row a {
+  min-width: 48px;
+}
+.oc .alert-link:hover {
+  background: var(--surface-muted);
+  border-radius: 12px;
+}
+.oc .work-area {
+  display: grid;
+  grid-template-columns: minmax(13rem, 19%) minmax(0, 1fr);
+  max-width: calc(74rem + 2 * var(--edge));
+  margin: auto;
+  padding-inline: var(--edge);
+  gap: clamp(24px, 4.4vw, 80px);
+}
+.oc .app-nav nav {
+  padding: 42px 0 0;
+  background: transparent;
+  border: 0;
+  height: auto;
+  display: grid;
+  gap: 6px;
+}
+.oc .app-nav nav a {
+  line-height: 1.4;
+  font-size: 1em;
+  font-weight: 550;
+  padding: 14px 12px;
+  border: 0;
+  border-radius: 12px;
+}
+.oc .app-nav nav a[aria-current] {
+  background: #dfebdf;
+  color: var(--primary-strong);
+  font-weight: 650;
+}
+.oc .work-area main {
+  padding: 36px 0 max(48px, env(safe-area-inset-bottom));
+  margin: 0;
+  width: 100%;
+  max-width: 50em;
+}
+.oc .work-area p {
+  max-width: 68ch;
+}
+.oc .work-area .offline {
+  padding: 12px;
+  margin-block: 12px;
+}
+.oc .work-area h1:focus {
+  outline: none;
+}
+.oc .workspace-home,
+.oc .profile-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+}
+.oc .demo-label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-size: 0.94em;
+  color: var(--ink-muted);
+  margin-bottom: 22px;
+}
+.oc .today-visit {
+  border-radius: 16px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  color: var(--surface);
+  background: var(--primary-strong);
+}
+.oc .visit-place,
+.oc .home-token {
+  padding: clamp(18px, 3.3cqi, 32px);
+}
+.oc .visit-place h2 {
+  margin-bottom: 12px;
+}
+.oc .visit-place p {
+  color: var(--display-token);
+  font-weight: 500;
+  font-size: 1.1em;
+}
+.oc .home-token {
+  display: grid;
+  align-content: center;
+  text-align: right;
+}
+.oc .home-token strong {
+  font-size: clamp(3em, 10cqi, 4.8em);
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+.oc .visit-next {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 16px clamp(18px, 3.3cqi, 32px);
+  border-top: 1px dashed #85b39b;
+}
+.oc .visit-next p {
+  flex: 1 1 20em;
+}
+.oc .visit-next a {
+  color: var(--surface);
+  display: inline-flex;
+  gap: 12px;
+  align-items: center;
+  font-weight: 600;
+  min-height: 48px;
+}
+.oc .visit-next a:focus-visible {
+  outline-color: var(--surface);
+}
+.oc .profile-summary {
+  display: flex;
+  gap: 16px;
+  align-items: start;
+}
+.oc .profile-summary svg {
+  color: var(--primary);
+}
+.oc .profile-summary strong {
+  font-size: 1.15em;
+}
+.oc .profile-summary p {
+  color: var(--ink-muted);
+  margin-top: 4px;
+}
+@container (max-width: 29em) {
+  .oc .today-visit {
+    grid-template-columns: 1fr;
+  }
+  .oc .home-token {
+    text-align: left;
+    padding-top: 0;
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .oc .home-token strong {
+    font-size: 2.6em;
+  }
+}
+@media (max-width: 58em) {
+  .oc .work-area {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .oc .work-area main {
+    padding-top: 24px;
+    padding-bottom: calc(var(--patient-footer, 7rem) + 28px);
+  }
+  .oc .app-nav {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 3;
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+    padding: 4px max(4px, env(safe-area-inset-right))
+      calc(env(safe-area-inset-bottom) + 4px)
+      max(4px, env(safe-area-inset-left));
+  }
+  .oc .app-nav nav {
+    display: flex;
+    justify-content: center;
+    flex-wrap: nowrap;
+    position: static;
+    padding: 0;
+    gap: 2px;
+  }
+  .oc .app-nav nav a {
+    flex: 1 1 0;
+    gap: 4px;
+    flex-direction: column;
+    justify-content: flex-start;
+    padding: 8px 2px;
+    font-size: 0.9em;
+    text-align: center;
+    min-height: 64px;
+    border-radius: 10px;
+  }
+  .oc .app-nav nav a:focus-visible {
+    outline-offset: -3px;
+  }
+  .oc .workspace[data-enlarged="true"] .app-nav {
+    position: static;
+    background: transparent;
+    padding: 12px 0 0;
+    border: 0;
+  }
+  .oc .workspace[data-enlarged="true"] .app-nav nav {
+    flex-wrap: wrap;
+    justify-content: start;
+  }
+  .oc .workspace[data-enlarged="true"] .app-nav a {
+    flex: 1 0 7em;
+    flex-direction: row;
+    min-height: 48px;
+    gap: 8px;
+    justify-content: center;
+  }
+}
+@media (max-width: 42em) {
+  .oc .workspace .app-bar {
+    padding-block: 8px;
+  }
+  .oc .workspace .app-bar .row {
+    gap: 6px;
+  }
+  .oc .app-bar .patient-language {
+    font-size: 0.9em;
+  }
+  .oc .workspace .app-bar .brand {
+    font-size: 1.25em;
+    gap: 4px;
+  }
+  .oc .app-bar .brand svg {
+    width: 28px;
+  }
+  .oc .demo-label {
+    margin-bottom: 16px;
+  }
+  .oc .workspace-home,
+  .oc .profile-view {
+    gap: 18px;
+  }
+  .oc .workspace-home > .row {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
+@media (max-width: 31em) {
+  .oc .app-nav nav a {
+    flex-basis: auto;
+    font-size: 0.875em;
+  }
+  .oc .workspace .app-bar .row {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .oc .workspace .app-bar .row .patient-language {
+    margin-right: auto;
+  }
+  .oc .app-bar[data-demo="true"] .row {
+    width: auto;
+    gap: 10px;
+  }
+  .oc .app-bar[data-demo="true"] .row .alert-link {
+    display: none;
+  }
+  .oc .app-bar[data-demo="true"] .patient-language .patient-icon {
+    display: none;
+  }
+  .oc .workspace .app-bar[data-demo="true"] {
+    gap: 4px;
+  }
+}
+@media (max-height: 32em) {
+  .oc .app-nav,
+  .oc .app-nav nav {
+    position: static;
+  }
+}

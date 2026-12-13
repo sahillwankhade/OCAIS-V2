@@ -15,7 +15,15 @@ const translations: Record<'hi' | 'mr', Record<string, string>> = {
     'Sign in with your mobile number': 'मोबाइल नंबर से साइन इन करें', 'Check your messages': 'अपने संदेश देखें',
     'Sign in to your portal': 'अपने पोर्टल में साइन इन करें', 'Enter your authenticator code': 'प्रमाणक कोड दर्ज करें',
     'Set up your patient profile': 'अपनी रोगी प्रोफ़ाइल बनाएँ', 'Set up your authenticator': 'प्रमाणक सेट करें',
-    'We’ll send you a one-time code by SMS.': 'हम आपको SMS से एक बार इस्तेमाल होने वाला कोड भेजेंगे।',
+    'Use a one-time code to sign in or create a patient profile.': 'एक बार इस्तेमाल होने वाले कोड से साइन इन करें या रोगी प्रोफ़ाइल बनाएँ।',
+    'This version uses SMS. WhatsApp with an SMS fallback is not available yet.': 'इस संस्करण में कोड SMS से मिलता है। पहले WhatsApp और फिर ज़रूरत पर SMS का विकल्प अभी उपलब्ध नहीं है।',
+    'Enter all six digits.': 'सभी छह अंक दर्ज करें।',
+    'The request timed out. Check your connection and sign in again.': 'अनुरोध का समय समाप्त हो गया। कनेक्शन जाँचें और फिर से साइन इन करें।',
+    'Prefer not to say': 'बताना नहीं चाहता/चाहती',
+    '“Prefer not to say” is not available yet. You can ask for help at the hospital.': '“बताना नहीं चाहता/चाहती” अभी उपलब्ध नहीं है। आप अस्पताल में मदद माँग सकते हैं।',
+    'OCAIS uses these details and your verified mobile number to create your profile.': 'OCAIS इन जानकारियों और आपके सत्यापित मोबाइल नंबर से आपकी प्रोफ़ाइल बनाता है।',
+    'Privacy': 'गोपनीयता',
+    'Enable JavaScript to sign in or ask hospital staff for help in person.': 'साइन इन करने के लिए JavaScript चालू करें या अस्पताल में कर्मचारियों से मदद माँगें।',
     'Use the six-digit code sent to {phone}.': '{phone} पर भेजा गया छह अंकों का कोड दर्ज करें।',
     'Open your authenticator app and enter the current six-digit code.': 'अपना प्रमाणक ऐप खोलें और वर्तमान छह अंकों का कोड दर्ज करें।',
     'Your session ended. Sign in again to continue.': 'आपका सत्र समाप्त हो गया है। जारी रखने के लिए फिर से साइन इन करें।',
@@ -84,7 +92,15 @@ const translations: Record<'hi' | 'mr', Record<string, string>> = {
     'Sign in with your mobile number': 'मोबाईल क्रमांकाने साइन इन करा', 'Check your messages': 'आपले संदेश तपासा',
     'Sign in to your portal': 'आपल्या पोर्टलमध्ये साइन इन करा', 'Enter your authenticator code': 'प्रमाणक कोड प्रविष्ट करा',
     'Set up your patient profile': 'आपली रुग्ण प्रोफाइल तयार करा', 'Set up your authenticator': 'प्रमाणक सेट करा',
-    'We’ll send you a one-time code by SMS.': 'आम्ही तुम्हाला SMS द्वारे एकदाच वापरता येणारा कोड पाठवू.',
+    'Use a one-time code to sign in or create a patient profile.': 'एकदाच वापरता येणाऱ्या कोडने साइन इन करा किंवा रुग्ण प्रोफाइल तयार करा.',
+    'This version uses SMS. WhatsApp with an SMS fallback is not available yet.': 'या आवृत्तीत कोड SMS ने मिळतो. आधी WhatsApp आणि नंतर गरज पडल्यास SMS हा पर्याय अद्याप उपलब्ध नाही.',
+    'Enter all six digits.': 'सर्व सहा अंक प्रविष्ट करा.',
+    'The request timed out. Check your connection and sign in again.': 'विनंतीची वेळ संपली. कनेक्शन तपासा आणि पुन्हा साइन इन करा.',
+    'Prefer not to say': 'सांगायचे नाही',
+    '“Prefer not to say” is not available yet. You can ask for help at the hospital.': '“सांगायचे नाही” हा पर्याय अद्याप उपलब्ध नाही. रुग्णालयात मदत मागू शकता.',
+    'OCAIS uses these details and your verified mobile number to create your profile.': 'OCAIS या माहितीवरून आणि तुमच्या सत्यापित मोबाईल क्रमांकावरून तुमचे प्रोफाइल तयार करते.',
+    'Privacy': 'गोपनीयता',
+    'Enable JavaScript to sign in or ask hospital staff for help in person.': 'साइन इन करण्यासाठी JavaScript सुरू करा किंवा रुग्णालयातील कर्मचाऱ्यांची मदत घ्या.',
     'Use the six-digit code sent to {phone}.': '{phone} वर पाठवलेला सहा अंकी कोड प्रविष्ट करा.',
     'Open your authenticator app and enter the current six-digit code.': 'प्रमाणक अॅप उघडा आणि सध्याचा सहा अंकी कोड प्रविष्ट करा.',
     'Your session ended. Sign in again to continue.': 'आपले सत्र संपले आहे. पुढे जाण्यासाठी पुन्हा साइन इन करा.',
@@ -152,8 +168,13 @@ export function translate(language: AuthLanguage, value: string, values: Record<
 export function useAuthLanguage() {
   const [language, setLanguage] = useState<AuthLanguage | null>(null);
   useEffect(() => {
-    const update = () => {
-      const stored = window.localStorage.getItem('ocais-auth-language');
+    const update = (event?: Event) => {
+      let stored: string | null = null;
+      if (event instanceof CustomEvent) stored = event.detail;
+      else {
+        try { stored = window.localStorage.getItem('ocais-auth-language'); }
+        catch { stored = document.documentElement.lang; }
+      }
       const next = stored === 'hi' || stored === 'mr' ? stored : 'en';
       document.documentElement.lang = next;
       setLanguage(next);
@@ -164,8 +185,9 @@ export function useAuthLanguage() {
     return () => { window.removeEventListener('storage', update); window.removeEventListener('ocais-auth-language', update); };
   }, []);
   const choose = (next: AuthLanguage) => {
-    window.localStorage.setItem('ocais-auth-language', next);
-    window.dispatchEvent(new Event('ocais-auth-language'));
+    try { window.localStorage.setItem('ocais-auth-language', next); }
+    catch { /* Keep the current tab usable when storage is blocked. */ }
+    window.dispatchEvent(new CustomEvent('ocais-auth-language', { detail: next }));
   };
   return { language: language ?? 'en', ready: language !== null, choose,
     t: (value: string, values?: Record<string, string | number>) => translate(language ?? 'en', value, values) };
@@ -173,8 +195,8 @@ export function useAuthLanguage() {
 
 export function AuthLanguagePicker() {
   const { language, ready, choose, t } = useAuthLanguage();
-  return <label className="flex items-center gap-2 text-sm text-slate-700">{t('Language')}
-    <select disabled={!ready} aria-label={t('Language')} className="rounded border border-slate-400 bg-white px-2 py-1 text-slate-950" value={language}
+  return <label className="flex items-center gap-2 text-sm text-slate-700"><span>{t('Language')}</span>
+    <select name="auth-language" disabled={!ready} aria-label={t('Language')} className="rounded border border-slate-400 bg-white px-2 py-1 text-slate-950" value={language}
       onChange={(event) => choose(event.target.value as AuthLanguage)}>
       <option value="en">English</option><option value="hi">हिन्दी</option><option value="mr">मराठी</option>
     </select>

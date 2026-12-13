@@ -1,0 +1,211 @@
+.oc main.patient-auth {
+  width: 100%;
+  padding: 0;
+  min-height: 100svh;
+  background: var(--canvas);
+}
+
+.oc .patient-auth > header {
+  max-width: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px var(--gutter);
+}
+
+.oc .patient-auth header :is(a, label) {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  font-size: 1em;
+  color: var(--ink-muted);
+}
+
+.oc .patient-auth header select {
+  width: auto;
+  padding-inline: 8px;
+  color: var(--ink);
+}
+
+.oc .patient-auth > section {
+  max-width: 32em;
+  margin: clamp(20px, 7vh, 84px) auto;
+  padding: clamp(20px, 5vw, 44px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+.oc .patient-auth h1 {
+  font-size: clamp(1.6em, 1.4em + 0.9vw, 2.1em);
+  font-weight: 670;
+  text-wrap: balance;
+  color: var(--primary-strong);
+}
+
+.oc .patient-auth :is(p, label, details, button, input, select) {
+  font-size: 1em;
+}
+
+.oc .patient-auth p:not([role="alert"]) {
+  margin-top: 10px;
+  color: var(--ink-muted);
+}
+
+.oc .patient-auth p[role] {
+  margin-block-start: 16px;
+  padding: 12px 16px;
+  border-radius: 12px;
+}
+
+.oc .patient-auth p[role="alert"] {
+  background: var(--surface);
+  border: 1px solid currentColor;
+}
+
+.oc .patient-auth p[role="status"] {
+  background: var(--surface-muted);
+  color: var(--primary-strong);
+}
+
+.oc .patient-auth form {
+  display: grid;
+  gap: 18px;
+  margin-top: 26px;
+}
+
+.oc .patient-auth form > * {
+  margin: 0;
+}
+
+.oc .patient-auth form label {
+  color: var(--ink);
+  display: grid;
+  gap: 6px;
+}
+
+.oc .patient-auth label:has([type="checkbox"]) {
+  display: flex;
+  min-height: 48px;
+  gap: 12px;
+  align-items: center;
+  font-weight: 450;
+  cursor: pointer;
+}
+
+.oc .patient-auth form :is(input, select) {
+  font-weight: 450;
+  height: auto;
+  box-shadow: none;
+}
+
+.oc .patient-auth input::placeholder {
+  color: var(--ink-muted);
+}
+
+.oc .patient-auth input[name="code"] {
+  font-size: 1.35em;
+  font-weight: 580;
+  letter-spacing: 0.22em;
+}
+
+.oc .patient-auth button[type="button"] {
+  padding-inline: 0;
+  background: transparent;
+  border: none;
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.oc .patient-auth button[type="button"]:disabled {
+  color: var(--ink-muted);
+  text-decoration: none;
+}
+
+.oc .patient-auth button[type="submit"],
+.oc [aria-labelledby="patient-security-title"] button {
+  background: var(--primary);
+  color: var(--surface);
+  border-color: transparent;
+  border-radius: 12px;
+  min-height: 52px;
+  padding-block: 12px;
+}
+
+.oc .patient-auth button[type="submit"]:enabled:hover,
+.oc [aria-labelledby="patient-security-title"] button:enabled:hover {
+  background: var(--primary-strong);
+}
+
+.oc
+  :is(.patient-auth, [aria-labelledby="patient-security-title"])
+  button:disabled:not([type="button"]) {
+  background: var(--surface-muted);
+  color: var(--ink-muted);
+  border-color: var(--ink-muted);
+  opacity: 1;
+}
+
+.oc .patient-auth section a {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  font-size: 1em;
+  text-decoration: underline;
+}
+
+.oc .patient-auth details {
+  margin-top: 22px;
+  padding-top: 10px;
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.oc .patient-auth summary {
+  cursor: pointer;
+  min-height: 48px;
+  padding-block: 12px;
+  font-weight: 600;
+}
+
+.oc [aria-labelledby="patient-security-title"] {
+  max-width: 38em;
+  border-color: var(--line);
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+}
+
+.oc [aria-labelledby="patient-security-title"] p {
+  color: var(--ink-muted);
+}
+
+.oc [aria-labelledby="patient-security-title"] form {
+  width: 100%;
+}
+
+.oc
+  [aria-labelledby="patient-security-title"]
+  button[data-remove="true"]:enabled {
+  color: var(--danger);
+  background: var(--surface);
+  border-color: currentColor;
+}
+
+@container (width < 35em) {
+  .oc .patient-auth > section {
+    margin-block: 0;
+    padding: 32px var(--gutter) max(32px, env(safe-area-inset-bottom));
+    border-radius: 0;
+    border: 0;
+    background: var(--canvas);
+  }
+  .oc .patient-auth header label span {
+    display: none;
+  }
+}

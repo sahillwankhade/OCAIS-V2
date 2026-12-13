@@ -13,10 +13,18 @@ test('serves the portal, health endpoint, compiled tokens and local fonts', asyn
   }
   const response = await page.goto('/');
   expect(response?.status()).toBe(200);
-  await expect(page.getByRole('heading', { name: 'OCAIS V2' })).toBeVisible();
-  await expect(page.locator('.text-slate-600')).toContainText(new RegExp(info.project.name, 'i'));
-  await expect(page.locator('main')).toHaveCSS('display', 'flex');
-  await expect(page.locator('.text-slate-600')).toHaveCSS('color', 'rgb(71, 85, 105)');
+  if (info.project.name === 'patient') {
+    await expect(page.locator('header .brand')).toHaveText('OCAIS');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Book a visit');
+    await expect(page.locator('main .hero')).toHaveCSS('display', 'grid');
+    await expect(page.locator('header .brand')).toHaveCSS('color', 'rgb(22, 74, 56)');
+    expect((await request.get('/preview')).status()).toBe(404);
+  } else {
+    await expect(page.getByRole('heading', { name: 'OCAIS V2' })).toBeVisible();
+    await expect(page.locator('.text-slate-600')).toContainText(new RegExp(info.project.name, 'i'));
+    await expect(page.locator('main')).toHaveCSS('display', 'flex');
+    await expect(page.locator('.text-slate-600')).toHaveCSS('color', 'rgb(71, 85, 105)');
+  }
   const fonts = await page.evaluate(async () => {
     const body = getComputedStyle(document.body);
     const loaded = await Promise.all([
