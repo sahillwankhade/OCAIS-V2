@@ -180,31 +180,134 @@
     font-size: 1.125em;
   }
 }
-.oc .visit-slots {
-  padding: 0;
-  border: 0;
-  & legend {
-    padding: 0;
-    font-weight: 600;
-    margin-bottom: var(--md);
-  }
-  & > div {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--md);
-  }
-  & label {
-    flex: 1 1 19em;
-    padding: var(--gap);
-    gap: var(--sm) var(--md);
-    background: var(--surface);
-  }
-  & label strong {
-    margin-right: auto;
-  }
-  & label:hover:has(:enabled) {
-    background: var(--surface-muted);
-  }
+.oc .booking-availability {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--md);
+  padding: var(--gap);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-muted);
+}
+.oc .booking-availability svg {
+  color: var(--success);
+}
+.oc .booking-availability[data-state="stale"] svg,
+.oc .booking-availability[data-state="full"] svg,
+.oc .booking-availability[data-state="absence"] svg {
+  color: var(--warning);
+}
+.oc .booking-availability[data-state="offline"] svg,
+.oc .booking-availability[data-state="closed"] svg {
+  color: var(--danger);
+}
+.booking-availability strong {
+  display: block;
+  color: var(--ink);
+  font-size: 1.1em;
+}
+.booking-availability p {
+  margin-top: var(--xs);
+}
+.oc .booking-queue {
+  display: grid;
+  gap: var(--md);
+}
+.booking-queue h2 {
+  font-size: 1.125em;
+}
+.booking-queue-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--line);
+}
+.booking-queue-facts > div {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: var(--gap);
+  background: var(--surface);
+}
+.booking-queue-facts span,
+.booking-queue-facts small {
+  color: var(--ink-muted);
+}
+.booking-queue-facts strong {
+  color: var(--primary-strong);
+  font-size: 1.35em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.oc .booking-beneficiary {
+  display: grid;
+  gap: var(--sm);
+}
+.booking-beneficiary legend {
+  padding-inline: 0;
+  font-weight: 650;
+}
+.booking-beneficiary label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--md);
+  min-height: 56px;
+  padding: var(--md) var(--gap);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.booking-beneficiary label:has(:checked) {
+  border-color: var(--primary);
+  background: var(--surface-muted);
+}
+.booking-beneficiary span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.booking-beneficiary small,
+.booking-fee small {
+  color: var(--ink-muted);
+}
+.booking-fee {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--xs) var(--lg);
+  padding-block: var(--gap);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.booking-fee div {
+  display: grid;
+  gap: 2px;
+}
+.booking-fee > strong {
+  color: var(--primary-strong);
+  font-size: 1.75em;
+}
+.oc .booking-states {
+  padding-inline: var(--gap);
+  border-radius: 12px;
+  background: var(--surface-muted);
+}
+.booking-states summary {
+  cursor: pointer;
+  min-height: 48px;
+  padding-block: var(--gap);
+  color: var(--primary-strong);
+  font-weight: 650;
+}
+.booking-states[open] {
+  padding-bottom: var(--gap);
 }
 .oc .visit-warning {
   padding: var(--md) var(--gap);
@@ -240,6 +343,111 @@
   }
 }
 
+.visit-live-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--line);
+}
+.visit-live-facts > div {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: var(--gap);
+  background: var(--surface);
+}
+.visit-live-facts span,
+.visit-live-facts small {
+  color: var(--ink-muted);
+}
+.visit-live-facts strong {
+  font-size: 1.2em;
+  color: var(--primary-strong);
+  overflow-wrap: anywhere;
+}
+.visit-live-facts small {
+  font-variant-numeric: tabular-nums;
+}
+.visit-departure {
+  display: grid;
+  gap: var(--gap);
+  padding: var(--gap);
+  border-radius: 12px;
+  background: var(--surface-muted);
+}
+.visit-departure-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--md);
+}
+.visit-departure-heading svg {
+  flex: none;
+  color: var(--primary);
+}
+.visit-departure-heading h2 {
+  font-size: 1em;
+}
+.visit-departure-heading output {
+  display: block;
+  margin-top: 2px;
+  color: var(--primary-strong);
+  font-size: 1.65em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.visit-departure-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: var(--md);
+}
+.visit-departure-controls label {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+}
+.visit-departure-controls select {
+  width: 100%;
+  min-height: 48px;
+  padding: 8px var(--md);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+.visit-status-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--md);
+  padding: var(--md) var(--gap);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.visit-status-note svg {
+  flex: none;
+  color: var(--primary);
+}
+.visit-recall {
+  padding-inline: var(--gap);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.visit-recall summary {
+  cursor: pointer;
+  min-height: 48px;
+  padding-block: var(--gap);
+  color: var(--primary-strong);
+  font-weight: 650;
+}
+.visit-recall[open] {
+  padding-bottom: var(--gap);
+}
+
 @container visit (width >= 23em) {
   .oc .visit-flow .path {
     display: grid;
@@ -262,6 +470,11 @@
   }
 }
 @container visit (width < 23em) {
+  .oc .visit-flow .visit-live-facts,
+  .oc .visit-flow .visit-departure-controls,
+  .oc .visit-flow .booking-queue-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .oc .visit-flow .visit-result {
     padding: var(--gap) var(--md);
     gap: var(--md);
@@ -272,9 +485,6 @@
   }
   .oc .visit-flow .visit-summary {
     padding: var(--gap);
-  }
-  .oc .visit-flow .visit-slots label {
-    padding: var(--md);
   }
 }
 @container visit (width < 17em) {

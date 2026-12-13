@@ -1,21 +1,31 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import {
-  ActionLink,
-  Button,
-  Queue,
-  Steps,
-  VisitOption,
-  type Locale,
-} from "@ocaise/ui";
+import { ActionLink, Button, Queue, Steps, type Locale } from "@ocaise/ui";
 import { Icon } from "../icons";
 import { visitCopy, type VisitCopy } from "./copy";
 import { Directory, Profile } from "./directory";
 
 type VisitProps = { page: string; locale: Locale; offline: boolean };
+type Beneficiary = "self" | "family";
+type BookingState =
+  "available" | "full" | "closed" | "absence" | "stale" | "offline";
 
-function Summary({ c, token = false }: { c: VisitCopy; token?: boolean }) {
+function beneficiaryLabel(c: VisitCopy, beneficiary: Beneficiary) {
+  return beneficiary === "self"
+    ? c.t("Sample patient (me)", "नमूना रोगी (मैं)", "नमुना रुग्ण (मी)")
+    : c.t("Member A (mother)", "सदस्य ए (माता)", "सदस्य ए (आई)");
+}
+
+function Summary({
+  c,
+  member,
+  token = false,
+}: {
+  c: VisitCopy;
+  member: string;
+  token?: boolean;
+}) {
   return (
     <div className="visit-summary">
       <div className="visit-intro">
@@ -28,11 +38,11 @@ function Summary({ c, token = false }: { c: VisitCopy; token?: boolean }) {
         </span>
         <span>
           <Icon name="calendar" />
-          {c.date} · {c.time} IST
+          {c.date}
         </span>
         <span>
           <Icon name="user" />
-          {c.patient}
+          {member}
         </span>
       </div>
       {token && (
@@ -47,65 +57,284 @@ function Summary({ c, token = false }: { c: VisitCopy; token?: boolean }) {
 
 function Booking({
   c,
-  locale,
-  selected,
-  select,
+  beneficiary,
+  setBeneficiary,
+  offline,
 }: {
   c: VisitCopy;
-  locale: Locale;
-  selected: boolean;
-  select: () => void;
+  beneficiary: Beneficiary;
+  setBeneficiary: (beneficiary: Beneficiary) => void;
+  offline: boolean;
 }) {
   const { t, fee, free } = c;
+  const [state, setState] = useState<BookingState>("available");
+  const effectiveState: BookingState = offline ? "offline" : state;
+  const canBook = effectiveState === "available";
+  const availability: Record<BookingState, { title: string; text: string }> = {
+    available: {
+      title: t("Queue open for today", "आज कतार खुली है", "आज रांग खुली आहे"),
+      text: t(
+        "Sample availability only. Hospital systems confirm the eligible session and capacity.",
+        "यह केवल नमूना उपलब्धता है। अस्पताल प्रणाली योग्य सत्र और क्षमता की पुष्टि करती है।",
+        "ही केवळ नमुना उपलब्धता आहे. रुग्णालय प्रणाली योग्य सत्र आणि क्षमता पडताळते.",
+      ),
+    },
+    full: {
+      title: t(
+        "Today’s queue is full",
+        "आज की कतार भर गई है",
+        "आजची रांग भरली आहे",
+      ),
+      text: t(
+        "You cannot join this queue in this sample. Find another doctor or ask reception about hospital-assisted options.",
+        "इस नमूने में आप इस कतार में नहीं जुड़ सकते। दूसरा डॉक्टर खोजें या अस्पताल सहायता के विकल्पों के लिए रिसेप्शन से पूछें।",
+        "या नमुन्यात तुम्ही या रांगेत सहभागी होऊ शकत नाही. दुसरा डॉक्टर शोधा किंवा रुग्णालयाच्या मदतीसाठी स्वागत कक्षात विचारा.",
+      ),
+    },
+    closed: {
+      title: t(
+        "Online booking is closed",
+        "ऑनलाइन बुकिंग बंद है",
+        "ऑनलाइन नोंदणी बंद आहे",
+      ),
+      text: t(
+        "The consultation session has stopped accepting online bookings. Ask reception about same-day assistance.",
+        "परामर्श सत्र अब ऑनलाइन बुकिंग नहीं ले रहा है। उसी दिन की सहायता के लिए रिसेप्शन से पूछें।",
+        "तपासणी सत्र आता ऑनलाइन नोंदणी घेत नाही. त्याच दिवशीच्या मदतीसाठी स्वागत कक्षात विचारा.",
+      ),
+    },
+    absence: {
+      title: t(
+        "Doctor unavailable today",
+        "डॉक्टर आज उपलब्ध नहीं हैं",
+        "डॉक्टर आज उपलब्ध नाहीत",
+      ),
+      text: t(
+        "This sample blocks booking because the doctor is absent. Find another doctor or ask reception about an approved replacement.",
+        "डॉक्टर की अनुपस्थिति के कारण यह नमूना बुकिंग रोकता है। दूसरा डॉक्टर खोजें या स्वीकृत विकल्प के लिए रिसेप्शन से पूछें।",
+        "डॉक्टर गैरहजर असल्याने हा नमुना नोंदणी थांबवतो. दुसरा डॉक्टर शोधा किंवा मंजूर पर्यायासाठी स्वागत कक्षात विचारा.",
+      ),
+    },
+    stale: {
+      title: t(
+        "Availability may be out of date",
+        "उपलब्धता पुरानी हो सकती है",
+        "उपलब्धता जुनी असू शकते",
+      ),
+      text: t(
+        "The queue snapshot is stale. Check again before trying to join; no token is promised.",
+        "कतार की जानकारी पुरानी है। जुड़ने का प्रयास करने से पहले फिर जाँचें; कोई टोकन का वादा नहीं है।",
+        "रांगेची माहिती जुनी आहे. सहभागी होण्यापूर्वी पुन्हा तपासा; कोणतेही टोकनचे वचन नाही.",
+      ),
+    },
+    offline: {
+      title: t("You are offline", "आप ऑफ़लाइन हैं", "तुम्ही ऑफलाइन आहात"),
+      text: t(
+        "Availability and checkout require a connection. Reconnect, or ask reception for same-day help.",
+        "उपलब्धता और भुगतान के लिए कनेक्शन चाहिए। फिर से जुड़ें या उसी दिन की मदद के लिए रिसेप्शन से पूछें।",
+        "उपलब्धता आणि पेमेंटसाठी जोडणी हवी. पुन्हा जोडा किंवा त्याच दिवशीच्या मदतीसाठी स्वागत कक्षात विचारा.",
+      ),
+    },
+  };
+  const current = availability[effectiveState];
   return (
     <>
-      <div className="visit-intro">
-        <strong>
-          {c.doctor} · {c.specialty}
-        </strong>
-        <span>
-          <Icon name="pin" />
-          {c.hospital} · {c.cabin}
-        </span>
-        <span>
-          <Icon name="user" />
-          {c.patient}
-        </span>
-      </div>
-      <fieldset className="visit-slots">
-        <legend>
-          {c.ui.today} · {c.date} IST
-        </legend>
+      <Summary c={c} member={beneficiaryLabel(c, beneficiary)} />
+      <div
+        className="booking-availability"
+        data-state={effectiveState}
+        role="status"
+      >
+        <Icon name={canBook ? "pulse" : "clock"} size={26} />
         <div>
-          <VisitOption name="slot" locale={locale} availability="unavailable">
-            {c.unavailable}
-          </VisitOption>
-          <VisitOption
-            name="slot"
-            locale={locale}
-            availability="available"
-            checked={selected}
-            onChange={select}
-          >
-            {c.time}
-          </VisitOption>
+          <strong>{current.title}</strong>
+          <p>{current.text}</p>
         </div>
-      </fieldset>
-      <div className="stack">
+      </div>
+
+      <section
+        className="booking-queue"
+        aria-labelledby="booking-queue-heading"
+      >
+        <h2 id="booking-queue-heading">
+          {t("Today’s shared queue", "आज की साझा कतार", "आजची सामायिक रांग")}
+        </h2>
+        <div className="booking-queue-facts">
+          <div>
+            <span>{t("Last called", "अंतिम बुलावा", "शेवटचा पुकारा")}</span>
+            <strong>042</strong>
+            <small>{c.lastUpdate} IST</small>
+          </div>
+          <div>
+            <span>{t("People ahead", "आपसे पहले", "तुमच्यापुढे")}</span>
+            <strong>3</strong>
+            <small>
+              {t("At last update", "पिछले अपडेट पर", "शेवटच्या अपडेटवर")}
+            </small>
+          </div>
+          <div>
+            <span>
+              {t("Estimated wait", "अनुमानित प्रतीक्षा", "अंदाजित प्रतीक्षा")}
+            </span>
+            <strong>{c.estimateWait}</strong>
+            <small>{t("After joining", "जुड़ने के बाद", "सहभागी झाल्यानंतर")}</small>
+          </div>
+        </div>
         <p>
+          <strong>
+            {t(
+              "You cannot choose a consultation time or slot.",
+              "आप परामर्श का समय या स्लॉट नहीं चुन सकते।",
+              "तुम्ही तपासणीची वेळ किंवा स्लॉट निवडू शकत नाही.",
+            )}
+          </strong>{" "}
           {t(
-            `Online booking costs ${fee} and includes private queue tracking.`,
-            `ऑनलाइन बुकिंग ${fee} की है। इसमें अपनी कतार की जानकारी मिलती है।`,
-            `ऑनलाइन बुकिंगसाठी ${fee} लागतात. यात तुमच्या रांगेची माहिती मिळते.`,
+            "The hospital assigns the eligible session. Your sequential token is assigned only after verified booking confirmation, and the estimate is guidance, not a guaranteed time.",
+            "अस्पताल योग्य सत्र तय करता है। सत्यापित बुकिंग पुष्टि के बाद ही क्रमागत टोकन मिलेगा। अनुमान मार्गदर्शन है, समय की गारंटी नहीं।",
+            "रुग्णालय योग्य सत्र ठरवते. पडताळलेल्या नोंदणीच्या पुष्टीनंतरच क्रमाने टोकन मिळते. अंदाज हा मार्गदर्शक आहे, वेळेची हमी नाही.",
           )}
         </p>
+      </section>
+
+      <fieldset className="booking-beneficiary">
+        <legend>
+          {t(
+            "Who is this visit for?",
+            "यह मुलाकात किसके लिए है?",
+            "ही भेट कोणासाठी आहे?",
+          )}
+        </legend>
+        <label>
+          <input
+            type="radio"
+            name="beneficiary"
+            value="self"
+            checked={beneficiary === "self"}
+            onChange={() => setBeneficiary("self")}
+          />
+          <span>
+            <strong>
+              {t("Sample patient (me)", "नमूना रोगी (मैं)", "नमुना रुग्ण (मी)")}
+            </strong>
+            <small>
+              {t(
+                "Book for your account",
+                "अपने खाते के लिए बुक करें",
+                "तुमच्या खात्यासाठी नोंदणी करा",
+              )}
+            </small>
+          </span>
+        </label>
+        <label>
+          <input
+            type="radio"
+            name="beneficiary"
+            value="family"
+            checked={beneficiary === "family"}
+            onChange={() => setBeneficiary("family")}
+          />
+          <span>
+            <strong>
+              {t("Member A (mother)", "सदस्य ए (माता)", "सदस्य ए (आई)")}
+            </strong>
+            <small>
+              {t(
+                "Authorized family booking. This does not grant medical access.",
+                "परिवार के लिए अधिकृत बुकिंग। इससे चिकित्सा जानकारी का अधिकार नहीं मिलता।",
+                "कुटुंबासाठी अधिकृत नोंदणी. यामुळे वैद्यकीय माहितीचा प्रवेश मिळत नाही.",
+              )}
+            </small>
+          </span>
+        </label>
+      </fieldset>
+
+      <div className="booking-fee">
         <div>
-          <ActionLink href="#checkout" disabled={!selected}>
-            {c.checkout}
+          <strong>
+            {t("OCAIS service fee", "OCAIS सेवा शुल्क", "OCAIS सेवा शुल्क")}
+          </strong>
+          <small>
+            {t(
+              "Includes applicable taxes. Same queue and access as everyone else.",
+              "लागू कर शामिल हैं। सभी के समान कतार और पहुँच।",
+              "लागू कर समाविष्ट आहेत. सर्वांसारखीच रांग आणि प्रवेश.",
+            )}
+          </small>
+        </div>
+        <strong>{fee}</strong>
+      </div>
+      <p className="visit-warning">{c.noRefund}</p>
+      <div className="stack">
+        {!canBook && (
+          <p>
+            {t(
+              "Booking is unavailable in this state. Find another doctor or open hospital-assisted support.",
+              "इस स्थिति में बुकिंग उपलब्ध नहीं है। दूसरा डॉक्टर खोजें या अस्पताल सहायता खोलें।",
+              "या स्थितीत नोंदणी उपलब्ध नाही. दुसरा डॉक्टर शोधा किंवा रुग्णालयाची मदत उघडा.",
+            )}
+          </p>
+        )}
+        <div>
+          <ActionLink
+            href="#checkout"
+            disabled={!canBook}
+            aria-describedby="booking-action-note"
+          >
+            {t(
+              "Pay ₹20 & Join Queue",
+              "₹20 भरें और कतार में जुड़ें",
+              "₹20 भरा आणि रांगेत सहभागी व्हा",
+            )}
             <Icon name="arrow" />
           </ActionLink>
         </div>
+        <small id="booking-action-note">
+          {t(
+            "Synthetic preview. No payment, reservation or queue token is created.",
+            "नमूना पूर्वावलोकन। कोई भुगतान, आरक्षण या कतार टोकन नहीं बनता।",
+            "नमुना पूर्वावलोकन. कोणतेही पेमेंट, आरक्षण किंवा रांगेचे टोकन तयार होत नाही.",
+          )}
+        </small>
+        {!canBook && (
+          <div className="row">
+            <ActionLink href="#find" kind="secondary">
+              {t("Find another doctor", "दूसरा डॉक्टर खोजें", "दुसरा डॉक्टर शोधा")}
+            </ActionLink>
+            <ActionLink href="#support" kind="quiet">
+              {t("Hospital-assisted help", "अस्पताल सहायता", "रुग्णालयाची मदत")}
+            </ActionLink>
+          </div>
+        )}
       </div>
+      <details className="booking-states">
+        <summary>
+          {t(
+            "Preview availability states",
+            "उपलब्धता की अन्य स्थितियाँ देखें",
+            "उपलब्धतेच्या इतर स्थिती पहा",
+          )}
+        </summary>
+        <div className="row">
+          {(
+            [
+              ["available", "Queue open", "कतार खुली", "रांग खुली"],
+              ["full", "Queue full", "कतार भरी", "रांग भरली"],
+              ["closed", "Booking closed", "बुकिंग बंद", "नोंदणी बंद"],
+              ["absence", "Doctor absent", "डॉक्टर अनुपस्थित", "डॉक्टर गैरहजर"],
+              ["stale", "Stale data", "पुरानी जानकारी", "जुनी माहिती"],
+            ] as const
+          ).map(([value, en, hi, mr]) => (
+            <Button
+              key={value}
+              kind="secondary"
+              aria-pressed={state === value}
+              onClick={() => setState(value)}
+            >
+              {t(en, hi, mr)}
+            </Button>
+          ))}
+        </div>
+      </details>
       <div className="visit-notes">
         <h2>
           {t(
@@ -127,17 +356,17 @@ function Booking({
   );
 }
 
-function Checkout({ c }: { c: VisitCopy }) {
+function Checkout({ c, member }: { c: VisitCopy; member: string }) {
   const { t, fee } = c;
   return (
     <>
-      <Summary c={c} />
+      <Summary c={c} member={member} />
       <p className="visit-line">
         <Icon name="clock" />
         {t(
-          "Checkout usually holds your time for 5 minutes. No time is held in this example.",
-          "आम तौर पर समय 5 मिनट तक सुरक्षित रहता है। इस उदाहरण में कोई समय आरक्षित नहीं है।",
-          "साधारणपणे वेळ ५ मिनिटे राखीव राहते. या उदाहरणात वेळ राखीव नाही.",
+          "Checkout would hold queue capacity for 5 minutes after server confirmation. Nothing is held in this example.",
+          "पुष्टि के बाद भुगतान कतार की जगह 5 मिनट तक सुरक्षित रखता है। इस उदाहरण में कुछ भी आरक्षित नहीं है।",
+          "पडताळणीनंतर पेमेंट रांगेतील जागा ५ मिनिटे राखीव ठेवते. या उदाहरणात काहीही राखीव नाही.",
         )}
       </p>
       <div className="stack">
@@ -169,7 +398,7 @@ function Checkout({ c }: { c: VisitCopy }) {
             )}
           </ActionLink>
           <ActionLink href="#book" kind="quiet">
-            {c.book}
+            {t("Change review", "बुकिंग बदलें", "नोंदणी बदला")}
           </ActionLink>
         </div>
         <p>
@@ -189,11 +418,26 @@ function Checkout({ c }: { c: VisitCopy }) {
   );
 }
 
-function Confirmation({ c }: { c: VisitCopy }) {
+function Confirmation({ c, member }: { c: VisitCopy; member: string }) {
+  const { t } = c;
   return (
     <>
       <p>{c.example}</p>
-      <Summary c={c} token />
+      <Summary c={c} member={member} token />
+      <p>
+        <strong>
+          {t(
+            "Token-focused confirmation. A live token is assigned once, only after verified payment and authoritative booking confirmation.",
+            "यह टोकन-केंद्रित पुष्टि है। सत्यापित भुगतान और आधिकारिक बुकिंग पुष्टि के बाद ही एक बार वास्तविक टोकन मिलेगा।",
+            "हे टोकन-केंद्रित पुष्टी आहे. पडताळलेले पेमेंट आणि अधिकृत नोंदणीची पुष्टी झाल्यावरच एकदाच खरे टोकन मिळते.",
+          )}
+        </strong>{" "}
+        {t(
+          "Reopening this sample does not create another booking or token.",
+          "इस नमूने को फिर खोलने से दूसरी बुकिंग या टोकन नहीं बनता।",
+          "हा नमुना पुन्हा उघडल्यास दुसरी नोंदणी किंवा टोकन तयार होत नाही.",
+        )}
+      </p>
       <p>{c.checkIn}</p>
       <div className="row">
         <ActionLink href="#live">
@@ -208,11 +452,11 @@ function Confirmation({ c }: { c: VisitCopy }) {
   );
 }
 
-function Cancellation({ c }: { c: VisitCopy }) {
+function Cancellation({ c, member }: { c: VisitCopy; member: string }) {
   const { t } = c;
   return (
     <>
-      <Summary c={c} token />
+      <Summary c={c} member={member} token />
       <div className="stack">
         <h2>
           {t(
@@ -224,9 +468,9 @@ function Cancellation({ c }: { c: VisitCopy }) {
         <strong className="visit-warning">{c.noRefund}</strong>
         <p>
           {t(
-            "Cancelling releases your place. To choose another time, you would need a new booking.",
-            "रद्द करने पर आपकी जगह छूट जाएगी। दूसरा समय चुनने के लिए नई बुकिंग करनी होगी।",
-            "रद्द केल्यास तुमची जागा सोडली जाईल. दुसरी वेळ निवडण्यासाठी नवीन बुकिंग करावे लागेल.",
+            "Cancelling releases your place and the cancelled token is never reused. To join again today, capacity and a new ₹20 booking would be required.",
+            "रद्द करने पर आपकी जगह छूट जाएगी और रद्द किया गया टोकन दोबारा उपयोग नहीं होगा। आज फिर जुड़ने के लिए जगह और नई ₹20 बुकिंग ज़रूरी होगी।",
+            "रद्द केल्यास तुमची जागा सोडली जाईल आणि रद्द केलेले टोकन पुन्हा वापरले जात नाही. आज पुन्हा सहभागी होण्यासाठी जागा आणि नवीन ₹20 नोंदणी आवश्यक असेल.",
           )}
         </p>
         <div className="row">
@@ -264,6 +508,11 @@ function WaitingRoom({
   locale: Locale;
 }) {
   const { t } = c;
+  const [travel, setTravel] = useState(20);
+  const [buffer, setBuffer] = useState(20);
+  const departure = c.format.time
+    .format(new Date(c.estimateStart.getTime() - (travel + buffer) * 60_000))
+    .toUpperCase();
   return (
     <>
       <div className="visit-live">
@@ -276,7 +525,7 @@ function WaitingRoom({
             {c.doctor} · {c.hospital}
           </strong>
           <span>
-            {c.date} · {c.time} IST · {c.cabin}
+            {c.date} · {c.estimateWait} · {c.cabin}
           </span>
         </div>
       </div>
@@ -309,17 +558,75 @@ function WaitingRoom({
           IST
         </small>
       </div>
+      <div className="visit-live-facts">
+        <div>
+          <span>{c.peopleAhead}</span>
+          <strong>3</strong>
+          <small>{c.atLastUpdate}</small>
+        </div>
+        <div>
+          <span>{c.previousWait}</span>
+          <strong>{c.estimateWait}</strong>
+          <small>{c.estimate}</small>
+        </div>
+        <div>
+          <span>{c.consultationStatus}</span>
+          <strong>{c.waiting}</strong>
+          <small>{c.updatesPaused}</small>
+        </div>
+        <div>
+          <span>{c.arrivalStatus}</span>
+          <strong>{c.checkInRequired}</strong>
+          <small>{c.cabin}</small>
+        </div>
+      </div>
+      <div className="visit-departure">
+        <div className="visit-departure-heading">
+          <Icon name="pin" size={26} />
+          <div>
+            <h2>{c.departureHeading}</h2>
+            <output aria-live="polite">{departure}</output>
+          </div>
+        </div>
+        <div className="visit-departure-controls">
+          <label>
+            {c.travelTime}
+            <select
+              value={travel}
+              onChange={(event) => setTravel(Number(event.currentTarget.value))}
+            >
+              {[10, 20, 30, 45].map((value) => (
+                <option key={value} value={value}>
+                  {value} {c.minutes}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {c.arrivalBuffer}
+            <select
+              value={buffer}
+              onChange={(event) => setBuffer(Number(event.currentTarget.value))}
+            >
+              {[10, 20, 30].map((value) => (
+                <option key={value} value={value}>
+                  {value} {c.minutes}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <p>{c.staleDeparture}</p>
+      </div>
+      <div className="visit-status-note">
+        <Icon name="bell" size={24} />
+        <p>{c.quietSnapshot}</p>
+      </div>
+      <details className="visit-recall">
+        <summary>{c.missedTurn}</summary>
+        <p>{c.missedTurnGuidance}</p>
+      </details>
       <div className="visit-intro">
-        <strong>
-          {t("Previous estimate", "पिछला अनुमान", "आधीचा अंदाज")} · {c.estimate}
-        </strong>
-        <p>
-          {t(
-            "Times can change. This estimate is out of date.",
-            "समय बदल सकता है। यह अनुमान पुराना है।",
-            "वेळ बदलू शकते. हा अंदाज जुना आहे.",
-          )}
-        </p>
         <p>{c.checkIn}</p>
       </div>
       <div className="row">
@@ -344,8 +651,9 @@ function WaitingRoom({
 
 export function Visit({ page, locale, offline }: VisitProps) {
   const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState(false);
+  const [beneficiary, setBeneficiary] = useState<Beneficiary>("self");
   const c = useMemo(() => visitCopy(locale), [locale]);
+  const member = beneficiaryLabel(c, beneficiary);
   const step = ["book", "checkout", "confirmation"].indexOf(page);
   return (
     <div className="visit-flow">
@@ -370,26 +678,26 @@ export function Visit({ page, locale, offline }: VisitProps) {
         <Steps
           current={step}
           labels={[
-            c.ui.time,
-            c.t("Checkout", "भुगतान", "पेमेंट"),
-            c.t("Confirmation", "पुष्टि", "पुष्टी"),
+            c.t("Review", "समीक्षा", "तपासणी"),
+            c.t("₹20 checkout", "₹20 भुगतान", "₹20 पेमेंट"),
+            c.t("Queue token", "कतार टोकन", "रांगेचे टोकन"),
           ]}
         />
       )}
       {page === "book" && (
         <Booking
           c={c}
-          locale={locale}
-          selected={selected}
-          select={() => setSelected(true)}
+          beneficiary={beneficiary}
+          setBeneficiary={setBeneficiary}
+          offline={offline}
         />
       )}
-      {page === "checkout" && <Checkout c={c} />}
-      {page === "confirmation" && <Confirmation c={c} />}
+      {page === "checkout" && <Checkout c={c} member={member} />}
+      {page === "confirmation" && <Confirmation c={c} member={member} />}
       {page === "live" && (
         <WaitingRoom c={c} locale={locale} offline={offline} />
       )}
-      {page === "cancel" && <Cancellation c={c} />}
+      {page === "cancel" && <Cancellation c={c} member={member} />}
     </div>
   );
 }

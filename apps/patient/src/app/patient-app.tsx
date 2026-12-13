@@ -6,6 +6,7 @@ import { PatientMfaSettings } from "@ocaise/apps-shared/security-settings";
 import { SignOut } from "@ocaise/apps-shared/sign-out";
 import { Language, PreferenceControls, usePatient } from "./preferences";
 import { common, localize } from "./copy";
+import { WalkInLink } from "./walk-in-link";
 import { Icon, type SymbolName } from "./icons";
 import { Visit } from "./visit";
 import { visitCopy } from "./visit/copy";
@@ -27,7 +28,13 @@ const discovery = [
   "confirmation",
 ];
 const tracking = ["live", "cancel"];
-const previous = ["appointments", "payments", "receipt", "reminders"];
+const previous = [
+  "appointments",
+  "payments",
+  "receipt",
+  "reminders",
+  "link-walk-in",
+];
 
 function Links({ items }: { items: [string, SymbolName, string, string?][] }) {
   return (
@@ -66,7 +73,7 @@ function Home({ preview }: { preview: boolean }) {
               {v.doctor} · {v.hospital}
             </p>
             <p>
-              {v.time} IST · {v.cabin}
+              {v.date} · {v.estimateWait} · {v.cabin}
             </p>
           </div>
           <div className="home-token">
@@ -109,6 +116,16 @@ function Home({ preview }: { preview: boolean }) {
             preview ? v.doctor + " · " + v.hospital : undefined,
           ],
           ["reminders", "clock", titles.reminders],
+          [
+            "link-walk-in",
+            "receipt",
+            titles.linkWalkIn,
+            t(
+              "Use a receipt from hospital reception",
+              "अस्पताल रिसेप्शन की रसीद का उपयोग करें",
+              "रुग्णालयाच्या स्वागत कक्षातील पावती वापरा",
+            ),
+          ],
           ["notifications", "bell", titles.notifications],
         ]}
       />
@@ -223,6 +240,7 @@ function Screen({ page, preview }: { page: string; preview: boolean }) {
         )}
       </div>
     );
+  if (page === "link-walk-in") return <WalkInLink locale={locale} />;
   if (!preview && page !== "support") {
     const { doctors, hospitals } = visitCopy(locale);
     const titles = { ...r, find: c.find, live: c.live, doctors, hospitals };
@@ -281,6 +299,7 @@ export function PatientApp({ preview }: { preview: boolean }) {
         "profile",
         "preferences",
         "security",
+        "link-walk-in",
         ...Object.keys(recordTitles("en")),
       ];
       setPage(allowed.includes(hash) ? hash : "home");

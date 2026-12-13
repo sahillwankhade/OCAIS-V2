@@ -35,16 +35,20 @@ approved requirement or a V1 workflow explicitly retained for parity.
 
 ### Patient
 
-Primary navigation has five destinations: Home, Find care, Live visit,
-Appointments and Profile. The patient journey remains:
+Primary navigation has five destinations: Home, Find care, Live visit, Visits
+and Profile. [BOOKING-001](../V2_REQUIREMENTS.md#booking-001--queue-first-patient-booking)
+supersedes the older slot journey. The patient journey is:
 
-`sign in/profile → discover doctor or clinic → choose slot → confirm booking →
-view token/QR → arrival or queue → visit history`.
+`sign in/profile → discover doctor or clinic → review today’s availability and queue →
+select self/authorized family → review ₹20 → verified checkout → confirmed token →
+arrival or queue → visit history`.
 
 Home prioritizes the active visit, a single “Find care” action, recent or
 favourite doctors, and plain-language queue timing. Search exposes only approved
 filters and clearly distinguishes sponsored content. Booking shows doctor,
-clinic, date/time, fee, ownership and confirmation before submission.
+clinic, today's availability, queue estimate, beneficiary, fee, cancellation
+disclosure and confirmation before submission. Patients do not choose a time,
+slot or advance date.
 
 ### Hospital
 

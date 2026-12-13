@@ -23,6 +23,7 @@ export function recordTitles(locale: Locale) {
     receipt: t("Sample receipt", "नमूना रसीद", "नमुना पावती"),
     favourites: t("Favourites", "पसंदीदा", "आवडते"),
     notifications: t("Notifications", "सूचनाएँ", "सूचना"),
+    linkWalkIn: t("Link a walk-in visit", "वॉक-इन भेट जोड़ें", "थेट भेट जोडा"),
   };
 }
 
@@ -146,7 +147,7 @@ export function RecordsPages({ page, locale }: Props) {
                 <strong>{visit.ui.token} 046</strong>
               </div>
               <p>
-                {today} · {visit.time} IST · {visit.cabin}
+                {today} · {visit.estimateWait} · {visit.cabin}
               </p>
               <div className="row">
                 <ActionLink href="#live">
@@ -173,6 +174,20 @@ export function RecordsPages({ page, locale }: Props) {
               </span>
             </div>
             <div className="patient-links">
+              <a href="#link-walk-in">
+                <Icon name="receipt" />
+                <span>
+                  {titles.linkWalkIn}
+                  <small>
+                    {t(
+                      "Use a receipt from hospital reception",
+                      "अस्पताल रिसेप्शन की रसीद का उपयोग करें",
+                      "रुग्णालयाच्या स्वागत कक्षातील पावती वापरा",
+                    )}
+                  </small>
+                </span>
+                <Icon name="chevron" />
+              </a>
               <a href="#reminders">
                 <Icon name="calendar" />
                 <span>{reminders}</span>

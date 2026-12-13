@@ -1,5 +1,7 @@
 # Phase 6C · Verification and owner review
 
+[Phase 6C.1 verification](./PHASE_6C_1_VERIFICATION.md) is current for the queue-first booking, Link Walk-in and refined Virtual Waiting Room. This page preserves the earlier 6C evidence.
+
 [Implementation and local review instructions](PHASE_6C_IMPLEMENTATION.md) · [Approved direction](PHASE_6A_DESIGN_DIRECTION.md) · [Shared component evidence](PHASE_6B_1_REFINEMENT.md)
 
 ## Source integrity
@@ -16,17 +18,17 @@ The correction exposes that existing readiness state through `PatientPreferences
 
 Local corrective verification, after clearing only the stale generated Patient Next cache:
 
-| Check | Result |
-| --- | --- |
-| Original failing authentication test | 1 passed |
-| Authentication browser suite | 15 passed |
-| Patient browser suite | 17 passed |
-| Shared UI suite | 9 passed |
-| Five-portal smoke suite | 5 passed |
-| Lint and 14-package typecheck | Passed |
-| Unit tests | 58 passed across 8 files |
-| Production portal builds | All five passed sequentially on Node 22.24.0 |
-| Migrations | 30 preserved |
+| Check                                | Result                                       |
+| ------------------------------------ | -------------------------------------------- |
+| Original failing authentication test | 1 passed                                     |
+| Authentication browser suite         | 15 passed                                    |
+| Patient browser suite                | 17 passed                                    |
+| Shared UI suite                      | 9 passed                                     |
+| Five-portal smoke suite              | 5 passed                                     |
+| Lint and 14-package typecheck        | Passed                                       |
+| Unit tests                           | 58 passed across 8 files                     |
+| Production portal builds             | All five passed sequentially on Node 22.24.0 |
+| Migrations                           | 30 preserved                                 |
 
 The exact corrective commit's six GitHub Actions gates are authoritative in draft #4; local results are not substituted for that run.
 
@@ -34,26 +36,26 @@ The exact corrective commit's six GitHub Actions gates are authoritative in draf
 
 Playwright, Chromium, local production build, synthetic scenarios at 1×. The checkout capture shows the top of a scrollable review. Scroll to inspect the inline cancellation warning, disabled payment and example confirmation.
 
-| Journey | 360 × 800 | 768 × 1024 | 1280 × 900 |
-| --- | --- | --- | --- |
-| Public ticket | [360](screenshots/6c/landing-360.png) | [768](screenshots/6c/landing-768.png) | [1280](screenshots/6c/landing-1280.png) |
-| Sign-in | [360](screenshots/6c/login-360.png) | [768](screenshots/6c/login-768.png) | [1280](screenshots/6c/login-1280.png) |
-| Patient home | [360](screenshots/6c/home-360.png) | [768](screenshots/6c/home-768.png) | [1280](screenshots/6c/home-1280.png) |
-| Checkout | [360](screenshots/6c/checkout-360.png) | [768](screenshots/6c/checkout-768.png) | [1280](screenshots/6c/checkout-1280.png) |
-| Waiting room | [360](screenshots/6c/live-360.png) | [768](screenshots/6c/live-768.png) | [1280](screenshots/6c/live-1280.png) |
+| Journey       | 360 × 800                              | 768 × 1024                             | 1280 × 900                               |
+| ------------- | -------------------------------------- | -------------------------------------- | ---------------------------------------- |
+| Public ticket | [360](screenshots/6c/landing-360.png)  | [768](screenshots/6c/landing-768.png)  | [1280](screenshots/6c/landing-1280.png)  |
+| Sign-in       | [360](screenshots/6c/login-360.png)    | [768](screenshots/6c/login-768.png)    | [1280](screenshots/6c/login-1280.png)    |
+| Patient home  | [360](screenshots/6c/home-360.png)     | [768](screenshots/6c/home-768.png)     | [1280](screenshots/6c/home-1280.png)     |
+| Checkout      | [360](screenshots/6c/checkout-360.png) | [768](screenshots/6c/checkout-768.png) | [1280](screenshots/6c/checkout-1280.png) |
+| Waiting room  | [360](screenshots/6c/live-360.png)     | [768](screenshots/6c/live-768.png)     | [1280](screenshots/6c/live-1280.png)     |
 
 ## Test evidence
 
 Run from the worktree root. Leave the preview flag **unset** for the tests. Playwright enables it only for its dedicated loopback server on port 4317. A separate ordinary Patient instance must return 404 on the same route.
 
-| Command | Local result |
-| --- | --- |
-| `pnpm run lint` and `pnpm run typecheck` | Passed, 14 workspace typechecks. Strict standalone TypeScript checks passed for the browser specs and Patient configuration. |
-| `pnpm run test:unit` | 58 passed in eight files. |
-| `pnpm run build` | All five portals built. Rebuilt Patient after refinements. Next reports the existing ESLint plugin detection warning. The separate ESLint command passed. |
-| `pnpm run test:ui` | Nine existing shared Chromium cases passed. |
-| `pnpm run test:smoke` | Five existing portal cases and 17 new Patient cases passed. Run the Patient subset with `pnpm run test:patient`. Set `OCAIS_CAPTURE=1` for capture regeneration. |
-| GitHub Actions | The existing build gate runs the extended smoke script. The database gate retains real local integration and auth-browser tests. Check their counts and conclusions in the PR run. No workflow changes. |
+| Command                                  | Local result                                                                                                                                                                                            |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm run lint` and `pnpm run typecheck` | Passed, 14 workspace typechecks. Strict standalone TypeScript checks passed for the browser specs and Patient configuration.                                                                            |
+| `pnpm run test:unit`                     | 58 passed in eight files.                                                                                                                                                                               |
+| `pnpm run build`                         | All five portals built. Rebuilt Patient after refinements. Next reports the existing ESLint plugin detection warning. The separate ESLint command passed.                                               |
+| `pnpm run test:ui`                       | Nine existing shared Chromium cases passed.                                                                                                                                                             |
+| `pnpm run test:smoke`                    | Five existing portal cases and 18 Patient cases passed. Run the Patient subset with `pnpm run test:patient`. Set `OCAIS_CAPTURE=1` for capture regeneration.                                            |
+| GitHub Actions                           | The existing build gate runs the extended smoke script. The database gate retains real local integration and auth-browser tests. Check their counts and conclusions in the PR run. No workflow changes. |
 
 The prior Patient smoke assertion expected the retired V2 placeholder. Its Patient branch now checks the OCAIS brand, headline, computed grid, forest token, both original local fonts, health and disabled preview. The other four portals retain their original assertions. The Patient entry test failed against the old placeholder. Early runs also exposed a Next route-announcer selector collision, a closed menu reporting clipped Devanagari text and a missing favicon. Tests now inspect the actual form alert and check open and closed menu layouts.
 
@@ -73,15 +75,15 @@ Chrome DevTools MCP used isolated contexts to inspect desktop, tablet and mobile
 
 The table pairs at least five challenges per workflow with expected handling. The browser suite proves presentation behavior only. Server-side cases below still require their owning integration and release gates.
 
-| Workflow | Failure or misuse → expected handling |
-| --- | --- |
-| Sign-in and recovery | Double click → one pending request. Slow response → disable repeat actions. Network timeout → explain and allow manual retry. Refresh or another tab → do not replay or persist the challenge. Invalid phone → linked, translatable error. Expired dashboard → sign in again. Recovery without approval → require staffed proof. |
-| Registration and MFA | Short OTP → remain at challenge. Premature resend → countdown. Invalid age → block submit. Rejected registration → retain values. Unsupported gender response → explain limitation without remapping. Factor load failure → retry. Invalid factor or revoked session → require server acceptance, no optimistic success. |
-| Discovery and booking | No results → clear and refocus. Unavailable time → disabled. No selection → checkout link disabled. Back → restore selection within the sample. Reload or direct link → no real hold. Stale or concurrent availability → no executable reservation. |
-| Checkout and cancellation | Repeated payment → disabled. Reload, second tab or interrupted checkout → no request or replay. Uncertain debit → history and assistance before retry. Duplicate debit → restricted support review. Voluntary cancellation or no-show → disclose non-refund. Keep appointment → return without mutation. Hospital disruption → agreed replacement without a second fee. |
-| Arrival and queue | Stale data → last known call and time. Offline → label snapshot and direct to reception. Reconnect → stay stale without fresh evidence. Timing change → range and uncertainty. No verified entitlement → no live private tracking. GPS alone → no arrival. Payment upgrade → never reorder the queue. |
-| Family, card and history | Adult delegation → separate permission. Minor → verify guardian. QR possession → no authentication. Preview receipt → no payment proof or download. Another profile → no access grant. Follow-up → no future booking. Unverified ticket → no message sent. |
-| Navigation and preferences | Escape → restore focus. Enlarged text → reflow. Reduced motion → no ticket movement. Low data → keep essential text and alerts. Malformed display preferences → defaults. Tab language change → synchronize. Unknown fragment → safe home. |
+| Workflow                   | Failure or misuse → expected handling                                                                                                                                                                                                                                                                                                                                   |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign-in and recovery       | Double click → one pending request. Slow response → disable repeat actions. Network timeout → explain and allow manual retry. Refresh or another tab → do not replay or persist the challenge. Invalid phone → linked, translatable error. Expired dashboard → sign in again. Recovery without approval → require staffed proof.                                        |
+| Registration and MFA       | Short OTP → remain at challenge. Premature resend → countdown. Invalid age → block submit. Rejected registration → retain values. Unsupported gender response → explain limitation without remapping. Factor load failure → retry. Invalid factor or revoked session → require server acceptance, no optimistic success.                                                |
+| Discovery and booking      | No results → clear and refocus. Queue full, closed, absent, stale or offline → booking disabled with recovery. Beneficiary → retained in the in-memory journey. Reload or direct link → no real hold. Concurrent availability → no executable reservation before Phase 7.                                                                                               |
+| Checkout and cancellation  | Repeated payment → disabled. Reload, second tab or interrupted checkout → no request or replay. Uncertain debit → history and assistance before retry. Duplicate debit → restricted support review. Voluntary cancellation or no-show → disclose non-refund. Keep appointment → return without mutation. Hospital disruption → agreed replacement without a second fee. |
+| Arrival and queue          | Stale data → last known call and time. Offline → label snapshot and direct to reception. Reconnect → stay stale without fresh evidence. Timing change → range and uncertainty. No verified entitlement → no live private tracking. GPS alone → no arrival. Payment upgrade → never reorder the queue.                                                                   |
+| Family, card and history   | Adult delegation → separate permission. Minor → verify guardian. QR possession → no authentication. Preview receipt → no payment proof or download. Another profile → no access grant. Follow-up → no future booking. Unverified ticket → no message sent.                                                                                                              |
+| Navigation and preferences | Escape → restore focus. Enlarged text → reflow. Reduced motion → no ticket movement. Low data → keep essential text and alerts. Malformed display preferences → defaults. Tab language change → synchronize. Unknown fragment → safe home.                                                                                                                              |
 
 ## Open items
 

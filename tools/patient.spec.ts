@@ -27,6 +27,7 @@ const journeys = [
   "live",
   "cancel",
   "appointments",
+  "link-walk-in",
   "payments",
   "receipt",
   "reminders",
@@ -146,7 +147,11 @@ for (const [width, height] of sizes) {
             const bar = document
               .querySelector(".app-nav")!
               .getBoundingClientRect();
-            return document.activeElement instanceof HTMLAnchorElement && rect.top >= 0 && rect.bottom <= bar.top;
+            return (
+              document.activeElement instanceof HTMLAnchorElement &&
+              rect.top >= 0 &&
+              rect.bottom <= bar.top
+            );
           });
           expect(visible, "Focused checkout link clears the bottom bar").toBe(
             true,
@@ -154,7 +159,16 @@ for (const [width, height] of sizes) {
         }
         await page.evaluate(() => window.scrollTo(0, 0));
       }
-      if (["home", "checkout", "live"].includes(name))
+      if (
+        [
+          "home",
+          "book",
+          "checkout",
+          "confirmation",
+          "live",
+          "link-walk-in",
+        ].includes(name)
+      )
         await capture(page, name, width);
       if (
         width === 360 ||
@@ -178,6 +192,7 @@ for (const [width, height] of sizes) {
       "live",
       "book",
       "checkout",
+      "link-walk-in",
       "family",
       "receipt",
     ]) {
@@ -300,28 +315,86 @@ test("discovery, checkout interruption and cancellation stay read-only", async (
   await page.locator('main [href="#hospital"]').click();
   await page.locator('main [href="#doctor"]').click();
   await page.locator('main [href="#book"]').click();
-  const checkout = page.getByRole("link", { name: "Review checkout" });
-  await expect(checkout).toBeDisabled();
-  await expect(page.getByRole("radio").first()).toBeDisabled();
-  await page.getByRole("radio").last().check();
-  await checkout.click();
+  await expect(
+    page.locator('input[type="date"], input[type="time"], .visit-slots'),
+  ).toHaveCount(0);
+  await expect(page.locator("main")).not.toContainText("10:30 AM");
+  await expect(page.locator("main")).toContainText(
+    "You cannot choose a consultation time or slot",
+  );
+  await expect(page.locator("main")).toContainText(
+    "assigned only after verified booking confirmation",
+  );
+  await expect(page.locator("main")).toContainText("20–35 min");
+  const join = page.getByRole("link", { name: "Pay ₹20 & Join Queue" });
+  await expect(join).toBeEnabled();
+  await expect(page.locator("main")).toContainText("non-refundable");
+  await page.getByRole("radio", { name: /Member A \(mother\)/ }).check();
+  await page.getByText("Preview availability states").click();
+  for (const [label, message] of [
+    ["Queue full", "Today’s queue is full"],
+    ["Booking closed", "Online booking is closed"],
+    ["Doctor absent", "Doctor unavailable today"],
+    ["Stale data", "Availability may be out of date"],
+  ]) {
+    await page.getByRole("button", { name: label }).click();
+    await expect(page.locator(".booking-availability")).toContainText(message);
+    await expect(join).toBeDisabled();
+  }
+  await page.getByRole("button", { name: "Queue open" }).click();
+  await expect(join).toBeEnabled();
+  await context.setOffline(true);
+  await expect(page.locator(".booking-availability")).toContainText(
+    "You are offline",
+  );
+  await expect(join).toBeDisabled();
+  await context.setOffline(false);
+  await expect(join).toBeEnabled();
+  await join.click();
+  await expect(page.locator(".visit-summary")).toContainText(
+    "Member A (mother)",
+  );
   await expect(page.getByRole("button", { name: /Pay ₹20/ })).toBeDisabled();
   await expect(page.locator(".visit-warning")).toContainText("non-refundable");
   await page.goBack();
-  await expect(page.getByRole("radio").last()).toBeChecked();
-  await checkout.click();
+  await expect(
+    page.getByRole("radio", { name: /Member A \(mother\)/ }),
+  ).toBeChecked();
+  await join.click();
   await page.reload();
   await expect(page.getByRole("button", { name: /Pay ₹20/ })).toBeDisabled();
   await page.getByRole("link", { name: "View sample confirmation" }).click();
   await expect(page.locator("main")).toContainText(
     "no booking, charge or valid token",
   );
+  await expect(page.locator(".visit-token")).toContainText("046");
+  await expect(page.locator("main")).toContainText(
+    "Reopening this sample does not create another booking or token",
+  );
+  await page.evaluate(() => {
+    location.hash = "confirmation";
+  });
+  await expect(page.locator(".visit-token")).toHaveCount(1);
   await page.locator('main [href="#live"]').click();
   const queue = page.locator(".queue");
   await expect(queue).toHaveAttribute("data-connection", "stale");
   await expect(queue).toContainText("Last called");
   await expect(queue).toContainText("Updates paused");
   await expect(queue).not.toContainText("Now serving");
+  await expect(page.getByText("People ahead")).toBeVisible();
+  await expect(page.locator(".visit-live-facts")).toContainText("20–35 min");
+  await expect(page.locator(".visit-status-note")).toContainText(
+    "No delay, recall or notification",
+  );
+  const departure = page.locator(".visit-departure-heading output");
+  await expect(departure).toHaveText("9:50 AM");
+  await page.getByLabel("Travel time").selectOption("10");
+  await page.getByLabel("Arrival buffer").selectOption("10");
+  await expect(departure).toHaveText("10:10 AM");
+  await page.getByText("If you miss your turn").click();
+  await expect(page.locator(".visit-recall[open]")).toContainText(
+    "Do not assume a recall",
+  );
   await context.setOffline(true);
   await expect(queue).toHaveAttribute("data-connection", "offline");
   await expect(queue.locator(".number")).toHaveText("042");
@@ -334,6 +407,54 @@ test("discovery, checkout interruption and cancellation stay read-only", async (
   ).toBeDisabled();
   await page.getByRole("link", { name: "Keep appointment" }).click();
   await expect(queue).toBeVisible();
+  expect(requests).toEqual([]);
+});
+
+test("links a walk-in receipt as a safe synthetic contract", async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() !== "GET" || request.url().includes("/api/"))
+      requests.push(request.url());
+  });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/preview#appointments");
+  await page.getByRole("link", { name: /Link a walk-in visit/ }).click();
+  await expect(page.locator("h1")).toBeFocused();
+  await expect(page.locator("main")).toContainText(
+    "Never use a one-time code, PIN or password as the reference",
+  );
+
+  const check = page.getByRole("button", { name: "Check reference" });
+  await expect(check).toBeDisabled();
+  const input = page.getByLabel("Receipt reference");
+  await input.fill("BAD");
+  await check.click();
+  await expect(page.locator(".walk-in-result[role=alert]")).toContainText(
+    "Use the format WI-2026-1213-046",
+  );
+  await expect(input).toHaveAttribute("aria-invalid", "true");
+
+  await input.fill("WI-2026-1213-046");
+  await check.click();
+  const pending = page.locator(".walk-in-result[role=status]");
+  await expect(pending).toContainText("Verification pending");
+  await check.click();
+  await expect(page.getByText("Verification pending")).toHaveCount(1);
+
+  await page.getByText("Preview sample states").click();
+  await page.getByRole("button", { name: "Already linked" }).click();
+  await expect(page.locator(".walk-in-result[role=status]")).toContainText(
+    "Synthetic linked result",
+  );
+  await expect(page.locator(".walk-in-result[role=status]")).toContainText(
+    "No second appointment, payment or tracking entitlement",
+  );
+  await page.getByRole("button", { name: "Unavailable reference" }).click();
+  await expect(page.locator(".walk-in-result[role=alert]")).toContainText(
+    "does not confirm whether another patient",
+  );
   expect(requests).toEqual([]);
 });
 

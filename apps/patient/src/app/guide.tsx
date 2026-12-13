@@ -11,9 +11,9 @@ export function Guide() {
     [
       t("Choose a doctor", "डॉक्टर चुनें", "डॉक्टर निवडा"),
       t(
-        "Sign in to search by name, specialty or location. Choose a time for today at the hospital.",
-        "नाम, विशेषज्ञता या स्थान से खोजने के लिए साइन इन करें। अस्पताल में आज का समय चुनें।",
-        "नाव, विशेषता किंवा ठिकाणानुसार शोधण्यासाठी साइन इन करा. रुग्णालयात आजची वेळ निवडा.",
+        "Sign in to search by name, specialty or location. Review today’s queue and join without choosing a time slot.",
+        "नाम, विशेषज्ञता या स्थान से खोजने के लिए साइन इन करें। आज की कतार देखें और समय स्लॉट चुने बिना जुड़ें।",
+        "नाव, विशेषता किंवा ठिकाणानुसार शोधण्यासाठी साइन इन करा. आजची रांग पहा आणि वेळेचा स्लॉट न निवडता सहभागी व्हा.",
       ),
     ],
     [

@@ -137,9 +137,19 @@ export function Profile({ c, doctor }: { c: VisitCopy; doctor: boolean }) {
               <dd>{t("8 years (sample)", "8 साल (नमूना)", "८ वर्षे (नमुना)")}</dd>
             </div>
             <div>
-              <dt>{t("Same-day opening", "आज उपलब्ध समय", "आज उपलब्ध वेळ")}</dt>
+              <dt>
+                {t(
+                  "Today’s booking availability",
+                  "आज की बुकिंग उपलब्धता",
+                  "आजची नोंदणी उपलब्धता",
+                )}
+              </dt>
               <dd>
-                {c.date} · {c.time}
+                {t(
+                  `Queue open · ${c.estimateWait} estimated wait`,
+                  `कतार खुली · अनुमानित प्रतीक्षा ${c.estimateWait}`,
+                  `रांग खुली · अंदाजित प्रतीक्षा ${c.estimateWait}`,
+                )}
               </dd>
             </div>
           </dl>

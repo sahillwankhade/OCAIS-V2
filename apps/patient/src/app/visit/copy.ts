@@ -8,6 +8,7 @@ export function visitCopy(locale: Locale) {
   const { find, ticket, wait, cabin, appointments } = common(locale);
   const format = formats(locale, "Asia/Kolkata");
   const sample = (time: string) => new Date(`2026-12-13T${time}:00+05:30`);
+  const estimateStart = sample("10:30");
   const when = (time: string) => format.time.format(sample(time)).toUpperCase();
   const money = new Intl.NumberFormat(`${locale}-IN`, {
     style: "currency",
@@ -25,9 +26,10 @@ export function visitCopy(locale: Locale) {
     when,
     date: format.date.format(sample("10:30")),
     time: when("10:30"),
-    unavailable: when("10:00"),
     lastUpdate: when("10:10"),
     estimate: `${when("10:30")} – ${when("10:45")}`,
+    estimateStart,
+    estimateWait: t("20–35 min", "20–35 मिनट", "20–35 मिनिटे"),
     hospital: t("Hospital A", "अस्पताल A", "रुग्णालय A"),
     district: t("Sample district", "नमूना ज़िला", "नमुना जिल्हा"),
     doctor: t("Dr A", "डॉ. A", "डॉ. A"),
@@ -37,8 +39,8 @@ export function visitCopy(locale: Locale) {
     find,
     doctors: t("Doctors", "डॉक्टर", "डॉक्टर"),
     hospitals: t("Hospitals", "अस्पताल", "रुग्णालये"),
-    book: t("Choose a time", "समय चुनें", "वेळ निवडा"),
-    checkout: t("Review checkout", "भुगतान का विवरण देखें", "पेमेंटचे तपशील पाहा"),
+    book: t("Review today’s booking", "आज की बुकिंग देखें", "आजची नोंदणी तपासा"),
+    checkout: t("Review ₹20 checkout", "₹20 भुगतान देखें", "₹20 पेमेंट तपासा"),
     confirmation: t("Sample confirmation", "पुष्टि का नमूना", "पुष्टीचा नमुना"),
     live: wait,
     cancel: t(
@@ -67,6 +69,54 @@ export function visitCopy(locale: Locale) {
       "This example has no booking, charge or valid token.",
       "इस उदाहरण में कोई बुकिंग, भुगतान या मान्य टोकन नहीं है।",
       "या उदाहरणात बुकिंग, पेमेंट किंवा वैध टोकन नाही.",
+    ),
+    peopleAhead: t("People ahead", "आपसे पहले", "तुमच्यापुढे"),
+    previousWait: t(
+      "Previous wait range",
+      "पिछला अनुमानित समय",
+      "आधीचा अंदाजित वेळ",
+    ),
+    consultationStatus: t(
+      "Consultation status",
+      "परामर्श की स्थिति",
+      "तपासणीची स्थिती",
+    ),
+    waiting: t("Waiting", "प्रतीक्षा में", "प्रतीक्षेत"),
+    updatesPaused: t("Updates paused", "अपडेट रुके हैं", "अपडेट थांबले आहेत"),
+    arrivalStatus: t("Arrival status", "पहुँच की स्थिति", "हजेरीची स्थिती"),
+    checkInRequired: t(
+      "Check in when you arrive",
+      "पहुँचने पर उपस्थिति दर्ज करें",
+      "पोहोचल्यावर हजेरी नोंदवा",
+    ),
+    atLastUpdate: t("At last update", "पिछले अपडेट पर", "शेवटच्या अपडेटवर"),
+    departureHeading: t(
+      "Leave-home guidance",
+      "घर से निकलने का समय",
+      "घरातून निघण्याची वेळ",
+    ),
+    travelTime: t("Travel time", "यात्रा समय", "प्रवासाचा वेळ"),
+    arrivalBuffer: t(
+      "Arrival buffer",
+      "पहुँचने का अतिरिक्त समय",
+      "पोहोचण्याचा अतिरिक्त वेळ",
+    ),
+    minutes: t("min", "मिनट", "मिनिटे"),
+    staleDeparture: t(
+      "Calculated from the previous estimate. Updates are paused, so check the display before leaving.",
+      "यह पिछले अनुमान से निकाला गया है। अपडेट रुके हैं, इसलिए निकलने से पहले स्क्रीन देखें।",
+      "ही वेळ आधीच्या अंदाजावरून काढली आहे. अपडेट थांबले आहेत, त्यामुळे निघण्यापूर्वी फलक पाहा.",
+    ),
+    quietSnapshot: t(
+      "No delay, recall or notification is reported in this snapshot.",
+      "इस नमूने में देरी, दोबारा बुलावा या सूचना नहीं दिख रही।",
+      "या नमुन्यात उशीर, पुन्हा पुकारा किंवा सूचना दिसत नाही.",
+    ),
+    missedTurn: t("If you miss your turn", "बारी छूट जाए तो", "क्रम चुकल्यास"),
+    missedTurnGuidance: t(
+      "Return to the waiting area and follow the display or staff instructions. Do not assume a recall or keep a past estimate as a live turn.",
+      "प्रतीक्षा क्षेत्र में लौटें और स्क्रीन या कर्मचारियों के निर्देश मानें। दोबारा बुलावे या पुराने अनुमान को वर्तमान बारी न मानें।",
+      "प्रतीक्षा क्षेत्रात परत जा आणि फलक किंवा कर्मचाऱ्यांच्या सूचना पाळा. पुन्हा पुकारा किंवा जुना अंदाज सध्याचा क्रम मानू नका.",
     ),
   };
 }

@@ -21,3 +21,5 @@ Use OCAIS, the approved Clinical Wayfinding system, plain language, English, Hin
 ## Evidence and boundaries
 
 [Requirements](../../docs/V2_REQUIREMENTS.md) and [journeys](../../docs/phase-6/PHASE_6A_UX_REQUIREMENTS.md) govern. The owner approved 6B.1, an illustrated sample ticket and sign-in for public actions. Keep synthetic journeys local. Existing patient authentication is authoritative. No invented endorsements, providers, bookings or payment results.
+
+[PRODUCT-001](../../docs/V2_REQUIREMENTS.md#owner-amendments-for-phase-6b-and-later) governs product decisions: V1 is evidence, not a template. Retain useful behavior, improve unnecessary steps and reject unsafe or unsuitable legacy patterns within approved scope. The [6C.1 functional review](../../docs/phase-6/PHASE_6C_1_FUNCTIONAL_REVIEW.md) records current decisions.

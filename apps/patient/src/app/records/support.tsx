@@ -80,13 +80,18 @@ export function Support({ locale }: { locale: Locale }) {
               "फोन किंवा प्रमाणक हरवल्यास ओळख पडताळणीसाठी रुग्णालयाची मदत घ्या. थेट भेटीची नोंद दिसत नसल्यास पडताळणीसाठी पावती स्वागत कक्षात घेऊन जा.",
             )}
           </p>
-          <a className="record-text-link" href="#security">
-            {t(
-              "Security and privacy",
-              "सुरक्षा और गोपनीयता",
-              "सुरक्षा आणि गोपनीयता",
-            )}
-          </a>
+          <div className="row">
+            <a className="record-text-link" href="#link-walk-in">
+              {t("Link a walk-in visit", "वॉक-इन भेट जोड़ें", "थेट भेट जोडा")}
+            </a>
+            <a className="record-text-link" href="#security">
+              {t(
+                "Security and privacy",
+                "सुरक्षा और गोपनीयता",
+                "सुरक्षा आणि गोपनीयता",
+              )}
+            </a>
+          </div>
         </details>
       </div>
       <div className="row">

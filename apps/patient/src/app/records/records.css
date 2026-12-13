@@ -120,3 +120,118 @@
 .record-details details[open] > * + * {
   margin-top: var(--xs);
 }
+
+.walk-in-guidance {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--gap);
+  padding: var(--gap);
+  border-radius: 12px;
+  background: var(--surface-muted);
+}
+.walk-in-guidance svg {
+  color: var(--primary);
+}
+.walk-in-guidance p {
+  margin-top: 4px;
+  color: var(--ink-muted);
+}
+.walk-in-form {
+  display: grid;
+  gap: var(--xs);
+}
+.walk-in-form label {
+  font-weight: 650;
+}
+.walk-in-form p,
+.walk-in-linker > small {
+  color: var(--ink-muted);
+}
+.walk-in-form input {
+  width: 100%;
+  min-height: 52px;
+  padding: 10px var(--md);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.walk-in-form input:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--primary) 40%, transparent);
+  outline-offset: 2px;
+}
+.walk-in-form input[aria-invalid="true"] {
+  border-color: var(--warning);
+}
+.walk-in-result {
+  display: grid;
+  gap: var(--xs);
+  padding: var(--gap);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-muted);
+}
+.walk-in-result.is-invalid,
+.walk-in-result.is-unavailable {
+  border-color: color-mix(in srgb, var(--warning) 55%, var(--line));
+  background: #fff7e9;
+}
+.walk-in-result.is-linked {
+  border-color: #85b39b;
+  background: #eef6ef;
+}
+.walk-in-result > strong {
+  color: var(--primary-strong);
+}
+.walk-in-result.is-invalid > strong,
+.walk-in-result.is-unavailable > strong {
+  color: var(--warning);
+}
+.walk-in-linked {
+  display: grid;
+  gap: var(--xs);
+  margin-top: var(--sm);
+  padding-top: var(--gap);
+  border-top: 1px dashed var(--ink-muted);
+}
+.walk-in-linked > span {
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.walk-in-verification {
+  padding-top: var(--gap);
+  border-top: 1px solid var(--line);
+}
+.walk-in-verification ol {
+  display: grid;
+  gap: var(--sm);
+  margin-top: var(--sm);
+  padding-left: 1.4em;
+}
+.walk-in-samples {
+  padding-inline: var(--gap);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.walk-in-samples summary {
+  cursor: pointer;
+  min-height: 48px;
+  padding-block: var(--gap);
+  font-weight: 600;
+  color: var(--primary-strong);
+}
+.walk-in-samples[open] {
+  padding-bottom: var(--gap);
+}
+.walk-in-samples .row {
+  align-items: stretch;
+}
+@media (max-width: 26em) {
+  .walk-in-samples .row > button,
+  .walk-in-form button {
+    width: 100%;
+  }
+}

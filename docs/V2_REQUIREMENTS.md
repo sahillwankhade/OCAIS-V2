@@ -8,35 +8,35 @@ OCAIS is a commercially deployable, multi-tenant Smart Appointment & Queue Manag
 
 The owner’s consolidation supplies the confirmed scope below. No separately versioned originals for these 17 IDs were located in the repository; unstated field limits, policies and workflows are not inferred. Each label anchors the relevant requirements and has a corresponding trace group.
 
-| Approved source | Requirement section |
-| --- | --- |
-| SA-SPEC-001 | [Super Admin](#super-admin) |
-| HOS-SPEC-001 | [Hospital registration and management](#hospital-registration-and-management) |
-| HA-SPEC-001 | [Hospital Administrator](#hospital-administrator) |
-| DOC-SPEC-001 | [Doctor](#doctor) |
-| REC-SPEC-001 | [Receptionist](#receptionist) |
-| PAT-SPEC-001 | [Patient and family](#patient-and-family) |
-| FLEX-SPEC-001 | [Flexible staffing](#flexible-staffing) |
-| SESSION-SPEC-001 | [Authentication and sessions](#authentication-and-sessions) |
-| BOOK-SPEC-001 | [Booking services](#booking-services) |
-| PAY-SPEC-001 | [Service fee policy](#service-fee-policy) |
-| RBAC-SPEC-001 | [Authorization](#authorization) |
-| APPT-SPEC-001 | [Appointment lifecycle](#appointment-lifecycle) |
-| QUEUE-SPEC-001 | [Smart Queue Engine](#smart-queue-engine) |
-| CONSULT-SPEC-001 | [Operational consultation](#operational-consultation) |
-| PAYMENT-SPEC-001 | [Financial infrastructure](#financial-infrastructure) |
-| NOTIFY-SPEC-001 | [Notification infrastructure](#notification-infrastructure) |
-| REPORT-SPEC-001 | [Reports and analytics](#reports-and-analytics) |
+| Approved source  | Requirement section                                                           |
+| ---------------- | ----------------------------------------------------------------------------- |
+| SA-SPEC-001      | [Super Admin](#super-admin)                                                   |
+| HOS-SPEC-001     | [Hospital registration and management](#hospital-registration-and-management) |
+| HA-SPEC-001      | [Hospital Administrator](#hospital-administrator)                             |
+| DOC-SPEC-001     | [Doctor](#doctor)                                                             |
+| REC-SPEC-001     | [Receptionist](#receptionist)                                                 |
+| PAT-SPEC-001     | [Patient and family](#patient-and-family)                                     |
+| FLEX-SPEC-001    | [Flexible staffing](#flexible-staffing)                                       |
+| SESSION-SPEC-001 | [Authentication and sessions](#authentication-and-sessions)                   |
+| BOOK-SPEC-001    | [Booking services](#booking-services)                                         |
+| PAY-SPEC-001     | [Service fee policy](#service-fee-policy)                                     |
+| RBAC-SPEC-001    | [Authorization](#authorization)                                               |
+| APPT-SPEC-001    | [Appointment lifecycle](#appointment-lifecycle)                               |
+| QUEUE-SPEC-001   | [Smart Queue Engine](#smart-queue-engine)                                     |
+| CONSULT-SPEC-001 | [Operational consultation](#operational-consultation)                         |
+| PAYMENT-SPEC-001 | [Financial infrastructure](#financial-infrastructure)                         |
+| NOTIFY-SPEC-001  | [Notification infrastructure](#notification-infrastructure)                   |
+| REPORT-SPEC-001  | [Reports and analytics](#reports-and-analytics)                               |
 
 ## Application and universal requirements
 
-| Portal | Port | Primary responsibility and actor |
-| --- | --- | --- |
-| Patient | 3000 | Account owner/authorized family booker: registration, discovery, booking, history and entitled tracking. |
-| Hospital | 3001 | Administrator, Doctor or Receptionist in one validated role and tenant at a time; operational workflows. |
+| Portal      | Port | Primary responsibility and actor                                                                                             |
+| ----------- | ---- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Patient     | 3000 | Account owner/authorized family booker: registration, discovery, booking, history and entitled tracking.                     |
+| Hospital    | 3001 | Administrator, Doctor or Receptionist in one validated role and tenant at a time; operational workflows.                     |
 | Super Admin | 3002 | Individually authorized platform operators; onboarding, finance, oversight and maintenance with scoped privileged approvals. |
-| Display | 3003 | Restricted station; waiting-room audience receives only anonymous token, doctor and cabin projection. |
-| Scan | 3004 | Restricted station; authorized QR verification/check-in only; manual alternative in Hospital. |
+| Display     | 3003 | Restricted station; waiting-room audience receives only anonymous token, doctor and cabin projection.                        |
+| Scan        | 3004 | Restricted station; authorized QR verification/check-in only; manual alternative in Hospital.                                |
 
 Preserve the modular monolith and shared packages: Next.js, React, TypeScript, Tailwind CSS, pnpm, Turborepo, Supabase PostgreSQL/Auth/Realtime/Storage, GitHub Actions, Docker and Playwright. Razorpay, MSG91 and Web Push are approved integrations, not production evidence. No parallel token issuer or unnecessary microservices.
 
@@ -78,14 +78,14 @@ Support hospital/doctor discovery by applicable name, specialty and location, fa
 
 The [approved six-category field register](./V2_REGISTRATION_FIELDS.md) defines field-level requiredness, activation and publication gates. The table below summarizes them and does not override the register or authorize full onboarding implementation in 5C.2.
 
-| Entity | Initial / before operational approval | Optional / progressive | Restricted / system-managed |
-| --- | --- | --- | --- |
-| Super Admin | Individually authorized private login ID, strong password, mandatory TOTP, official business email for contact, controlled bootstrap or dashboard provisioning. | No additional fields approved here. | Keep login identifiers, credentials, factors, independent approvals and recovery evidence restricted; business email is not a login ID. |
-| Hospital | Draft supports incremental collection; before activation verify official identity/address, organization and ownership, official contacts, representative and applicable registration/licences. Set up operational configuration and an approved initial Administrator. | Logo/photos, coordinates, cabins and dedicated stations; no facilities module. | Verification evidence and representative contact are restricted; tenant ID, approval state and onboarding completion derived/audited. |
-| Hospital Administrator | Verified staff identity, branch membership, mandatory employee ID unique in the hospital, and separately approved Administrator grant. Platform approves the initial and every additional appointment; no self-grant. | Shared staff profile fields only as operationally necessary. | Private staff credentials and approval evidence; no exposure through profile APIs. |
-| Doctor | Verified staff identity, branch membership, mandatory employee ID unique in the hospital, approved Doctor grant and verified professional registration/qualifications before clinical activation. Establish assignment, schedule and duration fallback before booking. Require experience and consultation languages before public publication. | Other relevant profile fields, specialty/department where applicable and cabin if used. | Verification evidence and contact restricted; availability derives from assignment/schedule/absence, not a substitute for approval. No consultation-fee field. |
-| Receptionist | Verified staff identity, branch membership, mandatory employee ID unique in the hospital, and approved Receptionist grant. Cash collection additionally requires separate authorization. | Shared staff profile fields only as operationally necessary. | Private credentials, approvals and limited task context; no implied clinical or finance correction access. |
-| Patient/family | Required patient fields above; verify relationship/guardian/delegation as applicable before restricted action. | Contact and patient-reported details above; collect only for clear purpose. | Medical, family permissions, contact, privacy evidence and optional location restricted; account/consent provenance and entitlements system-managed. |
+| Entity                 | Initial / before operational approval                                                                                                                                                                                                                                                                                                           | Optional / progressive                                                                  | Restricted / system-managed                                                                                                                                    |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Super Admin            | Individually authorized private login ID, strong password, mandatory TOTP, official business email for contact, controlled bootstrap or dashboard provisioning.                                                                                                                                                                                 | No additional fields approved here.                                                     | Keep login identifiers, credentials, factors, independent approvals and recovery evidence restricted; business email is not a login ID.                        |
+| Hospital               | Draft supports incremental collection; before activation verify official identity/address, organization and ownership, official contacts, representative and applicable registration/licences. Set up operational configuration and an approved initial Administrator.                                                                          | Logo/photos, coordinates, cabins and dedicated stations; no facilities module.          | Verification evidence and representative contact are restricted; tenant ID, approval state and onboarding completion derived/audited.                          |
+| Hospital Administrator | Verified staff identity, branch membership, mandatory employee ID unique in the hospital, and separately approved Administrator grant. Platform approves the initial and every additional appointment; no self-grant.                                                                                                                           | Shared staff profile fields only as operationally necessary.                            | Private staff credentials and approval evidence; no exposure through profile APIs.                                                                             |
+| Doctor                 | Verified staff identity, branch membership, mandatory employee ID unique in the hospital, approved Doctor grant and verified professional registration/qualifications before clinical activation. Establish assignment, schedule and duration fallback before booking. Require experience and consultation languages before public publication. | Other relevant profile fields, specialty/department where applicable and cabin if used. | Verification evidence and contact restricted; availability derives from assignment/schedule/absence, not a substitute for approval. No consultation-fee field. |
+| Receptionist           | Verified staff identity, branch membership, mandatory employee ID unique in the hospital, and approved Receptionist grant. Cash collection additionally requires separate authorization.                                                                                                                                                        | Shared staff profile fields only as operationally necessary.                            | Private credentials, approvals and limited task context; no implied clinical or finance correction access.                                                     |
+| Patient/family         | Required patient fields above; verify relationship/guardian/delegation as applicable before restricted action.                                                                                                                                                                                                                                  | Contact and patient-reported details above; collect only for clear purpose.             | Medical, family permissions, contact, privacy evidence and optional location restricted; account/consent provenance and entitlements system-managed.           |
 
 Shared staff fields: name and authorized private identity/contact for authorized staff onboarding; designation, department and employment/schedule details only as operationally necessary. Restrict attendance, leave reasons and employment status. No payroll scope.
 
@@ -97,12 +97,12 @@ One verified identity can have multiple independently approved hospital membersh
 
 Supabase Auth remains sole issuer; retain exact native subject/session, portal and factor binding. Supabase generates and verifies ordinary patient OTPs; MSG91 WhatsApp and SMS are delivery only. Patient assurance is application-managed TOTP, never falsely labelled native AAL2. Staff policy changes below are future Phase 5C work, not accepted 5B runtime claims.
 
-| Identity | Login and MFA | Target session and recent authentication |
-| --- | --- | --- |
-| Hospital staff | Private identity, 8–16 digit PIN, mandatory TOTP. | Default idle 120 min; maximum 16 h; recent 5 min; configurable within approved security limits. |
-| Super Admin | Private login ID, strong password, mandatory TOTP. | Max 8 h; idle 5 min; recent 2 min. |
-| Patient | Mobile Supabase OTP: MSG91 WhatsApp first, with user-requested MSG91 SMS as the alternative. Both share the approved four requests and eight verification attempts per ten minutes and 30 s resend control; live delivery is subject to provider validation. Optional TOTP; once enrolled required on subsequent authentication. | Standard 8 h; explicit Remember Me up to 30 days within provider limits. |
-| Dedicated devices | Restricted revocable station identities/leases; not staff login. | Invalidate on revocation/expiry; narrow permitted context/actions. |
+| Identity          | Login and MFA                                                                                                                                                                                                                                                                                                                    | Target session and recent authentication                                                        |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Hospital staff    | Private identity, 8–16 digit PIN, mandatory TOTP.                                                                                                                                                                                                                                                                                | Default idle 120 min; maximum 16 h; recent 5 min; configurable within approved security limits. |
+| Super Admin       | Private login ID, strong password, mandatory TOTP.                                                                                                                                                                                                                                                                               | Max 8 h; idle 5 min; recent 2 min.                                                              |
+| Patient           | Mobile Supabase OTP: MSG91 WhatsApp first, with user-requested MSG91 SMS as the alternative. Both share the approved four requests and eight verification attempts per ten minutes and 30 s resend control; live delivery is subject to provider validation. Optional TOTP; once enrolled required on subsequent authentication. | Standard 8 h; explicit Remember Me up to 30 days within provider limits.                        |
+| Dedicated devices | Restricted revocable station identities/leases; not staff login.                                                                                                                                                                                                                                                                 | Invalidate on revocation/expiry; narrow permitted context/actions.                              |
 
 Passive polling, notifications and automatic queue updates do not extend inactivity. Switching roles must not extend session expiry. Recovery is independently verified and human-assisted; neither WhatsApp nor SMS OTP alone bypasses enrolled TOTP. The MSG91 OTP Widget is the selected replacement-contact proof candidate, subject to validation; possession is neither patient identity nor recovery authority. Historical patient record ownership requires hospital-assisted verification. Authorized same-hospital administration may recover eligible hospital-local staff only within approved scope. Shared multi-hospital staff credential recovery is independently verified and platform-controlled; one hospital must not reset shared credentials affecting other hospitals. Hospital Administrator recovery remains under platform oversight and platform operator recovery uses a controlled offline procedure. Verify identity and authorization, audit, invalidate old access, securely re-enroll. No unverified recovery endpoint.
 
@@ -113,6 +113,14 @@ Require role, tenant, current native session/factor, relationship/ownership, res
 ## Booking services
 
 Online appointment ₹20; paid walk-in ₹20; regular walk-in ₹0. Optional ₹20 upgrade preserves appointment identity, token, queue position and arrival status. Paying has no effect on clinical treatment or operational queue priority. Private tracking, Virtual Waiting Room, personal estimates and travel alerts require verified entitlement. Regular walk-ins retain public display, physical announcements and slips. Registration, family profiles, Digital Patient Cards, ordinary history and simple follow-ups are not paywalled. Doctor consultation charges are wholly outside OCAIS: no display, capture, collection, filters, settings, accounting or revenue; [safely retire legacy dependencies](./phase-2/V2_FUTURE_DATA_AND_SECURITY_IMPACT.md#consultation-fee-retirement) later.
+
+### BOOKING-001 — Queue-first patient booking
+
+The patient booking journey is search and select hospital/doctor → review doctor details and today's availability → review current queue and estimated waiting range when available → select self or an authorized family member → review the ₹20 fee and cancellation disclosure → continue to verified UPI checkout → receive the next sequential token only after authoritative confirmation → open the Virtual Waiting Room. Keep this to a concise review followed by checkout; do not add slot-picking or repetitive confirmation pages.
+
+Patients do not select appointment times, consultation slots or advance dates. Booking is same-day in hospital-local time. Doctor schedules, eligible consultation sessions and capacity remain internal and are resolved by approved server rules. The UI may show availability, queue information, an estimated waiting range and freshness, but never a guaranteed consultation time or a pre-allocation token promise. Allocate sequential tokens atomically at confirmation; if the last allocated token is 024, the next successful allocation is 025. Never reuse a cancelled token. Online, paid walk-in and regular walk-in visits share one fair queue in which payment grants no priority. Preserve arrival, missed-turn, recall, checkout capacity, expiry and the maximum unresolved-checkout rules.
+
+Phase 7A owns the queue-first data/state contract and must inventory legacy slot fields and any exclusive-slot constraint for a safe forward-only correction. Phase 7E owns checkout capacity, concurrency and atomic token allocation. Phase 7F reuses the same authority for receptionist-assisted bookings. Phase 7H owns dynamic estimates and fair queue behaviour. Phase 7I owns verified payment and idempotent fulfilment. Phase 7L proves the integrated patient-to-hospital workflow. Phase 8D proves concurrent allocation, cancellation, payment retry and financial reconciliation.
 
 ## Service fee policy
 
@@ -144,6 +152,7 @@ Issue automatic receipts, downloadable PDF and cash prints when needed. Daily re
 
 These clauses govern future work wherever older examples differ. All other approved specifications and release gates remain in effect.
 
+- **PRODUCT-001** OCAIS V1 is historical functional context, not a mandatory design, feature, code or architecture template. Evaluate retained and proposed functions against actual usefulness, clarity, operational steps, accessibility, mobile use, privacy/security, reliability, performance, operating cost, maintenance and approved scope. Retain useful behavior, improve inefficient workflows, simplify complexity and reject unsuitable legacy behavior. The product supervisor may choose superior UX and technical approaches within approved scope; material pricing, clinical, privacy, security, financial or business-policy changes require separate owner approval. Apply this principle in every subsequent phase.
 - **BRAND-001** Use OCAIS on every public surface, including installed app names. Keep V2, package names and internal development identifiers in engineering contexts only.
 - **DEPLOY-001** Subject to availability and ownership, use Patient `ocais.in`, Hospital `hospital.ocais.in`, Super Admin `admin.ocais.in`, Display `display.ocais.in` and Scan `scan.ocais.in`. Each has its own application, Docker image, container and authentication boundary. Retain Hostinger, Nginx and managed Supabase. Initially deploy only the first three. Fully develop and test both kiosks before their separate rollout. Preserve manual check-in and token announcements throughout.
 - **MOBILE-001** Preserve scoped PWA support. Plan Android and iOS publication for Patient and Hospital after native compatibility, security and store compliance review.
