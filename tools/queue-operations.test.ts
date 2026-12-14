@@ -221,3 +221,95 @@ describe("queue lifecycle", () => {
     ).toHaveLength(1);
   });
 });
+import { doctorShift, doctorAction } from "../apps/hospital/preview/shift";
+
+describe("Doctor assignment and clock", () => {
+  const doctor = facilities.a.doctors[0];
+  const assigned = () => initial().filter((v) => v.doctor === doctor.name);
+  it("uses the earlier closing boundary and retains confirmed capacity", () => {
+    const visits = assigned();
+    expect(doctorShift(doctor, visits, 169, "open", false).booking).toBe(
+      "open",
+    );
+    expect(doctorShift(doctor, visits, 170, "open", false).booking).toBe(
+      "cutoff",
+    );
+    const full = doctorShift(doctor, visits, 0, "full", true);
+    expect(full.left).toBe(0);
+    expect(full.blocked).toBe(false);
+    expect(doctorShift(doctor, visits, 0, "reduced", false).today).toBe(17);
+  });
+  it("preserves stop and absence across break expiry", () => {
+    const shift = (now: number, reason: string) =>
+      doctorShift(doctor, assigned(), now, reason, true, {
+        start: 0,
+        duration: 10,
+      });
+    expect(shift(9, "open").blocked).toBe(true);
+    expect(shift(10, "open").booking).toBe("stopped");
+    expect(shift(10, "absent").blocked).toBe(true);
+    expect(shift(4, "absent").reason).toBe("absent");
+  });
+  it("rejects stale current, offline and wrong assignment actions", () => {
+    const visits = initial();
+    const d = doctorShift(doctor, visits, 0, "open", false);
+    const target = byToken(visits, "043").id;
+    const current = byToken(visits, "042").id;
+    expect(doctorAction(visits, d, target, "enter", 0, null, false)).toBe(
+      visits,
+    );
+    expect(doctorAction(visits, d, target, "enter", 0, current, true)).toBe(
+      visits,
+    );
+    expect(
+      doctorAction(
+        visits,
+        d,
+        visits.find((v) => v.doctor !== d.name)!.id,
+        "hold",
+        0,
+        current,
+        false,
+      ),
+    ).toBe(visits);
+    for (const reason of ["stale", "inactive", "unverified"]) {
+      expect(
+        doctorAction(
+          visits,
+          doctorShift(doctor, visits, 0, reason, false),
+          target,
+          "finish",
+          0,
+          current,
+          false,
+        ),
+      ).toBe(visits);
+    }
+  });
+  it("keeps identity and allows one cabin and one call through successive turns", () => {
+    let visits = assigned();
+    const identity = () =>
+      visits.map((v) => [v.id, v.token, v.method, v.intent]);
+    const original = identity();
+    for (const token of ["043", "045", "046"]) {
+      for (const action of ["call", "enter", "finish"] as const) {
+        const d = doctorShift(doctor, visits, 5, "open", false);
+        const id = byToken(visits, token).id;
+        const current = queueProjection(visits, d.name).current?.id ?? null;
+        visits = doctorAction(visits, d, id, action, 5, current, false);
+        expect(byToken(visits, token).state).toBe(
+          { call: "called", enter: "consulting", finish: "completed" }[action],
+        );
+        expect(doctorAction(visits, d, id, action, 5, current, false)).toBe(
+          visits,
+        );
+        expect(identity()).toEqual(original);
+        for (const state of ["consulting", "called"])
+          expect(
+            visits.filter((v) => v.state === state).length,
+          ).toBeLessThanOrEqual(1);
+      }
+    }
+    expect(queueProjection(visits, doctor.name).next).toBeUndefined();
+  });
+});
