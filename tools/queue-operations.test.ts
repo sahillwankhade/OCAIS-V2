@@ -313,3 +313,35 @@ describe("Doctor assignment and clock", () => {
     expect(queueProjection(visits, doctor.name).next).toBeUndefined();
   });
 });
+import {
+  defaults,
+  effective,
+  initialSchedule,
+  conflict,
+} from "../apps/hospital/preview/configuration";
+describe("Administrator configuration", () => {
+  it("inherits capacity, respects overrides and preserves excess demand", () => {
+    const d = facilities.a.doctors[0],
+      list = initial();
+    const settings = { ...defaults, limit: 22, close: "13:30" };
+    expect(effective(settings, initialSchedule).cutoff).toBe(140);
+    const config = effective(settings, { ...initialSchedule, limit: 9 });
+    const view = doctorShift(d, list, 0, "open", false, undefined, config);
+    expect(view.today).toBe(17);
+    expect(view.left).toBe(0);
+    expect(view.booking).toBe("full");
+    expect(view.blocked).toBe(false);
+    expect(effective(settings, initialSchedule).limit).toBe(22);
+  });
+  it("rejects internal overlap and verified external conflicts", () => {
+    expect(
+      conflict({ ...initialSchedule, second: "13:30", end: "14:30" }, false),
+    ).toBe("overlap");
+    expect(conflict({ ...initialSchedule, close: "16:00" }, true)).toBe(
+      "external",
+    );
+    expect(conflict({ ...initialSchedule, close: "08:00" }, false)).toBe(
+      "range",
+    );
+  });
+});

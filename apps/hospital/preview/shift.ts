@@ -13,6 +13,7 @@ export function doctorShift(
   scenario: string,
   stopped: boolean,
   pause?: Pause,
+  config = { hospitalClose, sessionClose, cutoff, limit: 30, duration: 5 },
 ) {
   const active =
     pause?.start !== undefined &&
@@ -20,11 +21,11 @@ export function doctorShift(
   const breakLeft =
     active && pause?.duration ? pause.start! + pause.duration - now : 0;
   const boundary =
-    now >= hospitalClose
+    now >= config.hospitalClose
       ? "closed"
-      : now >= sessionClose
+      : now >= config.sessionClose
         ? "schedule"
-        : now >= cutoff
+        : now >= config.cutoff
           ? "cutoff"
           : "open";
   const base = status(
@@ -34,6 +35,8 @@ export function doctorShift(
     now,
     false,
     stopped,
+    false,
+    config.limit,
   );
   const restriction = base.blocked
     ? base.reason
@@ -63,7 +66,7 @@ export function doctorShift(
         1,
         Math.round(durations.reduce((a, b) => a + b, 0) / durations.length),
       )
-    : 5;
+    : config.duration;
   const delay = breakLeft + (scenario === "delay" ? 15 : 0);
   const remaining = base.current ? Math.max(1, average - base.minutes) : 0;
   const estimate =

@@ -50,6 +50,7 @@ export function status(
   closed = false,
   stopped = false,
   reservedHere = false,
+  configuredLimit = 30,
 ) {
   const list = visits.filter(
     (v) => v.doctor === d.name && v.state !== "cancelled",
@@ -65,7 +66,7 @@ export function status(
       : condition?.reason === "timed" && now >= (condition.until ?? 0)
         ? "open"
         : (condition?.reason ?? "open");
-  const limit = reason === "reduced" ? 10 : 30;
+  const limit = reason === "reduced" ? 10 : configuredLimit;
   const reserved = reason === "full" ? Math.max(0, limit - list.length) : 0;
   const available = Math.max(0, limit - list.length - reserved);
   const left = Math.max(0, available - Number(reservedHere));
