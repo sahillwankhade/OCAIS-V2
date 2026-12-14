@@ -70,32 +70,55 @@ function Home({ preview }: { preview: boolean }) {
       {preview && (
         <div className="today-visit">
           <div className="visit-place">
-            <h2>{t("Today’s visit", "आज की मुलाकात", "आजची भेट")}</h2>
-            <p>
-              {v.doctor} · {v.hospital}
-            </p>
-            <p>
-              {v.date} · {v.estimateWait} · {v.cabin}
-            </p>
+            <h2>
+              <Icon name="calendar" size={16} />
+              {v.date} · {v.waiting}
+            </h2>
+            <strong>
+              {v.doctor} · {v.specialty}
+            </strong>
+            <span>
+              {v.hospital} · {v.cabin}
+            </span>
+            <span>
+              <Icon name="clock" size={15} />
+              {t("Earlier estimate", "पिछला अनुमान", "आधीचा अंदाज")} ·{" "}
+              {v.estimateWait}
+            </span>
           </div>
-          <div className="home-token">
-            <span>{c.ticket}</span>
-            <strong>046</strong>
+          <div className="visit-token">
+            {c.ticket}
+            <b>046</b>
           </div>
           <div className="visit-next">
+            <div>
+              <strong>
+                {t("Last called", "अंतिम बुलावा", "शेवटचा पुकारा")} 042
+              </strong>
+              <span>{v.lastUpdate} IST</span>
+            </div>
             <p>
-              {offline
-                ? c.offline
-                : t(
-                    "Last called 042. Check at reception for the latest call.",
-                    "अंतिम टोकन 042 था। ताज़ा जानकारी के लिए रिसेप्शन से पूछें।",
-                    "शेवटचा टोकन 042 होता. सध्याचा क्रम स्वागत कक्षात विचारा.",
+              {offline ? (
+                t(
+                  "Offline. Check with reception.",
+                  "ऑफ़लाइन। रिसेप्शन से पूछें।",
+                  "ऑफलाइन. स्वागत कक्षात विचारा.",
+                )
+              ) : (
+                <>
+                  <strong>{v.updatesPaused}.</strong>{" "}
+                  {t(
+                    "Check with reception.",
+                    "ताज़ा जानकारी के लिए रिसेप्शन से पूछें।",
+                    "सध्याचा क्रम स्वागत कक्षात विचारा.",
                   )}
+                </>
+              )}
             </p>
-            <a href="#live">
-              {c.wait}
+            <ActionLink kind="secondary" href="#live">
+              {v.track}
               <Icon name="arrow" size={18} />
-            </a>
+            </ActionLink>
           </div>
         </div>
       )}

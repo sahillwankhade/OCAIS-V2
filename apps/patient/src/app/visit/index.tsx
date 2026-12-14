@@ -418,7 +418,7 @@ function Confirmation({ c, member }: { c: SampleDoctor; member: string }) {
       <p>{c.checkIn}</p>
       <div className="row">
         <ActionLink href={c.link("live")}>
-          {c.live}
+          {c.track}
           <Icon name="arrow" />
         </ActionLink>
         <ActionLink kind="quiet" href={c.link("cancel")}>
@@ -502,8 +502,9 @@ function WaitingRoom({
             {c.doctor} · {c.hospital}
           </strong>
           <span>
-            {c.date} · {c.estimateWait} · {c.cabin}
+            {c.date} · {c.cabin}
           </span>
+          <span>{c.checkInRequired}</span>
         </div>
       </div>
       <div>

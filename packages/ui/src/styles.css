@@ -16,6 +16,16 @@
   --accent-warm: #b86b2b;
   --display-bg: #102d21;
   --display-token: #ddf7e8;
+  --field: #f8fbf9;
+  --field-border: #73897d;
+  --focus: #185f99;
+  --selected: #dff2e6;
+  --disabled: #e9eeeb;
+  --info-bg: #eaf3fc;
+  --success-bg: #e7f4ec;
+  --warning-bg: #fff4df;
+  --danger-bg: #fdecec;
+  --elevation: 0 2px 5px rgb(16 61 46 / 0.065);
   --xs: 4px;
   --sm: 8px;
   --md: 12px;
@@ -94,7 +104,7 @@
     border-radius: 8px;
   }
   & .segments label:has(:checked) {
-    background: var(--surface-muted);
+    background: var(--selected);
     font-weight: 700;
   }
   & .stack {
@@ -176,16 +186,16 @@
   & [aria-selected="true"],
   & .option:has(:checked),
   & .chip:has(:checked) {
-    background: var(--surface-muted);
+    background: var(--selected);
     color: var(--primary-strong);
     border-color: var(--primary);
     font-weight: 700;
   }
   & :focus-visible {
-    outline: 3px solid var(--info);
+    outline: 3px solid var(--focus);
     outline-offset: 3px;
   }
-  & :is(button, input, select, .action, dialog) {
+  & :is(button, input, select, textarea, .action, dialog) {
     font: inherit;
     color: inherit;
     background: var(--surface);
@@ -209,6 +219,18 @@
     color: var(--surface);
     border-color: transparent;
   }
+  &
+    :is(button, .action):is(.primary, .danger):not(
+      :disabled,
+      [aria-disabled="true"]
+    ) {
+    box-shadow:
+      var(--elevation),
+      inset 0 1px rgb(255 255 255 / 0.16);
+  }
+  & :is(.danger:enabled, a.danger[href]):hover {
+    background: #911e16;
+  }
   & .danger {
     background: var(--danger);
   }
@@ -226,7 +248,7 @@
     background: var(--primary-strong);
   }
   & :is(:disabled, [aria-disabled="true"]) {
-    background: var(--surface-muted);
+    background: var(--disabled);
     color: var(--ink-muted);
     cursor: not-allowed;
     border-style: dashed;
@@ -235,7 +257,30 @@
     display: block;
     font-weight: 550;
   }
-  & :is(input, select) {
+  &
+    :is(
+      input:not([type="radio"], [type="checkbox"]),
+      select,
+      textarea
+    ):enabled {
+    background-color: var(--field);
+    border-color: var(--field-border);
+    box-shadow: inset 0 1px 2px rgb(16 61 46 / 0.05);
+    caret-color: var(--primary);
+    &:hover {
+      border-color: var(--primary);
+    }
+    &:focus {
+      border-color: var(--focus);
+      background-color: var(--surface);
+    }
+    &[aria-invalid="true"],
+    &:user-invalid {
+      background-color: var(--danger-bg);
+      border-color: var(--danger);
+    }
+  }
+  & :is(input, select, textarea) {
     width: 100%;
     display: block;
   }
@@ -484,16 +529,17 @@
     border-radius: 50%;
   }
   & .notice[data-state="loading"] {
+    background: var(--info-bg);
     color: var(--info);
   }
   & .notice:is([data-state="stale"], [data-state="partial"]) {
     color: var(--warning);
-    background: #fff7e9;
+    background: var(--warning-bg);
     border-color: currentColor;
   }
   & .notice:is([role="alert"], [data-state="offline"]) {
     color: var(--danger);
-    background: #fff4f2;
+    background: var(--danger-bg);
     border-color: currentColor;
   }
   &
@@ -524,6 +570,8 @@
     flex: none;
   }
   & table {
+    box-shadow: var(--elevation);
+    border: 1px solid var(--line);
     border-collapse: collapse;
     width: 100%;
     text-align: left;
@@ -589,10 +637,16 @@
   & input[aria-invalid="true"] {
     border-width: 2px;
   }
-  & :is(button, .action, nav a) {
-    transition: background-color 140ms ease-out;
+  & :is(button, .action, nav a, input, select, textarea, summary) {
+    transition:
+      background-color 140ms ease-out,
+      border-color 140ms ease-out;
   }
-  & :is(button:enabled, .action):active {
+  & details[open] > summary {
+    color: var(--primary-strong);
+    font-weight: 650;
+  }
+  & :is(button:enabled, .action:not([aria-disabled="true"])):active {
     background: var(--ink);
     color: var(--surface);
   }
@@ -604,7 +658,7 @@
     color: var(--primary-strong);
     border-color: var(--primary);
   }
-  & .secondary:enabled:hover,
+  & :is(.secondary, .quiet):not(:disabled, [aria-disabled="true"]):hover,
   & nav a:hover {
     background: var(--surface-muted);
   }

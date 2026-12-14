@@ -188,7 +188,10 @@ export function Directory({
                       <strong>{d.hospital}</strong> · {d.district}
                       <small>{group.map((d) => d.specialty).join(" · ")}</small>
                       <small>
-                        {available} · {group.length} {c.doctors}
+                        <span className={offline ? undefined : "availability"}>
+                          {available}
+                        </span>{" "}
+                        · {group.length} {c.doctors}
                       </small>
                       <b>{t("View Doctors", "डॉक्टर देखें", "डॉक्टर पहा")} →</b>
                     </span>
@@ -214,7 +217,9 @@ export function Directory({
                       </small>
                     </a>
                     <small>
-                      {available}
+                      <span className={offline ? undefined : "availability"}>
+                        {available}
+                      </span>
                       {!offline &&
                         " · " +
                           t(

@@ -31,7 +31,8 @@
   display: grid;
   gap: var(--gap);
   padding: var(--card);
-  border-radius: 16px;
+  border-radius: 12px;
+  box-shadow: var(--elevation);
   background: var(--surface);
 }
 .record-current {
@@ -68,6 +69,7 @@
   margin-bottom: var(--sm);
 }
 .record-receipt {
+  border: 1px solid var(--line);
   max-width: 36rem;
 }
 .record-receipt dl > div {
@@ -128,7 +130,7 @@
   gap: var(--gap);
   padding: var(--gap);
   border-radius: 12px;
-  background: var(--surface-muted);
+  background: var(--info-bg);
 }
 .walk-in-guidance svg {
   color: var(--primary);
@@ -148,24 +150,6 @@
 .walk-in-linker > small {
   color: var(--ink-muted);
 }
-.walk-in-form input {
-  width: 100%;
-  min-height: 52px;
-  padding: 10px var(--md);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-}
-.walk-in-form input:focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--primary) 40%, transparent);
-  outline-offset: 2px;
-}
-.walk-in-form input[aria-invalid="true"] {
-  border-color: var(--warning);
-}
 .walk-in-result {
   display: grid;
   gap: var(--xs);
@@ -177,11 +161,11 @@
 .walk-in-result.is-invalid,
 .walk-in-result.is-unavailable {
   border-color: color-mix(in srgb, var(--warning) 55%, var(--line));
-  background: #fff7e9;
+  background: var(--warning-bg);
 }
 .walk-in-result.is-linked {
   border-color: #85b39b;
-  background: #eef6ef;
+  background: var(--success-bg);
 }
 .walk-in-result > strong {
   color: var(--primary-strong);

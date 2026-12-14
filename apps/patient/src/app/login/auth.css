@@ -37,7 +37,8 @@
   padding: clamp(14px, 3vw, 24px);
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 12px;
+  box-shadow: var(--elevation);
 }
 
 .oc .patient-auth h1 {
@@ -63,7 +64,7 @@
 }
 
 .oc .patient-auth p[role="alert"] {
-  background: var(--surface);
+  background: var(--danger-bg);
   border: 1px solid currentColor;
 }
 
@@ -100,7 +101,6 @@
 .oc .patient-auth form :is(input, select) {
   font-weight: 450;
   height: auto;
-  box-shadow: none;
 }
 
 .oc .patient-auth input::placeholder {
@@ -127,8 +127,8 @@
   text-decoration: none;
 }
 
-.oc .patient-auth button[type="submit"],
-.oc [aria-labelledby="patient-security-title"] button {
+.oc .patient-auth button[type="submit"]:enabled,
+.oc [aria-labelledby="patient-security-title"] button:enabled {
   background: var(--primary);
   color: var(--surface);
   border-color: transparent;

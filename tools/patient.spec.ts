@@ -606,3 +606,26 @@ test("review action clears navigation and senior mode preserves independent scal
     await checkLayout(page, name + " enlarged");
   }
 });
+
+test("sample ticket separates the paused call from the patient's token", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/preview");
+  const ticket = page.locator(".today-visit");
+  await expect(ticket.locator(".visit-token b")).toHaveText("046");
+  await expect(ticket).toContainText("Last called 042");
+  await expect(ticket).toContainText("Updates paused");
+  await expect(ticket).toContainText("10:10 AM IST");
+  const track = ticket.getByRole("link", { name: "Track queue" });
+  await track.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".queue")).toHaveAttribute(
+    "data-connection",
+    "stale",
+  );
+  await page.goBack();
+  await page.context().setOffline(true);
+  await expect(ticket).toContainText(/offline/i);
+  await expect(ticket.locator(".visit-token b")).toHaveText("046");
+});

@@ -43,6 +43,7 @@ export function visitCopy(locale: Locale) {
     checkout: t("Review ₹20 checkout", "₹20 भुगतान देखें", "₹20 पेमेंट तपासा"),
     confirmation: t("Sample confirmation", "पुष्टि का नमूना", "पुष्टीचा नमुना"),
     live: wait,
+    track: t("Track queue", "कतार देखें", "रांग पाहा"),
     cancel: t(
       "Review cancellation",
       "रद्द करने की जानकारी देखें",
