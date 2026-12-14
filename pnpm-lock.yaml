@@ -136,6 +136,9 @@ importers:
       '@ocaise/apps-shared':
         specifier: workspace:^
         version: link:../shared
+      '@ocaise/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       next:
         specifier: ^15.0.0
         version: 15.5.29(@playwright/test@1.65.2)(@types/node@22.20.7)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

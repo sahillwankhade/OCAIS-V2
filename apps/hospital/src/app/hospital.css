@@ -1,0 +1,388 @@
+body {
+  margin: 0;
+}
+.oc.hospital {
+  min-height: 100dvh;
+  font-size: var(--body);
+  line-height: 1.45;
+}
+.hospital svg {
+  flex: none;
+}
+.hospital .staff-head,
+.hospital .staff-context,
+.hospital .sample-tools,
+.hospital .shortcuts,
+.hospital .consult {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.hospital .staff-head {
+  padding: 5px max(14px, calc((100% - 1400px) / 2));
+  box-shadow: var(--elevation);
+}
+.hospital .staff-head .row {
+  gap: 8px;
+}
+.hospital .staff-head label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.92em;
+}
+.hospital :is(select, button, .action) {
+  min-height: 44px;
+  gap: 7px;
+}
+.hospital select {
+  width: auto;
+  padding: 6px 8px;
+}
+.hospital .sample-label {
+  font-size: 0.86em;
+  color: var(--warning);
+  background: var(--warning-bg);
+  padding: 5px 9px;
+  border-radius: 7px;
+}
+.hospital .entry {
+  max-width: 30em;
+  margin: 10vh auto;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.hospital > :is(.mt-4, [role="status"]) {
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 8px 14px;
+  background: var(--surface);
+}
+.staff-layout {
+  display: grid;
+  grid-template-columns: 14rem minmax(0, 1fr);
+  max-width: 1400px;
+  margin: auto;
+  align-items: start;
+}
+.staff-layout aside {
+  background: white;
+  border-right: 1px solid var(--line);
+  min-height: calc(100dvh - 56px);
+  padding: 12px 10px;
+}
+.staff-context {
+  padding: 6px 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.staff-context strong,
+.hospital .exception {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.staff-context span,
+.sample-tools span,
+.hospital dt {
+  color: var(--ink-muted);
+  font-size: 0.9em;
+}
+.staff-context span {
+  display: block;
+  margin-top: 4px;
+}
+.staff-layout .menu {
+  display: none;
+}
+.hospital .staff-layout nav {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  position: static;
+  height: auto;
+  padding: 12px 0 0;
+  border: 0;
+  overflow: visible;
+}
+.hospital .staff-layout nav a {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: start;
+  text-align: left;
+  min-height: 44px;
+  gap: 9px;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-weight: 550;
+  font-size: 0.95em;
+  line-height: 1.4;
+}
+.hospital .staff-layout nav a[aria-current] {
+  color: white;
+  background: var(--primary-strong);
+  font-weight: 650;
+}
+.hospital .staff-main {
+  width: 100%;
+  padding: 18px 22px;
+  gap: 16px;
+}
+.hospital .staff-main h1 {
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.hospital .staff-main h1:focus {
+  outline: none;
+}
+.hospital .sample-tools {
+  justify-content: flex-start;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.sample-tools label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 0.9em;
+}
+.sample-tools span {
+  margin-left: auto;
+}
+.hospital .shortcuts {
+  justify-content: start;
+  gap: 8px;
+}
+.hospital .metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.hospital .panel,
+.metrics div {
+  background: white;
+  border: 1px solid var(--line);
+  padding: var(--card);
+  border-radius: 12px;
+  box-shadow: var(--elevation);
+}
+.metrics div {
+  display: grid;
+  align-content: space-between;
+  gap: 4px;
+}
+.metrics div:first-child {
+  background: var(--primary-strong);
+  color: white;
+  border-color: transparent;
+}
+.metrics div:first-child dt {
+  color: var(--display-token);
+}
+.metrics div:nth-child(2) {
+  background: var(--info-bg);
+  border-color: #c9ddeb;
+}
+.metrics dd {
+  margin: 0;
+  font-weight: 650;
+  font-size: 1.65em;
+  line-height: 1.2;
+}
+.shift {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1.75fr) minmax(17em, 1fr);
+  align-items: start;
+}
+.hospital .panel h2 {
+  font-weight: 650;
+}
+.hospital .panel .action {
+  justify-self: start;
+}
+.hospital table {
+  font-size: 0.95em;
+  box-shadow: none;
+}
+.hospital table small,
+.fees strong,
+.consult span,
+.consult b {
+  display: block;
+}
+.hospital table th,
+.hospital table td {
+  padding: 9px 8px;
+  text-align: left;
+}
+.hospital .accepting {
+  color: var(--success);
+  font-weight: 600;
+}
+.hospital .paused {
+  color: var(--warning);
+  font-weight: 600;
+}
+.hospital .exception,
+.fees {
+  border-radius: 8px;
+  padding: 10px;
+  background: var(--warning-bg);
+  color: var(--warning);
+  font-weight: 550;
+}
+.hospital .fees {
+  background: var(--success-bg);
+  color: var(--primary-strong);
+}
+.hospital .consult {
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: linear-gradient(110deg, var(--primary-strong), #103d2e);
+  color: var(--display-token);
+  gap: 12px 24px;
+}
+.consult > div:first-child {
+  flex: 1 1 16em;
+}
+.consult strong {
+  font-size: 1.1em;
+  color: white;
+}
+.consult b {
+  color: white;
+  font-size: 2em;
+  line-height: 1.2;
+}
+@container (width < 54em) {
+  .shift {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hospital .sample-tools span {
+    margin-left: 0;
+  }
+}
+@container (width < 39em) {
+  .hospital .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sample-tools label {
+    display: grid;
+    flex: 1 1 9em;
+    gap: 3px;
+  }
+  .sample-tools select {
+    width: 100%;
+  }
+  .hospital .shortcuts .action {
+    flex: 1 1 9em;
+  }
+}
+@container (width < 30em) {
+  .hospital .panel table,
+  .hospital .panel tbody,
+  .hospital .panel tr {
+    display: block;
+  }
+  .hospital .panel thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .hospital .panel tr {
+    padding-block: 6px;
+    border-bottom: 1px solid var(--line);
+  }
+  .hospital .panel td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    padding: 3px 8px;
+    gap: 4px;
+    border: 0;
+  }
+  .hospital td span[aria-hidden] {
+    display: inline;
+    color: var(--ink-muted);
+  }
+}
+@container (width < 17em) {
+  .hospital .metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 58em) {
+  .staff-layout {
+    display: block;
+  }
+  .staff-layout aside {
+    min-height: auto;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    padding: 8px 14px;
+  }
+  .staff-context {
+    padding: 0;
+    border: 0;
+  }
+  .staff-layout .menu {
+    display: inline-flex;
+    align-items: center;
+  }
+  #destinations[data-open="false"] {
+    display: none;
+  }
+  .hospital .staff-main {
+    padding: 12px 14px;
+    gap: 12px;
+  }
+  .hospital .staff-head label span {
+    display: none;
+  }
+  .hospital .staff-head .row {
+    display: contents;
+  }
+  .hospital .sample-label {
+    order: 3;
+    padding: 4px 6px;
+  }
+  .hospital .staff-head {
+    gap: 6px;
+  }
+  .hospital .staff-head .brand {
+    gap: 4px;
+  }
+  .hospital .staff-head .brand svg {
+    width: 28px;
+  }
+}
+
+.hospital .staff-main > section[aria-label] {
+  margin: 0;
+  padding: 0 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+.hospital .staff-main > section[aria-label] label {
+  max-width: 100%;
+}
+.hospital .staff-head .row > div {
+  max-width: 100%;
+}
+.hospital .staff-layout nav a:focus-visible {
+  outline-offset: 2px;
+}
+@media (max-width: 23em) {
+  .hospital .staff-head select {
+    padding-inline: 4px;
+  }
+}

@@ -23,7 +23,9 @@
     "db:migrate": "pnpm --filter @ocaise/database db:migrate",
     "validate:env": "tsx --env-file=.env.local tools/validate-env.ts",
     "test:auth-browser": "tsx tools/run-auth-browser-tests.ts",
-    "test:smoke": "playwright test --config tools/playwright.config.ts && pnpm run test:patient",
+    "test:smoke": "playwright test --config tools/playwright.config.ts && pnpm run test:patient && pnpm run test:hospital",
+    "preview:hospital": "node tools/hospital-preview.mjs",
+    "test:hospital": "playwright test -c tools/playwright.hospital.config.ts",
     "test:patient": "playwright test -c tools/playwright.patient.config.ts",
     "preview:ui": "vite packages/ui/preview --host 127.0.0.1 --port 4316 --strictPort",
     "test:ui": "playwright test -c tools/playwright.ui.config.ts"

@@ -176,7 +176,7 @@ export function AuthScreen({ portal, expired, patientBrand, patientIntent }: {
   return (
     <main className={patient ? 'patient-auth' : 'min-h-screen bg-slate-50 px-4 py-4 text-[0.9375rem] text-slate-950 sm:px-6 sm:py-5'}>
       <header className="mx-auto flex max-w-5xl items-center justify-between border-b border-slate-300 pb-3">
-        <a className="font-semibold tracking-tight text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700" href="/">{patient ? patientBrand ?? 'OCAIS' : 'OCAIS V2'}</a>
+        <a className="font-semibold tracking-tight text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700" href="/">{patient ? patientBrand ?? 'OCAIS' : portal === 'hospital' ? 'OCAIS' : 'OCAIS V2'}</a>
         <div className="flex flex-wrap items-center gap-3">{!patient && <p className="text-sm text-slate-700">{t(portalName)}</p>}<AuthLanguagePicker /></div>
       </header>
       <section className="mx-auto mt-5 max-w-md sm:mt-6" aria-labelledby="auth-heading">

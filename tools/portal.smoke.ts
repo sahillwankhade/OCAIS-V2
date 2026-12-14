@@ -19,6 +19,16 @@ test('serves the portal, health endpoint, compiled tokens and local fonts', asyn
     await expect(page.locator('main .hero')).toHaveCSS('display', 'grid');
     await expect(page.locator('header .brand')).toHaveCSS('color', 'rgb(22, 74, 56)');
     expect((await request.get('/preview')).status()).toBe(404);
+  } else if (info.project.name === 'hospital') {
+    await expect(page.locator('header .brand')).toHaveText('OCAIS');
+    await expect(page.locator('header .brand')).toHaveCSS('color', 'rgb(22, 74, 56)');
+    await expect(page.getByRole('heading', { name: 'Hospital workspace' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+    await expect(page.locator('main')).toHaveCSS('display', 'grid');
+    expect((await request.get('/preview?role=admin')).status()).toBe(404);
+    await page.goto('/dashboard?role=admin');
+    await expect(page).toHaveURL(/login\?expired=1/);
+    await expect(page.locator('.staff-layout,.sample-tools')).toHaveCount(0);
   } else {
     await expect(page.getByRole('heading', { name: 'OCAIS V2' })).toBeVisible();
     await expect(page.locator('.text-slate-600')).toContainText(new RegExp(info.project.name, 'i'));

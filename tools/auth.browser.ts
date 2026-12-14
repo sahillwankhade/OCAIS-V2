@@ -409,6 +409,9 @@ for (const account of staff) {
     }
     await confirm(page, secret!);
     await expect(page.getByRole('heading', { name: account.heading })).toBeVisible();
+    await expect(page.locator('.staff-context')).toContainText('Batch B synthetic hospital');
+    await expect(page.locator('.sample-tools,.metrics,a[href="#collections"]')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Operational data unavailable' })).toBeVisible();
     expect((await page.request.get(admin + '/api/auth')).status()).toBe(401);
     const headers = { Origin: hospital, 'X-OCAIS-Request': '1' };
     const recovery = { action: 'reset-pin', target: staff[1].id, confirmation: credential, newPin: '63819527' };
@@ -625,6 +628,11 @@ test('switches the approved hospital context across browser tabs without restori
     await page.getByRole('button', { name: 'Continue' }).click();
     await confirm(page, secret);
     await expect(page.getByRole('heading', { name: 'Reception dashboard' })).toBeVisible();
+    await page.evaluate(() => { location.hash = 'staff'; });
+    await expect(page).toHaveURL(/#staff$/);
+    await expect(page.locator('nav a[aria-current]')).toHaveAttribute('href', '#overview');
+    await expect(page.locator('nav a[href="#staff"], nav a[href="#collections"]')).toHaveCount(0);
+    await expect(page.locator('.staff-context')).toContainText('Batch B synthetic hospital');
     const oldCookie = (await context.cookies(hospital)).find((item) => item.httpOnly);
     expect(oldCookie).toBeTruthy();
     const otherTab = await context.newPage();
@@ -645,6 +653,9 @@ test('switches the approved hospital context across browser tabs without restori
       for (const tab of [page, otherTab]) {
         await tab.bringToFront();
         await expect(tab.getByRole('heading', { name: 'Hospital administration' })).toBeVisible();
+        await expect(tab.locator('.staff-context')).toContainText('Other synthetic hospital');
+        await expect(tab.locator('.staff-context')).not.toContainText('Batch B');
+        await expect(tab.locator('nav a[href="#booking"], nav a[href="#collections"], nav a[href="#consultation"]')).toHaveCount(0);
       }
       const active = await page.request.get(hospital + '/api/auth').then((result) => result.json());
       expect(active.session.identity).toMatchObject({ hospitalId: foreignHospitalId, role: 'admin', staffId: id });

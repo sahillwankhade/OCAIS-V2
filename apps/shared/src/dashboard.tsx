@@ -5,14 +5,18 @@ import { StaffSession } from './staff-session';
 import { SignOut } from './sign-out';
 import { PatientMfaSettings } from './security-settings';
 import { AuthLanguagePicker, LocalizedText } from './auth-localization';
-import { StaffContextSwitcher } from './staff-context-switcher';
+import { StaffContextSwitcher, type StaffContextOption } from './staff-context-switcher';
 
 const headings = {
   patient: 'Patient dashboard', doctor: 'Doctor dashboard', receptionist: 'Reception dashboard',
   admin: 'Hospital administration', superadmin: 'Platform administration', station: 'Station',
 };
 
-export async function PortalDashboard({ portal, patientContent }: { portal: HumanPortal; patientContent?: React.ReactNode }) {
+export async function PortalDashboard({ portal, patientContent, hospitalContent }: {
+  portal: HumanPortal;
+  patientContent?: React.ReactNode;
+  hospitalContent?: (active: Pick<StaffContextOption, 'role' | 'hospitalName'>, switcher: React.ReactNode) => React.ReactNode;
+}) {
   const cookie = (await headers()).get('cookie') ?? '';
   const current = await loadPortalSession(portal, cookie);
   if (current === 'refreshing') return (
@@ -23,10 +27,22 @@ export async function PortalDashboard({ portal, patientContent }: { portal: Huma
   );
   if (!current) redirect('/login?expired=1');
   if (portal === 'patient' && current.session.identity.role === 'patient' && patientContent) return patientContent;
-  const staffContexts = portal === 'hospital' ? await loadStaffContexts(cookie) : [];
+  if (portal === 'hospital') {
+    const identity = current.session.identity;
+    if (!('staffId' in identity)) redirect('/login?expired=1');
+    const contexts = await loadStaffContexts(cookie, identity);
+    const active = contexts.filter(context => context.active);
+    const match = active.length === 1 && active[0].role === identity.role &&
+      active[0].hospitalId === identity.hospitalId;
+    const version = staffContextVersion(current.nativeId);
+    return <StaffSession key={version} version={version}>
+      {match && hospitalContent
+        ? hospitalContent({ role: active[0].role, hospitalName: active[0].hospitalName }, <StaffContextSwitcher contexts={contexts} />)
+        : <main><LocalizedText value="This request could not be completed. Try again." /> <a href="/dashboard"><LocalizedText value="Try again" /></a></main>}
+    </StaffSession>;
+  }
   const content = <>
     <h1 className="mt-5 text-2xl font-semibold tracking-tight"><LocalizedText value={headings[current.session.identity.role]} /></h1>
-    {staffContexts.length > 0 && <StaffContextSwitcher contexts={staffContexts} />}
     {current.session.identity.role === 'patient' && <PatientMfaSettings />}
   </>;
   return (
@@ -35,7 +51,7 @@ export async function PortalDashboard({ portal, patientContent }: { portal: Huma
         <header className="flex items-center justify-between gap-4 border-b border-slate-300 pb-3">
           <a className="font-semibold" href="/">OCAIS V2</a><div className="flex flex-wrap items-center gap-3"><AuthLanguagePicker /><SignOut /></div>
         </header>
-        {portal === 'hospital' ? <StaffSession version={staffContextVersion(current.nativeId)}>{content}</StaffSession> : content}
+        {content}
       </div>
     </main>
   );
