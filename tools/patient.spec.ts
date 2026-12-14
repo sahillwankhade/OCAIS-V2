@@ -314,6 +314,7 @@ test("discovery, checkout interruption and cancellation stay read-only", async (
   await page.locator('.visit-tabs [href="#hospitals"]').click();
   await page.locator('main [href="#hospital"]').click();
   await page.locator('main [href="#doctor"]').click();
+  await expect(page.locator("h1")).toHaveText("Dr A");
   await page.locator('main [href="#book"]').click();
   await expect(
     page.locator('input[type="date"], input[type="time"], .visit-slots'),
@@ -504,4 +505,104 @@ test("public content and disclosures remain usable without JavaScript", async ({
   await expect(page.locator("#faq details[open] p")).toBeVisible();
   await expect(page.locator("#fees")).toContainText("non-refundable");
   await context.close();
+});
+
+test("hospital-first search and scoped directory survive navigation", async ({
+  page,
+}) => {
+  await page.goto("/preview#find");
+  const tabs = page.locator(".visit-tabs a");
+  await expect(tabs).toHaveText(["All", "Doctors", "Hospitals"]);
+  await expect(tabs.last()).toHaveAttribute("aria-current", "page");
+  await expect(page.locator(".hospital-row")).toHaveCount(3);
+  await expect(page.locator(".doctor-row")).toHaveCount(0);
+  await tabs.first().click();
+  const search = page.getByRole("searchbox");
+  await search.fill("440001");
+  await expect(page.locator(".hospital-row")).toHaveCount(1);
+  await expect(page.locator(".doctor-row")).toHaveCount(2);
+  await tabs.nth(1).click();
+  await expect(page.locator(".hospital-row")).toHaveCount(0);
+  await search.fill("Dr D");
+  await expect(page.locator(".doctor-row")).toHaveCount(1);
+  await page.getByRole("button", { name: "Clear" }).click();
+  await tabs.last().click();
+  await search.fill("Nagpur");
+  await page.locator(".hospital-row").click();
+  await expect(page).toHaveURL(/#hospital\?site=1$/);
+  await page.reload();
+  await expect(page.locator("h1")).toHaveText("Clinic B");
+  await expect(page.locator(".doctor-row")).toHaveCount(2);
+  await page.getByRole("link", { name: /Dr D/ }).click();
+  await expect(page.locator("h1")).toHaveText("Dr D");
+  await expect(page.locator("main")).toContainText("Clinic B");
+  await page.locator('a[href^="#book"]').click();
+  await expect(page.locator(".visit-summary")).toContainText("Dr D");
+  await expect(page.locator(".visit-summary")).toContainText("Clinic B");
+  await expect(page.getByRole("radio", { name: "Myself" })).toBeChecked();
+  await page.getByRole("link", { name: /Join Queue/ }).click();
+  await expect(page).toHaveURL(/#checkout\?id=d$/);
+  await page.reload();
+  await expect(page.locator(".visit-summary")).toContainText("Clinic B");
+  await page.getByText("View sample confirmation").click();
+  await expect(page.locator(".visit-summary")).toContainText("Dr D");
+});
+
+test("specialty deep link, filter removal, history and offline discovery", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/preview");
+  await expect(page.locator(".specialties a")).toHaveCount(8);
+  await page.getByRole("link", { name: "Cardiology" }).press("Enter");
+  await expect(page).toHaveURL(/#doctors\?specialty=cardiology$/);
+  await page.reload();
+  await expect(page.locator(".visit-tabs [aria-current]")).toHaveText(
+    "Doctors",
+  );
+  await expect(page.locator(".doctor-row")).toHaveCount(1);
+  await expect(page.locator(".doctor-row")).toContainText("Dr D");
+  await page.locator(".remove-filter").click();
+  await expect(page.locator(".doctor-row")).toHaveCount(8);
+  await page.goBack();
+  await expect(page.locator(".doctor-row")).toHaveCount(1);
+  await context.setOffline(true);
+  await expect(page.locator(".doctor-row .action")).toBeDisabled();
+  await expect(page.locator(".doctor-row")).not.toContainText("Est. wait");
+});
+
+test("review action clears navigation and senior mode preserves independent scale", async ({
+  page,
+}) => {
+  for (const [width, height] of [
+    [360, 800],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/preview#book");
+    const join = page.getByRole("link", { name: /Join Queue/ });
+    await expect(join).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const box = (await join.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    expect(box.y + box.height).toBeLessThanOrEqual(
+      (await page.locator(".app-nav").boundingBox())!.y,
+    );
+  }
+  await page.goto("/preview#preferences");
+  const main = page.locator("main");
+  await expect(main).toHaveCSS("font-size", "15px");
+  const senior = main.locator("[name=senior]");
+  await senior.check();
+  await expect(main).toHaveCSS("font-size", "20px");
+  await main.locator("[name=scale]").selectOption("150");
+  await senior.uncheck();
+  await expect(main).toHaveCSS("font-size", "22.5px");
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+  for (const name of ["home", "doctors", "book"]) {
+    await page.evaluate((key) => (location.hash = key), name);
+    await expect(main).toHaveAttribute("data-page", name);
+    await checkLayout(page, name + " enlarged");
+  }
 });

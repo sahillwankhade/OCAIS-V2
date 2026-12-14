@@ -230,6 +230,8 @@ test('registers a patient using SMS, refreshes once across requests and clears t
   await page.getByLabel('Gender').selectOption('OTHER');
   await page.getByRole('button', { name: 'Create profile' }).click();
   await expect(page.getByRole('heading', { name: 'Patient dashboard' })).toBeVisible();
+  await expect(page.locator('.demo-label, .specialties, .today-visit')).toHaveCount(0);
+  await expect(page.locator('main')).not.toContainText('Hospital A');
   const status = await page.request.get(patient + '/api/auth');
   const session = (await status.json()).session;
   expect(session.identity.role).toBe('patient');

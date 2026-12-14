@@ -8,6 +8,7 @@ import { Language, PreferenceControls, usePatient } from "./preferences";
 import { common, localize } from "./copy";
 import { WalkInLink } from "./walk-in-link";
 import { Icon, type SymbolName } from "./icons";
+import { Specialties } from "./visit/directory";
 import { Visit } from "./visit";
 import { visitCopy } from "./visit/copy";
 import { RecordsPages, recordTitles } from "./records";
@@ -19,6 +20,7 @@ const primary = ["home", "find", "live", "appointments", "profile"] as const;
 const symbols: SymbolName[] = ["home", "search", "pulse", "calendar", "user"];
 const discovery = [
   "find",
+  "all",
   "doctor",
   "doctors",
   "hospital",
@@ -107,8 +109,19 @@ function Home({ preview }: { preview: boolean }) {
           {titles.card}
         </ActionLink>
       </div>
+      {preview && <Specialties c={v} />}
       <Links
         items={[
+          [
+            "hospitals",
+            "hospital",
+            t("Hospitals and clinics", "अस्पताल और क्लिनिक", "रुग्णालये आणि दवाखाने"),
+          ],
+          [
+            "appointments",
+            "calendar",
+            t("Upcoming visits", "आगामी मुलाकातें", "आगामी भेटी"),
+          ],
           [
             "favourites",
             "heart",
@@ -189,7 +202,15 @@ function securityTitle(locale: "en" | "hi" | "mr") {
   );
 }
 
-function Screen({ page, preview }: { page: string; preview: boolean }) {
+function Screen({
+  page,
+  search,
+  preview,
+}: {
+  page: string;
+  search: string;
+  preview: boolean;
+}) {
   const {
     prefs: { locale },
     offline,
@@ -267,7 +288,9 @@ function Screen({ page, preview }: { page: string; preview: boolean }) {
   }
   if (Object.hasOwn(r, page))
     return <RecordsPages page={page} locale={locale} />;
-  return <Visit page={page} offline={offline} locale={locale} />;
+  return (
+    <Visit search={search} page={page} offline={offline} locale={locale} />
+  );
 }
 
 export function PatientApp({ preview }: { preview: boolean }) {
@@ -278,7 +301,8 @@ export function PatientApp({ preview }: { preview: boolean }) {
   const c = common(locale);
   const t = localize(locale);
   const records = recordTitles(locale);
-  const [page, setPage] = useState("home");
+  const [route, setRoute] = useState("home");
+  const [page, search = ""] = route.split("?");
   const main = useRef<HTMLElement>(null);
   const nav = useRef<HTMLDivElement>(null);
   const current = discovery.includes(page)
@@ -302,7 +326,7 @@ export function PatientApp({ preview }: { preview: boolean }) {
         "link-walk-in",
         ...Object.keys(recordTitles("en")),
       ];
-      setPage(allowed.includes(hash) ? hash : "home");
+      setRoute(allowed.includes(hash.split("?")[0]) ? hash : "home");
     };
     sync();
     window.addEventListener("hashchange", sync);
@@ -337,7 +361,7 @@ export function PatientApp({ preview }: { preview: boolean }) {
       if (title.getBoundingClientRect().bottom > window.innerHeight * 0.72)
         main.current?.scrollIntoView({ block: "start" });
     }
-  }, [page]);
+  }, [route]);
   return (
     <div className="workspace" data-enlarged={senior || scale > 100}>
       <a
@@ -399,7 +423,7 @@ export function PatientApp({ preview }: { preview: boolean }) {
               {c.offline}
             </p>
           )}
-          <Screen page={page} preview={preview} />
+          <Screen search={search} page={page} preview={preview} />
           {!preview && (page === "home" || page === "security") && (
             <PatientMfaSettings />
           )}

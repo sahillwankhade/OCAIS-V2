@@ -12,7 +12,7 @@
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 8px;
-  padding: 12px var(--gutter);
+  padding: 4px var(--gutter);
 }
 
 .oc .patient-auth header :is(a, label) {
@@ -33,15 +33,15 @@
 
 .oc .patient-auth > section {
   max-width: 32em;
-  margin: clamp(20px, 7vh, 84px) auto;
-  padding: clamp(20px, 5vw, 44px);
+  margin: clamp(16px, 4vh, 40px) auto;
+  padding: clamp(14px, 3vw, 24px);
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 16px;
 }
 
 .oc .patient-auth h1 {
-  font-size: clamp(1.6em, 1.4em + 0.9vw, 2.1em);
+  font-size: var(--page-title);
   font-weight: 670;
   text-wrap: balance;
   color: var(--primary-strong);
@@ -74,7 +74,7 @@
 
 .oc .patient-auth form {
   display: grid;
-  gap: 18px;
+  gap: var(--gap);
   margin-top: 26px;
 }
 
@@ -200,7 +200,7 @@
 @container (width < 35em) {
   .oc .patient-auth > section {
     margin-block: 0;
-    padding: 32px var(--gutter) max(32px, env(safe-area-inset-bottom));
+    padding: 18px var(--gutter) max(18px, env(safe-area-inset-bottom));
     border-radius: 0;
     border: 0;
     background: var(--canvas);

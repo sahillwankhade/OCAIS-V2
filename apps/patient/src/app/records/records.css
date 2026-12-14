@@ -30,7 +30,7 @@
 .record-id {
   display: grid;
   gap: var(--gap);
-  padding: clamp(16px, 4cqi, 32px);
+  padding: var(--card);
   border-radius: 16px;
   background: var(--surface);
 }
@@ -39,7 +39,7 @@
 }
 .record-current .bar strong {
   color: var(--primary-strong);
-  font-size: 1.2em;
+  font-size: 1.05em;
 }
 .record-current + h2 {
   padding-top: var(--sm);
@@ -53,7 +53,7 @@
   color: var(--ink-muted);
 }
 .record-id {
-  gap: var(--section);
+  gap: var(--lg);
   max-width: 28rem;
   color: var(--surface);
   background: var(--primary-strong);
@@ -87,7 +87,7 @@
 .record-receipt dl > div:last-child {
   margin-top: var(--sm);
   border-top: 1px dashed var(--ink-muted);
-  font-size: 1.2em;
+  font-size: 1.05em;
   padding-top: var(--gap);
 }
 .record-receipt dl > div:last-child dd {

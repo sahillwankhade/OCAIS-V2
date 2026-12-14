@@ -114,6 +114,12 @@ Require role, tenant, current native session/factor, relationship/ownership, res
 
 Online appointment ₹20; paid walk-in ₹20; regular walk-in ₹0. Optional ₹20 upgrade preserves appointment identity, token, queue position and arrival status. Paying has no effect on clinical treatment or operational queue priority. Private tracking, Virtual Waiting Room, personal estimates and travel alerts require verified entitlement. Regular walk-ins retain public display, physical announcements and slips. Registration, family profiles, Digital Patient Cards, ordinary history and simple follow-ups are not paywalled. Doctor consultation charges are wholly outside OCAIS: no display, capture, collection, filters, settings, accounting or revenue; [safely retire legacy dependencies](./phase-2/V2_FUTURE_DATA_AND_SECURITY_IMPACT.md#consultation-fee-retirement) later.
 
+### UI-001 — Compact and accessible interface standard
+
+Use scalable type, compact spacing and clear next actions throughout Patient, Hospital, Super Admin and Scan. Keep interactive targets at least 44 CSS pixels on mobile. Support browser zoom, text scaling and Senior Citizen Mode independently. Preserve urgent warnings, queue tokens, Scan feedback and distance-readable Display output. Apply the [shared targets](phase-2/V2_UI_DESIGN_SYSTEM.md#ui-001) contextually and verify reflow, localization and focus clearance before acceptance.
+
+Find Care opens on Hospitals with All, Doctors and Hospitals in that order. Popular specialties open filtered Doctors. Phase 7D must derive specialties and facility relationships from the verified active directory. Only the local preview may supply synthetic listings. Follow BOOKING-001 for concise same-day review, the tax-inclusive ₹20 fee, voluntary cancellation and no-show disclosure, and automatic allocation after verified confirmation.
+
 ### BOOKING-001 — Queue-first patient booking
 
 The patient booking journey is search and select hospital/doctor → review doctor details and today's availability → review current queue and estimated waiting range when available → select self or an authorized family member → review the ₹20 fee and cancellation disclosure → continue to verified UPI checkout → receive the next sequential token only after authoritative confirmation → open the Virtual Waiting Room. Keep this to a concise review followed by checkout; do not add slot-picking or repetitive confirmation pages.

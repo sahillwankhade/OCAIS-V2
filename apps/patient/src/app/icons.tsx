@@ -1,4 +1,10 @@
 const strokes = {
+  eye: "M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
+  tooth: "M12 5C4 0 2 7 5 12c1 2 1 9 4 9l3-7 3 7c3 0 3-7 4-9 3-5 1-12-7-7Z",
+  bone: "M5 14a3 3 0 1 0 0 6 3 3 0 1 0 6-1l8-8a3 3 0 1 0 1-6 3 3 0 1 0-6 0Z",
+  ear: "M5 10a7 7 0 1 1 12 5c-2 2-1 6-6 6a4 4 0 0 1-4-4m2-7a3 3 0 1 1 5 2l-2 3",
+  skin: "M3 8q4-4 9 0t9 0M3 13q4-4 9 0t9 0M3 18q4-4 9 0t9 0",
+
   home: "M3 10 12 3l9 7v11h-6v-7H9v7H3z",
   search: "M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM16 16l5 5",
   pulse: "M2 12h5l3-9 4 18 3-9h5",
@@ -33,7 +39,7 @@ const strokes = {
 };
 
 export type SymbolName = keyof typeof strokes;
-export function Icon({ name, size = 22 }: { name: SymbolName; size?: number }) {
+export function Icon({ name, size = 20 }: { name: SymbolName; size?: number }) {
   return (
     <svg
       className="patient-icon"

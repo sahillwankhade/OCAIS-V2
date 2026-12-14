@@ -148,7 +148,7 @@
   grid-template-columns: 1fr 1fr;
   align-items: center;
   gap: 1vw;
-  padding: clamp(60px, 6.6vw, 110px) var(--gutter);
+  padding: clamp(36px, 5vw, 84px) var(--gutter);
   overflow: clip;
   background: radial-gradient(ellipse 52% 86% at 77% 56%, #d1e9d8, transparent);
 }
@@ -383,7 +383,7 @@
   }
 }
 .oc .landing section {
-  padding: clamp(44px, 6.3vw, 96px) var(--gutter);
+  padding: clamp(28px, 4vw, 64px) var(--gutter);
   scroll-margin: 4px;
 }
 .oc .landing main h2 {

@@ -112,6 +112,13 @@ The owner approved the [Phase 5E.3C roadmap amendment](../phase-5/V2_PHASE_5E_3C
 
 [Phase 6A](../phase-6/PHASE_6A_VISUAL_AUDIT.md) records the V1/V2 visual inventory, [UX requirements](../phase-6/PHASE_6A_UX_REQUIREMENTS.md) and [design direction](../phase-6/PHASE_6A_DESIGN_DIRECTION.md). It prepares Phase 6B and does not implement the portal UI or approve a business workflow.
 
+### Phase 6C.2 compact interface
+
+| Trace | Presentation | Verification |
+| --- | --- | --- |
+| [UI-001](../V2_REQUIREMENTS.md#ui-001--compact-and-accessible-interface-standard) | Clinical Wayfinding typography, controls, spacing, accessible scale and Display exception | [Measurements and captures](../phase-6/PHASE_6C_2_VERIFICATION.md), shared axe suite and five-portal smoke |
+| UI-001 · BOOKING-001 | Home specialty → Doctors, default Hospitals, facility-scoped results, review → disabled checkout | Patient browser cases cover refresh, back, filters, context, beneficiaries, availability and reflow. Authenticated isolation is checked in the authentication suite. Phase 7D owns real listings. |
+
 ### Phase 6C.1 patient product-review amendment
 
 [PRODUCT-001](../V2_REQUIREMENTS.md#owner-amendments-for-phase-6b-and-later) makes independent product quality a standing decision principle. The [functional review](../phase-6/PHASE_6C_1_FUNCTIONAL_REVIEW.md) records the retained, improved, deferred and rejected V1 findings. This amendment changes no pricing, clinical, privacy, security, financial or business policy.

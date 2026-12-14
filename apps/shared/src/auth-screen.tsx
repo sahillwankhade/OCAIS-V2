@@ -174,13 +174,13 @@ export function AuthScreen({ portal, expired, patientBrand, patientIntent }: {
   const phoneError = message === 'Enter a valid mobile number.';
   const codeError = message === 'Enter all six digits.' || message === 'We could not verify the details. Try again or use account recovery.';
   return (
-    <main className={patient ? 'patient-auth' : 'min-h-screen bg-slate-50 px-5 py-8 text-slate-950 sm:px-10 sm:py-12'}>
-      <header className="mx-auto flex max-w-5xl items-center justify-between border-b border-slate-300 pb-5">
+    <main className={patient ? 'patient-auth' : 'min-h-screen bg-slate-50 px-4 py-4 text-[0.9375rem] text-slate-950 sm:px-6 sm:py-5'}>
+      <header className="mx-auto flex max-w-5xl items-center justify-between border-b border-slate-300 pb-3">
         <a className="font-semibold tracking-tight text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700" href="/">{patient ? patientBrand ?? 'OCAIS' : 'OCAIS V2'}</a>
         <div className="flex flex-wrap items-center gap-3">{!patient && <p className="text-sm text-slate-700">{t(portalName)}</p>}<AuthLanguagePicker /></div>
       </header>
-      <section className="mx-auto mt-12 max-w-md sm:mt-20" aria-labelledby="auth-heading">
-        <h1 id="auth-heading" ref={heading} tabIndex={patient ? -1 : undefined} className="text-3xl font-semibold leading-tight tracking-tight">{t(titles[step])}</h1>
+      <section className="mx-auto mt-5 max-w-md sm:mt-6" aria-labelledby="auth-heading">
+        <h1 id="auth-heading" ref={heading} tabIndex={patient ? -1 : undefined} className="text-2xl font-semibold leading-tight tracking-tight">{t(titles[step])}</h1>
         {step === 'phone' && <p>{t('Use a one-time code to sign in or create a patient profile.')}</p>}
         {patient && <noscript>{(['en', 'hi', 'mr'] as const).map(language =>
           <p key={language} lang={language}>{translate(language, 'Enable JavaScript to sign in or ask hospital staff for help in person.')}</p>

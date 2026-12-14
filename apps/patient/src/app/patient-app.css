@@ -16,7 +16,7 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 48px;
+  min-height: 44px;
   font-weight: 550;
   width: fit-content;
 }
@@ -36,7 +36,7 @@
   gap: clamp(24px, 4.4vw, 80px);
 }
 .oc .app-nav nav {
-  padding: 42px 0 0;
+  padding: 20px 0 0;
   background: transparent;
   border: 0;
   height: auto;
@@ -47,7 +47,7 @@
   line-height: 1.4;
   font-size: 1em;
   font-weight: 550;
-  padding: 14px 12px;
+  padding: 9px 12px;
   border: 0;
   border-radius: 12px;
 }
@@ -57,7 +57,7 @@
   font-weight: 650;
 }
 .oc .work-area main {
-  padding: 36px 0 max(48px, env(safe-area-inset-bottom));
+  padding: 20px 0 max(48px, env(safe-area-inset-bottom));
   margin: 0;
   width: 100%;
   max-width: 50em;
@@ -76,18 +76,18 @@
 .oc .profile-view {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 24px;
+  gap: var(--lg);
 }
 .oc .demo-label {
   display: flex;
   gap: 10px;
   align-items: center;
-  font-size: 0.94em;
+  font-size: 0.85em;
   color: var(--ink-muted);
-  margin-bottom: 22px;
+  margin-bottom: var(--gap);
 }
 .oc .today-visit {
-  border-radius: 16px;
+  border-radius: 12px;
   display: grid;
   grid-template-columns: 1fr auto;
   color: var(--surface);
@@ -95,15 +95,15 @@
 }
 .oc .visit-place,
 .oc .home-token {
-  padding: clamp(18px, 3.3cqi, 32px);
+  padding: var(--card);
 }
 .oc .visit-place h2 {
-  margin-bottom: 12px;
+  margin-bottom: 4px;
 }
 .oc .visit-place p {
   color: var(--display-token);
   font-weight: 500;
-  font-size: 1.1em;
+  font-size: 1em;
 }
 .oc .home-token {
   display: grid;
@@ -122,7 +122,7 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 4px 16px;
-  padding: 16px clamp(18px, 3.3cqi, 32px);
+  padding: 8px var(--card);
   border-top: 1px dashed #85b39b;
 }
 .oc .visit-next p {
@@ -134,7 +134,7 @@
   gap: 12px;
   align-items: center;
   font-weight: 600;
-  min-height: 48px;
+  min-height: 44px;
 }
 .oc .visit-next a:focus-visible {
   outline-color: var(--surface);
@@ -154,7 +154,7 @@
   color: var(--ink-muted);
   margin-top: 4px;
 }
-@container (max-width: 29em) {
+@container (max-width: 20em) {
   .oc .today-visit {
     grid-template-columns: 1fr;
   }
@@ -177,7 +177,7 @@
     gap: 0;
   }
   .oc .work-area main {
-    padding-top: 24px;
+    padding-top: 10px;
     padding-bottom: calc(var(--patient-footer, 7rem) + 28px);
   }
   .oc .app-nav {
@@ -203,10 +203,10 @@
     gap: 4px;
     flex-direction: column;
     justify-content: flex-start;
-    padding: 8px 2px;
+    padding: 4px 2px;
     font-size: 0.9em;
     text-align: center;
-    min-height: 64px;
+    min-height: 52px;
     border-radius: 10px;
   }
   .oc .app-nav nav a:focus-visible {
@@ -225,14 +225,14 @@
   .oc .workspace[data-enlarged="true"] .app-nav a {
     flex: 1 0 7em;
     flex-direction: row;
-    min-height: 48px;
+    min-height: 44px;
     gap: 8px;
     justify-content: center;
   }
 }
 @media (max-width: 42em) {
   .oc .workspace .app-bar {
-    padding-block: 8px;
+    padding-block: 3px;
   }
   .oc .workspace .app-bar .row {
     gap: 6px;
@@ -248,15 +248,15 @@
     width: 28px;
   }
   .oc .demo-label {
-    margin-bottom: 16px;
+    margin-bottom: 8px;
   }
   .oc .workspace-home,
   .oc .profile-view {
-    gap: 18px;
+    gap: var(--gap);
   }
   .oc .workspace-home > .row {
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr));
     gap: 4px;
   }
 }
@@ -266,7 +266,6 @@
     font-size: 0.875em;
   }
   .oc .workspace .app-bar .row {
-    width: 100%;
     justify-content: space-between;
   }
   .oc .workspace .app-bar .row .patient-language {

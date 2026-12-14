@@ -1,10 +1,10 @@
 .oc {
   min-height: 100dvh;
   --edge: max(
-    18px,
+    14px,
     env(safe-area-inset-left),
     env(safe-area-inset-right),
-    4.8vw
+    4vw
   );
   --gutter: max(var(--edge), (100% - 74rem) / 2);
 }
@@ -84,9 +84,9 @@
 .oc .patient-links > a {
   display: flex;
   align-items: center;
-  padding: 1em;
+  padding: 9px var(--card);
   gap: 0.8em;
-  min-height: 56px;
+  min-height: 48px;
   color: var(--ink);
   font-weight: 550;
   text-decoration: none;
