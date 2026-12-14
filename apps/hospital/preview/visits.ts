@@ -23,6 +23,12 @@ export type Visit = {
     | "missed"
     | "cancelled";
   arrived: boolean;
+  hold?: number;
+  returned?: number;
+  review?: boolean;
+  called?: number;
+  started?: number;
+  elapsed?: number;
   method: "regular" | "cash" | "upi";
   upgrade?: boolean;
   own: boolean;
@@ -70,6 +76,8 @@ export function seed(f: Facility) {
         token,
         doctor: d.name,
         state,
+        started: state === "consulting" ? -d.minutes : undefined,
+        called: state === "missed" ? -6 : undefined,
         arrived,
         method,
         own: index === 0 && number >= next - 3,
@@ -128,11 +136,15 @@ export function useLabels() {
     cash: t("Cash", "नकद", "रोख"),
   };
   const arrival = (v: Visit) =>
-    v.arrived
-      ? t("Checked in", "उपस्थित", "हजर")
-      : v.state === "cancelled"
-        ? "—"
-        : t("Awaiting arrival", "आगमन बाकी", "आगमन बाकी");
+    v.hold !== undefined && v.returned === undefined
+      ? v.state === "cancelled"
+        ? t("No-show", "अनुपस्थित", "गैरहजर")
+        : t("On hold", "होल्ड पर", "होल्डवर")
+      : v.arrived
+        ? t("Checked in", "उपस्थित", "हजर")
+        : v.state === "cancelled"
+          ? "—"
+          : t("Awaiting arrival", "आगमन बाकी", "आगमन बाकी");
   return {
     t,
     states,

@@ -1,3 +1,4 @@
+import { clock } from "./operations";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@ocaise/ui/src/icons";
 import { useLabels } from "./visits";
@@ -10,6 +11,8 @@ export function Payment({
   commit,
   offline,
   visible,
+  unavailable,
+  expiry,
   lock,
 }: {
   intent: string;
@@ -19,6 +22,8 @@ export function Payment({
   commit: (method: "cash" | "upi", lost: boolean) => void;
   offline: boolean;
   visible: boolean;
+  unavailable: boolean;
+  expiry: number;
   lock: (value: boolean) => void;
 }) {
   const { t } = useLabels();
@@ -190,7 +195,8 @@ export function Payment({
             )}
           </p>
           <small>
-            {t("Sample expiry", "नमूना समाप्ति", "नमुना मुदत")} · 10:15 AM IST
+            {t("Sample expiry", "नमूना समाप्ति", "नमुना मुदत")} · {clock(expiry)}{" "}
+            IST
           </small>
           <strong role="status">
             {offline ? responses.interrupted : state && responses[state]}
@@ -226,6 +232,15 @@ export function Payment({
               ))}
             </select>
           </label>
+          {unavailable && (
+            <p role="alert">
+              {t(
+                "Eligibility changed · reconcile before fulfilment",
+                "पात्रता बदली · पहले मिलान करें",
+                "पात्रता बदलली · आधी पडताळा",
+              )}
+            </p>
+          )}
           {state === "late" ? (
             <p role="alert">
               {t(
@@ -237,7 +252,7 @@ export function Payment({
           ) : state === "verified" ? (
             <button
               className="primary"
-              disabled={offline}
+              disabled={offline || unavailable}
               onClick={() => {
                 dialog.current?.close();
                 commit("upi", false);

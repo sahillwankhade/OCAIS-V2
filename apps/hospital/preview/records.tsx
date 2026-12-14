@@ -1,3 +1,10 @@
+import {
+  clock,
+  nextVisit,
+  order,
+  type DeskDoctor,
+  type Action,
+} from "./operations";
 import { useState } from "react";
 import { Brand } from "@ocaise/ui";
 import type { Facility } from "./overview";
@@ -29,7 +36,11 @@ export function Ticket({ visit: v, facility }: Detail) {
             {facility.name} · {cabin}{" "}
             {facility.doctors.find((d) => d.name === v.doctor)?.cabin}
           </p>
-          <p>{arrival(v)}</p>
+          <p>
+            {v.state === "cancelled"
+              ? t("Cancelled · no-show", "रद्द · अनुपस्थित", "रद्द · गैरहजर")
+              : arrival(v)}
+          </p>
         </div>
         <div className="number-block">
           {token}
@@ -97,7 +108,7 @@ export function Documents({
             "आजच्या भेटींमध्ये शोधा",
           )}
         </a>
-        {!v || v.state === "cancelled" ? (
+        {!v || (v.state === "cancelled" && v.hold === undefined) ? (
           <p role="alert">{blocked}</p>
         ) : (
           <>
@@ -127,7 +138,7 @@ export function Documents({
             </label>
             <button
               className="primary"
-              disabled={offline}
+              disabled={offline || (v.state === "cancelled" && !receipt)}
               onClick={() => window.print()}
             >
               {t("Print sample", "नमूना छापें", "नमुना छापा")}
@@ -185,7 +196,7 @@ export function Documents({
           </>
         )}
       </section>
-      {v && v.state !== "cancelled" && (
+      {v && (v.state !== "cancelled" || (v.hold !== undefined && receipt)) && (
         <article className="printout" data-paper={paper}>
           <Brand />
           <strong>SAMPLE — NOT VALID</strong>
@@ -242,6 +253,13 @@ export function Documents({
 }
 
 type Props = {
+  pendingId: string;
+  doctors: DeskDoctor[];
+  now: number;
+  advance: (n: number) => void;
+  act: (id: string, a: Action) => void;
+  simulate: (name: string, reason: string) => void;
+  reasons: Record<string, string>;
   page: string;
   facility: Facility;
   visits: Visit[];
@@ -252,6 +270,13 @@ type Props = {
   upgradeVisit: (v: Visit) => void;
 };
 export function Records({
+  pendingId,
+  doctors,
+  now,
+  advance,
+  act,
+  simulate,
+  reasons,
   page,
   facility,
   visits,
@@ -286,16 +311,18 @@ export function Records({
     [arrived, status] = useState(""),
     [stage, filter] = useState(""),
     [date, day] = useState("2026-12-13");
-  const [recall, assist] = useState(""),
-    [scenario, setScenario] = useState("");
-  const d = facility.doctors.find((d) => d.name === name);
+  const [recall, assist] = useState("");
+  const d = doctors.find((doc) => doc.name === name);
+  const min = t("min", "मिनट", "मिनिटे");
   const rows = visits.filter(
     (v) =>
       (!name || name === v.doctor) &&
       (!own || date === "2026-12-13") &&
       (!activity || v.own || v.checkedHere) &&
       (!collections || (v.own && v.method !== "regular")) &&
-      (!queue || active(v)) &&
+      (!queue ||
+        active(v) ||
+        (v.hold !== undefined && v.state === "cancelled")) &&
       (!query.trim()
         ? !check
         : matches(v, query) ||
@@ -307,19 +334,15 @@ export function Records({
       (!arrived || String(v.arrived) === arrived) &&
       (!stage || stage === v.state),
   );
-  if (queue) rows.sort((a, b) => Number(a.token) - Number(b.token));
-  const assigned = rows.filter((v) => v.state !== "consulting"),
-    next =
-      assigned.find((v) => v.state === "called") ??
-      assigned.find((v) => v.state === "waiting" && v.arrived);
+  if (queue) rows.sort(order);
+  const assigned = rows.filter((v) => active(v) && v.state !== "consulting");
+  const next = nextVisit(assigned);
   const first = facility.doctors[0];
   const qrVisit = visits.find((v) => v.state === "booked");
   const cash = rows.filter((v) => v.method === "cash"),
     sum = (a: Visit[]) => "₹" + (a.length * fee) / 100;
   const arrivalLabel = t("Arrival", "आगमन", "आगमन");
   const details = t("Slips & receipts", "पर्ची और रसीद", "चिठ्ठ्या व पावत्या");
-  const delayed = t("Delayed", "देरी", "विलंब"),
-    absent = t("Absent", "अनुपस्थित", "अनुपस्थित");
   return (
     <>
       {own ? (
@@ -365,7 +388,6 @@ export function Records({
               value={name}
               onChange={(e) => {
                 choose(e.target.value);
-                setScenario("");
               }}
             >
               {!queue && <option value="">{all}</option>}
@@ -374,6 +396,23 @@ export function Records({
               ))}
             </select>
           </label>
+          {queue && d && (
+            <>
+              <strong>
+                {cabin} {d.cabin}
+              </strong>{" "}
+              <div className="examples">
+                <strong>
+                  {t("Sample clock", "नमूना समय", "नमुना वेळ")} · {clock(now)}
+                </strong>
+                {[1, 5, 30].map((n) => (
+                  <button key={n} disabled={offline} onClick={() => advance(n)}>
+                    +{n} {min}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
           {!queue && (
             <label>
               {check
@@ -506,22 +545,6 @@ export function Records({
       )}
       {queue && d && (
         <>
-          <div className="bar">
-            <strong>
-              {d.name} · {cabin} {d.cabin}
-            </strong>
-            <label>
-              {t("Sample disruption", "नमूना बाधा", "नमुना अडथळा")}
-              <select
-                value={scenario}
-                onChange={(e) => setScenario(e.target.value)}
-              >
-                <option value="">{t("Snapshot", "नमूना", "नमुना")}</option>
-                <option value="delay">{delayed}</option>
-                <option value="absent">{absent}</option>
-              </select>
-            </label>
-          </div>
           <dl className="metrics">
             {[
               [
@@ -530,7 +553,7 @@ export function Records({
               ],
               [
                 t("Next eligible", "अगला पात्र", "पुढील पात्र"),
-                scenario === "absent" || d.paused ? "—" : (next?.token ?? "—"),
+                d.blocked ? "—" : (next?.token ?? "—"),
               ],
               [states.waiting, assigned.length],
               [
@@ -546,19 +569,54 @@ export function Records({
               </div>
             ))}
           </dl>
-          <p className="exception">
-            {scenario === "absent"
-              ? absent
-              : scenario === "delay"
-                ? delayed
-                : d.paused
-                  ? t("Calls paused", "बुलावा रुका", "पुकारा थांबला")
-                  : t(
-                      "Snapshot only · confirm calls with the doctor",
-                      "केवल नमूना · डॉक्टर से बुलावा जाँचें",
-                      "फक्त नमुना · डॉक्टरांकडून पुकारा तपासा",
-                    )}
-          </p>
+          <div className="bar shift-status">
+            <div aria-live="polite">
+              <strong>
+                {t("Bookings", "बुकिंग", "नोंदणी")} · {reasons[d.booking]} ·{" "}
+                {d.left}/{d.limit} {t("left", "शेष", "बाकी")}
+              </strong>
+              <p className={d.blocked ? "exception" : "accepting"}>
+                {d.blocked || d.reason === "delay"
+                  ? reasons[d.reason]
+                  : t("Admissions open", "प्रवेश खुला", "प्रवेश सुरू")}{" "}
+                {d.breakLeft > 0 &&
+                  " · " +
+                    d.breakLeft +
+                    " " +
+                    min +
+                    " " +
+                    t("remaining", "शेष", "बाकी")}{" "}
+                {d.current &&
+                  " · " +
+                    t("Elapsed", "बीता समय", "झालेला वेळ") +
+                    " " +
+                    d.minutes +
+                    " " +
+                    min}
+              </p>
+              <small>
+                {t(
+                  "Verify identity and entry to hand over. Hold only after confirming absence.",
+                  "पहचान और प्रवेश जाँचें। अनुपस्थिति की पुष्टि के बाद ही होल्ड करें।",
+                  "ओळख व प्रवेश तपासा. गैरहजेरीची खात्री करूनच होल्ड करा.",
+                )}
+              </small>
+            </div>
+            <label>
+              {t("Sample disruption", "नमूना बाधा", "नमुना अडथळा")}
+              <select
+                disabled={offline || d.paused}
+                value={d.scenario}
+                onChange={(e) => simulate(d.name, e.target.value)}
+              >
+                {Object.entries(reasons).map(([k, label]) => (
+                  <option key={k} value={k} disabled={k === "paused"}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
         </>
       )}
       {!rows.length && (!check || query) && (
@@ -583,6 +641,7 @@ export function Records({
       {rows.length > 0 && (
         <div
           className="visit-list"
+          data-task={page}
           role="table"
           aria-label={t("Visit records", "मुलाकातें", "भेटी")}
         >
@@ -648,6 +707,32 @@ export function Records({
                     {states[v.state]}
                   </b>
                   <small>{arrival(v)}</small>
+                  {v.elapsed !== undefined && (
+                    <small>
+                      {v.elapsed} {min} ·{" "}
+                      {t("Documentation pending", "दस्तावेज़ लंबित", "नोंद प्रलंबित")}
+                    </small>
+                  )}
+                  {v.hold !== undefined && (
+                    <small className="hold-time">
+                      {clock(v.hold)} – {clock(v.hold + 30)} ·{" "}
+                      {v.returned !== undefined
+                        ? t("Return verified", "वापसी सत्यापित", "परत येणे पडताळले")
+                        : v.state === "cancelled"
+                          ? t(
+                              "Expired · no-show",
+                              "समाप्त · अनुपस्थित",
+                              "मुदत संपली · गैरहजर",
+                            )
+                          : v.review && now >= v.hold + 30
+                            ? t(
+                                "Review required",
+                                "समीक्षा आवश्यक",
+                                "पुनरावलोकन आवश्यक",
+                              )
+                            : v.hold + 30 - now + " " + min}
+                    </small>
+                  )}
                 </div>
                 <div role="cell">
                   {v.method === "regular"
@@ -687,7 +772,81 @@ export function Records({
                       {t("Already checked in", "पहले से उपस्थित", "आधीच हजर")}
                     </strong>
                   )}
-                  {queue && v.state === "missed" && (
+                  {queue && d && (
+                    <>
+                      {v.state === "consulting" && (
+                        <button
+                          disabled={offline}
+                          onClick={() => act(v.id, "finish")}
+                        >
+                          {t(
+                            "Finish Consultation",
+                            "परामर्श समाप्त करें",
+                            "तपासणी संपवा",
+                          )}
+                        </button>
+                      )}
+                      {v === next && !d.blocked && (
+                        <>
+                          <button
+                            className="primary"
+                            disabled={offline || pendingId === v.id}
+                            onClick={(e) => {
+                              if (e.detail <= 1) act(v.id, "enter");
+                            }}
+                          >
+                            {t("Confirm entry", "प्रवेश की पुष्टि", "प्रवेश पुष्टी")} ·{" "}
+                            {v.token}
+                          </button>
+                          {v.state === "waiting" && v.hold === undefined && (
+                            <button
+                              disabled={offline || pendingId === v.id}
+                              onClick={() => act(v.id, "call")}
+                            >
+                              {t("Call token", "टोकन बुलाएँ", "टोकन पुकारा")}
+                            </button>
+                          )}
+                        </>
+                      )}
+                      {v.state === "called" &&
+                        v.called !== undefined &&
+                        now < v.called + 5 && (
+                          <small>
+                            {t("Grace until", "प्रतीक्षा तक", "प्रतीक्षा पर्यंत")}{" "}
+                            {clock(v.called + 5)}
+                          </small>
+                        )}
+                      {!d.blocked &&
+                        v.hold === undefined &&
+                        (v.state === "missed" ||
+                          (v.state === "called" &&
+                            v.called !== undefined &&
+                            now >= v.called + 5)) && (
+                          <button
+                            disabled={offline}
+                            onClick={() => act(v.id, "hold")}
+                          >
+                            {t("Hold Patient", "होल्ड पर रखें", "होल्डवर ठेवा")}
+                          </button>
+                        )}
+                      {v.state === "missed" &&
+                        v.hold !== undefined &&
+                        now < v.hold + 30 && (
+                          <button
+                            className="primary"
+                            disabled={offline}
+                            onClick={() => act(v.id, "return")}
+                          >
+                            {t(
+                              "Verify return",
+                              "वापसी सत्यापित करें",
+                              "परत येणे पडताळा",
+                            )}
+                          </button>
+                        )}
+                    </>
+                  )}
+                  {queue && v.state === "missed" && v.hold === undefined && (
                     <button disabled={offline} onClick={() => assist(v.id)}>
                       {t(
                         "Recall assistance",
@@ -696,11 +855,14 @@ export function Records({
                       )}
                     </button>
                   )}
-                  {!check && !queue && v.state !== "cancelled" && (
-                    <button onClick={() => openDocument(v.id)}>
-                      {details}
-                    </button>
-                  )}
+                  {!check &&
+                    !queue &&
+                    (v.state !== "cancelled" ||
+                      (v.hold !== undefined && v.method !== "regular")) && (
+                      <button onClick={() => openDocument(v.id)}>
+                        {details}
+                      </button>
+                    )}
                   {page === "visits" && eligible(v) && (
                     <button
                       disabled={offline || locked}

@@ -1,5 +1,7 @@
 # Phase 6D.2 · Receptionist presentation
 
+**Subsequent amendment.** [6D.2.1 smart operations](PHASE_6D_2_1_SMART_OPERATIONS.md) supersedes the earlier capacity sample, opening, missed-call and handover descriptions below.
+
 The owner accepted [6D.1](PHASE_6D_1_HOSPITAL_FOUNDATION.md) at d1c14b066708b6042f0c5db4624fd8142617af64. This batch stops for visual approval. [Payment and receipt contract](PHASE_6D_2_PAYMENT_AND_RECEIPT_CONTRACT.md) · [Verification and images](PHASE_6D_2_VERIFICATION.md)
 
 ## Review on this machine

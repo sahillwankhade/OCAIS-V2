@@ -1,4 +1,12 @@
-import { useRef, useState } from "react";
+import {
+  status,
+  transition,
+  expire,
+  useReasons,
+  type Conditions,
+  type Action,
+} from "./operations";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "@ocaise/ui/src/icons";
 import { Overview, type Facility } from "./overview";
 import { Identify } from "./identify";
@@ -33,6 +41,21 @@ export function Reception({
     offline: offlineText,
   } = useLabels();
   const [visits, setVisits] = useState(() => seed(facility));
+  useEffect(() => {
+    function outage() {
+      setVisits((list) =>
+        list.map((v) =>
+          v.hold !== undefined &&
+          v.returned === undefined &&
+          v.state === "missed"
+            ? { ...v, review: true }
+            : v,
+        ),
+      );
+    }
+    window.addEventListener("offline", outage);
+    return () => window.removeEventListener("offline", outage);
+  }, []);
   const [person, select] = useState<Person>();
   const [assignment, setAssignment] = useState(
     facility.doctors.find((d) => !d.paused)!.name,
@@ -45,35 +68,87 @@ export function Reception({
     [confirmed, setConfirmed] = useState("");
   const [lost, setLost] = useState(false),
     [attempt, setAttempt] = useState(1);
-  const [condition, setCondition] = useState("open");
+  const [conditions, setConditions] = useState<Record<string, Conditions>>({});
+  const [closed, setClosed] = useState(false);
+  const [stopped, setStopped] = useState<Record<string, boolean>>({});
+  const [now, setNow] = useState(0);
+  const reasons = useReasons();
+  const [deadline, setDeadline] = useState<number>();
+  function checkout(value: boolean) {
+    lock(value);
+    setDeadline(value ? (deadline ?? now + 5) : undefined);
+  }
+
   const fulfilled = useRef(false);
   const intent =
     "DEMO-" + facility.name.slice(-1) + "-" + String(attempt).padStart(3, "0");
   const current = visits.find((v) => v.id === target);
   const result = visits.find((v) => v.id === confirmed);
   const cash = visits.filter((v) => v.own && v.method === "cash");
-  const doctors = facility.doctors.map((d) => {
-    const queue = visits.filter(
-      (v) => v.doctor === d.name && active(v) && v.state !== "consulting",
-    );
-    return {
-      ...d,
-      waiting: queue.length,
-      arrived: queue.filter((v) => v.arrived).length,
-    };
-  });
-  const d = doctors.find((d) => d.name === assignment)!;
+  const doctors = facility.doctors.map((doc) =>
+    status(
+      doc,
+      visits,
+      conditions[doc.name],
+      now,
+      closed,
+      stopped[doc.name],
+      !current &&
+        doc.name === assignment &&
+        deadline !== undefined &&
+        now < deadline,
+    ),
+  );
+  const d = doctors.find((doc) => doc.name === assignment)!;
+  const condition = d.scenario;
+  function simulate(name: string, reason: string) {
+    if (offline) return;
+    const affected =
+      reason === "closed" ? facility.doctors.map((x) => x.name) : [name];
+    if (reason === "closed") setClosed(true);
+    else if (reason === "stopped")
+      setStopped((prev) => ({ ...prev, [name]: true }));
+    else if (reason === "open" && closed) setClosed(false);
+    else if (reason === "open" && stopped[name])
+      setStopped((prev) => ({ ...prev, [name]: false }));
+    else
+      setConditions((prev) => ({
+        ...prev,
+        [name]: { reason, until: reason === "timed" ? now + 10 : undefined },
+      }));
+    if (!["open", "stopped", "full", "reduced", "cutoff"].includes(reason))
+      setVisits((list) =>
+        list.map((v) =>
+          affected.includes(v.doctor) &&
+          v.hold !== undefined &&
+          v.returned === undefined &&
+          v.state === "missed"
+            ? { ...v, review: true }
+            : v,
+        ),
+      );
+  }
+  function advance(minutes: number) {
+    if (offline) return;
+    setVisits((list) => expire(list, now + minutes));
+    setNow(now + minutes);
+  }
+  function act(id: string, action: Action) {
+    if (offline || (locked && target === id)) return;
+    const row = visits.find((v) => v.id === id);
+    const doc = doctors.find((x) => x.name === row?.doctor);
+    if (doc)
+      setVisits((list) => transition(list, id, action, now, doc.blocked));
+  }
   const duplicate = visits.some(
     (v) => active(v) && v.person.id === person?.id && v.doctor === assignment,
   );
-  const capacity = Math.max(0, 12 - d.waiting);
+
   const ok =
     !!person &&
     verified &&
     !offline &&
-    (current
-      ? eligible(current)
-      : !duplicate && !d.paused && capacity > 0 && condition === "open");
+    (current ? eligible(current) : !duplicate && d.booking === "open");
   const summary =
     (person?.name ?? "—") + " · " + d.name + " · " + cabin + " " + d.cabin;
   function start(p?: Person, visit?: Visit) {
@@ -86,7 +161,7 @@ export function Reception({
     setConfirmed("");
     setLost(false);
     setTarget(visit?.id ?? "");
-    setCondition("open");
+
     if (visit) setAssignment(visit.doctor);
     location.hash = "booking";
   }
@@ -96,7 +171,8 @@ export function Reception({
       !person ||
       fulfilled.current ||
       (method === "cash" && (!facility.collector || locked)) ||
-      (method === "upi" && !locked) ||
+      (method === "upi" &&
+        (!locked || deadline === undefined || now >= deadline)) ||
       paid !== (method !== "regular")
     )
       return;
@@ -137,7 +213,7 @@ export function Reception({
     setConfirmed(next.id);
     setSelected(next.id);
     setLost(lostResponse);
-    lock(false);
+    checkout(false);
   }
   function arrive(id: string) {
     if (offline) return;
@@ -188,6 +264,10 @@ export function Reception({
           staff={facility.receptionist}
           collector={facility.collector}
           cashCount={cash.length}
+          availability={doctors.map((x) => ({
+            open: x.booking === "open",
+            label: reasons[x.booking] + " · " + x.left + "/" + x.limit,
+          }))}
           activity={visits.filter((v) => v.own || v.checkedHere).length}
         />
       )}
@@ -285,7 +365,7 @@ export function Reception({
                         type="radio"
                         name="assignment"
                         checked={assignment === item.name}
-                        disabled={locked || item.paused || item.waiting >= 12}
+                        disabled={locked || item.paused}
                         onChange={() => setAssignment(item.name)}
                       />
                       <span>
@@ -297,21 +377,24 @@ export function Reception({
                           {t("waiting", "प्रतीक्षा में", "प्रतीक्षेत")}
                         </small>
                       </span>
-                      <span className={item.paused ? "paused" : "accepting"}>
-                        {item.paused
-                          ? t("Paused", "रुकी", "थांबलेली")
-                          : item.name === assignment && condition === "absent"
-                            ? t("Absent", "अनुपस्थित", "अनुपस्थित")
-                            : (item.name === assignment && condition === "full"
-                                ? 0
-                                : Math.max(0, 12 - item.waiting)) +
-                              " " +
-                              t("left", "शेष", "बाकी")}
+                      <span
+                        className={
+                          item.booking !== "open" ? "paused" : "accepting"
+                        }
+                      >
+                        {reasons[item.booking]} · {item.left}/{item.limit}{" "}
+                        {t("left", "शेष", "बाकी")}
+                        {item.delay > 0 && (
+                          <small>{reasons[item.reason]}</small>
+                        )}
                       </span>
                     </label>
                   ))}
                   <small>
-                    {t("Earlier estimate", "पिछला अनुमान", "आधीचा अंदाज")} · 20–35{" "}
+                    {t("Earlier estimate", "पिछला अनुमान", "आधीचा अंदाज")} ·{" "}
+                    {d.blocked && d.reason !== "timed"
+                      ? "—"
+                      : 20 + d.delay + "–" + (35 + d.delay)}{" "}
                     {t("min", "मिनट", "मिनिटे")}
                   </small>
                   <details>
@@ -321,16 +404,16 @@ export function Reception({
                     <select
                       aria-label={t("Availability", "उपलब्धता", "उपलब्धता")}
                       value={condition}
-                      disabled={locked}
-                      onChange={(e) => setCondition(e.target.value)}
+                      disabled={offline || locked}
+                      onChange={(e) => simulate(assignment, e.target.value)}
                     >
-                      <option value="open">{t("Open", "खुला", "सुरू")}</option>
-                      <option value="full">
-                        {t("Queue full", "कतार भरी", "रांग भरली")}
-                      </option>
-                      <option value="absent">
-                        {t("Doctor absent", "डॉक्टर अनुपस्थित", "डॉक्टर अनुपस्थित")}
-                      </option>
+                      {Object.entries(reasons)
+                        .filter(([k]) => k !== "paused")
+                        .map(([k, label]) => (
+                          <option value={k} key={k}>
+                            {label}
+                          </option>
+                        ))}
                     </select>
                   </details>
                 </section>
@@ -409,7 +492,7 @@ export function Reception({
                           "सक्रिय मुलाकात पहले से है",
                           "सक्रिय भेट आधीच आहे",
                         )
-                      : condition !== "open" || !capacity
+                      : d.booking !== "open"
                         ? t(
                             "Booking unavailable",
                             "बुकिंग उपलब्ध नहीं",
@@ -424,10 +507,14 @@ export function Reception({
               ) : paid ? (
                 <Payment
                   key={intent + assignment}
-                  {...{ intent, summary, commit, offline, lock }}
+                  {...{ intent, summary, commit, offline, lock: checkout }}
                   collector={facility.collector}
                   upgrade={!!current}
                   visible={booking}
+                  unavailable={
+                    !ok || (deadline !== undefined && now >= deadline)
+                  }
+                  expiry={deadline ?? now + 5}
                 />
               ) : (
                 <button
@@ -460,7 +547,22 @@ export function Reception({
       ) && (
         <Records
           key={page}
-          {...{ page, visits, facility, arrive, offline, openDocument, locked }}
+          pendingId={locked ? target : ""}
+          {...{
+            page,
+            visits,
+            facility,
+            arrive,
+            offline,
+            openDocument,
+            locked,
+            doctors,
+            now,
+            advance,
+            act,
+            simulate,
+            reasons,
+          }}
           upgradeVisit={(v) => start(v.person, v)}
         />
       )}

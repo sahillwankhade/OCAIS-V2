@@ -1,5 +1,7 @@
 # Phase 6D.2 · Payment and receipt contract
 
+**Subsequent amendment.** [6D.2.1 smart operations](PHASE_6D_2_1_SMART_OPERATIONS.md) supersedes the earlier capacity sample, opening, missed-call and handover descriptions below.
+
 [REC-SPEC-001](../V2_REQUIREMENTS.md#receptionist) · [PAY-SPEC-001](../V2_REQUIREMENTS.md#service-fee-policy) · [PAYMENT-SPEC-001](../V2_REQUIREMENTS.md#financial-infrastructure)
 
 ## Sample interactions

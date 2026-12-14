@@ -270,8 +270,16 @@
   width: 100%;
 }
 .desk .filters[data-task="queue"] {
-  max-width: 22rem;
-  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.desk .filters[data-task="queue"] label {
+  width: min(100%, 16rem);
+}
+.desk .filters[data-task="queue"] .examples {
+  margin-inline-start: auto;
 }
 .desk .pass {
   font-variant-numeric: tabular-nums;
@@ -283,5 +291,29 @@
 @container desk (width < 54em) {
   .desk .visit-row .row:empty {
     display: none;
+  }
+}
+
+.desk .shift-status {
+  border: 1px solid var(--line);
+  padding: 10px 12px;
+  background: white;
+  border-radius: 10px;
+}
+.desk .examples {
+  align-items: center;
+}
+.desk .hold-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--primary-strong);
+}
+.desk .shift-status label {
+  max-width: 100%;
+}
+
+@container desk (width >= 64em) {
+  .visit-list[data-task="queue"] .visit-row {
+    grid-template-columns: 1fr 1.24fr 1.14fr 1fr minmax(16rem, 1.75fr);
   }
 }

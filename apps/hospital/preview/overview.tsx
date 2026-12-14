@@ -87,6 +87,7 @@ export function Overview({
   facility,
   staff,
   collector,
+  availability,
   cashCount = 0,
   activity = 0,
 }: {
@@ -94,6 +95,7 @@ export function Overview({
   facility: Facility;
   staff: string;
   collector: boolean;
+  availability?: { open: boolean; label: string }[];
   cashCount?: number;
   activity?: number;
 }) {
@@ -117,7 +119,7 @@ export function Overview({
     doctors.reduce((n, d) => n + d[field], 0);
   const active = doctors.filter((d) => d.current).length;
   const accepting = doctors.filter(
-    (d) => !d.paused && (!desk || d.waiting < 12),
+    (d, i) => availability?.[i].open ?? !d.paused,
   ).length;
   const stats = doctor
     ? [
@@ -254,7 +256,7 @@ export function Overview({
                 </tr>
               </thead>
               <tbody>
-                {doctors.map((d) => (
+                {doctors.map((d, i) => (
                   <tr key={d.name}>
                     <td>
                       <strong>{d.name}</strong>
@@ -272,12 +274,15 @@ export function Overview({
                       <span aria-hidden="true">
                         {say("Bookings", "बुकिंग", "नोंदणी")}
                       </span>
-                      <b className={d.paused ? "paused" : "accepting"}>
-                        {d.paused
-                          ? paused
-                          : desk && d.waiting >= 12
-                            ? say("Full", "भरी", "भरली")
-                            : say("Open", "खुली", "सुरू")}
+                      <b
+                        className={
+                          (availability?.[i].open ?? !d.paused)
+                            ? "accepting"
+                            : "paused"
+                        }
+                      >
+                        {availability?.[i].label ??
+                          (d.paused ? paused : say("Open", "खुली", "सुरू"))}
                       </b>
                     </td>
                   </tr>

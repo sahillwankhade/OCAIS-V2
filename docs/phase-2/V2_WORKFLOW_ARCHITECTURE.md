@@ -1,5 +1,9 @@
 # V2 Workflow Architecture
 
+## Current smart operations state contract
+
+[Phase 6D.2.1](../phase-6/PHASE_6D_2_1_SMART_OPERATIONS.md) governs conflicting legacy flows below. Keep hospital, attendance, booking eligibility, consultation admission, break, leave, appointment, arrival, hold, queue position, payment, tracking and documentation independent. Derive decisions centrally. Only a verified intentional entry can atomically finish the preceding operational interval and start another. Manual finish starts no new interval. Emit a versioned event once. A five-minute default checkout, missed-call grace and thirty-minute hold use separate clocks and guards. Invalidate stale decisions and reconcile delayed verified returns before cancellation.
+
 ## Overview
 
 Complete workflow architecture for OCAIS V2, documenting all business processes with state machines, transaction boundaries, and failure handling.

@@ -384,3 +384,164 @@ test("desk reflow, language, WCAG checks and local traffic", async ({
   }
   expect(errors).toEqual([]);
 });
+test("intentional handover stops one timer, duplicate events and ordinary check-in do not advance it", async ({
+  page: p,
+}) => {
+  await p.goto(url + "#queue");
+  const enter = button(p, "Confirm entry · 043");
+  await enter.evaluate((b: HTMLElement) => {
+    b.click();
+    b.click();
+  });
+  const metrics = p.locator(".metrics dd");
+  await expect(metrics.first()).toHaveText("043");
+  await button(p, "+5 min").click();
+  await expect(p.locator(".shift-status")).toContainText("Elapsed 5 min");
+  await route(p, "arrival");
+  await p.getByRole("searchbox").fill("046");
+  await button(p, "Confirm arrival").click();
+  await route(p, "queue");
+  await expect(metrics.first()).toHaveText("043");
+  await button(p, "Finish Consultation").click();
+  await expect(metrics.first()).toHaveText("—");
+  await route(p, "visits");
+  for (const [token, time] of [
+    ["042", "8"],
+    ["043", "5"],
+  ]) {
+    await p.getByRole("searchbox").fill(token);
+    await expect(p.locator(".visit-list")).toContainText(
+      time + " min · Documentation pending",
+    );
+  }
+});
+test("call grace, multiple holds, verified return order and expiry", async ({
+  page: p,
+}) => {
+  await p.goto(url + "#queue");
+  const next = p.locator(".metrics dd").nth(1);
+  await button(p, "Hold Patient").click();
+  await expect(p.locator(".hold-time")).toContainText(
+    "10:10 AM – 10:40 AM · 30 min",
+  );
+  await button(p, "Call token").click();
+  await expect(button(p, "Hold Patient")).toHaveCount(0);
+  await button(p, "+5 min").click();
+  await button(p, "Hold Patient").click();
+  await expect(next).toHaveText("045");
+  await button(p, "Confirm entry · 045").click();
+  const row = (token: string) =>
+    p.getByRole("row").filter({ hasText: "Token " + token });
+  for (const token of ["043", "040"])
+    await row(token).getByText("Verify return").click();
+  await expect(next).toHaveText("043");
+  await button(p, "Confirm entry · 043").click();
+  await expect(next).toHaveText("040");
+  await button(p, "+30 min").click();
+  await expect(row("040")).toContainText("Return verified");
+  await p.reload();
+  await button(p, "Hold Patient").click();
+  await route(p, "visits");
+  await route(p, "queue");
+  await button(p, "+30 min").click();
+  await expect(row("040")).toContainText("Expired");
+  await expect(button(p, "Verify return")).toHaveCount(0);
+  await button(p, "+1 min").click();
+  await route(p, "visits");
+  await p.getByRole("searchbox").fill("040");
+  await expect(row("040")).toContainText("Cancelled");
+  await expect(row("040")).toContainText("Cash");
+});
+test("breaks, disruptions, stop and capacity remain separate from consultation", async ({
+  page: p,
+  context,
+}) => {
+  await p.goto(url + "#queue");
+  const scenario = p.getByLabel("Sample disruption"),
+    next = p.locator(".metrics dd").nth(1);
+  await expect(p.locator(".shift-status")).toContainText("13/30");
+  await scenario.selectOption("stopped");
+  await expect(next).toHaveText("043");
+  await scenario.selectOption("closed");
+  await expect(next).toHaveText("—");
+  await scenario.selectOption("open");
+  await expect(p.locator(".shift-status")).toContainText("Bookings stopped");
+  await scenario.selectOption("open");
+  await scenario.selectOption("timed");
+  await expect(next).toHaveText("—");
+  await expect(p.locator(".metrics dd").first()).toHaveText("042");
+  await button(p, "+5 min").click();
+  await expect(p.locator(".shift-status")).toContainText("5 min remaining");
+  await button(p, "+5 min").click();
+  await expect(next).toHaveText("043");
+  await scenario.selectOption("indefinite");
+  await button(p, "+30 min").click();
+  await expect(next).toHaveText("—");
+  await scenario.selectOption("open");
+  await button(p, "Hold Patient").click();
+  await context.setOffline(true);
+  await expect(button(p, "Verify return")).toBeDisabled();
+  await context.setOffline(false);
+  await button(p, "+30 min").click();
+  await expect(p.locator(".hold-time")).toContainText("Review required");
+  await scenario.selectOption("reduced");
+  await expect(p.locator(".shift-status")).toContainText("0/10");
+  await route(p, "booking");
+  await choose(p);
+  await expect(button(p, "Confirm sample booking")).toHaveCount(0);
+  await p.locator("summary").click();
+  for (const state of [
+    "attendance",
+    "pending",
+    "leave",
+    "stale",
+    "absent",
+    "cutoff",
+    "full",
+  ]) {
+    await p.getByLabel("Availability", { exact: true }).selectOption(state);
+    await expect(button(p, "Confirm sample booking")).toHaveCount(0);
+  }
+  await p.getByLabel("Availability", { exact: true }).selectOption("delay");
+  await expect(p.locator(".desk")).toContainText("35–50");
+});
+test("changed eligibility during checkout holds fulfilment for reconciliation", async ({
+  page: p,
+}) => {
+  await p.goto(url + "#booking");
+  await paid(p);
+  await button(p, "Pay Online").click();
+  await p.keyboard.press("Escape");
+  await route(p, "queue");
+  await p.getByLabel("Sample disruption").selectOption("cutoff");
+  await route(p, "booking");
+  await button(p, "Resume online").click();
+  await p.locator("dialog select").selectOption("verified");
+  await expect(button(p, "View sample fulfilment")).toBeDisabled();
+  await p.keyboard.press("Escape");
+  await expect(button(p, "Collect Cash")).toBeDisabled();
+});
+test("a valid call survives a verified return and paid arrivals cannot jump regular visits", async ({
+  page: p,
+}) => {
+  await p.goto(url + "#queue");
+  await button(p, "Hold Patient").click();
+  await button(p, "Call token").click();
+  await button(p, "Verify return").click();
+  const next = p.locator(".metrics dd").nth(1);
+  await expect(next).toHaveText("043");
+  await button(p, "Confirm entry · 043").click();
+  await expect(next).toHaveText("040");
+  await route(p, "arrival");
+  await p.getByRole("searchbox").fill("027");
+  await expect(p.locator(".visit-list")).toContainText("Paid");
+  await button(p, "Confirm arrival").click();
+  await route(p, "queue");
+  await p
+    .getByRole("combobox", { name: "Doctor", exact: true })
+    .selectOption("Dr G");
+  await expect(next).toHaveText("025");
+  await expect(
+    p.getByRole("row").filter({ hasText: "Token 025" }),
+  ).toContainText("Regular");
+});

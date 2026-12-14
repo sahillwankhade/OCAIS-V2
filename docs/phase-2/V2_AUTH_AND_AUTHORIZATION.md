@@ -159,13 +159,30 @@ Staff:   clinic_queue:doctor_id={id}
 
 ### 5.1 Role Permissions Matrix
 
+### Smart operations authority
+
+The [6D.2.1 amendment](../phase-6/PHASE_6D_2_1_SMART_OPERATIONS.md) supersedes broad transition permissions in the historical table below. Require server-validated active tenant, role, assignment scope and applicable grants on every command. No privilege union. Preserve mandatory staff MFA and revocation.
+
+| Action | Permitted scope |
+| --- | --- |
+| Verified attendance and manual evidence | Authorized attendance staff under hospital policy. Login alone never suffices |
+| Persistent hours, limits, reserve, schedules, cutoff and overrides | Authorized Hospital Administrator |
+| Stop or resume booking, break and future leave request | Verified Doctor on own assignment |
+| Formal leave decision | Independent authorized approver. Reject the requester across identities and role switches. Restrict leave reasons |
+| Intentional eligible entry, manual operational finish, authorized hold and verified return | Assigned Doctor or scoped Receptionist within one active hospital. No arbitrary skip or clinical access |
+| Clinical note completion | Treating Doctor only under existing clinical policy |
+| Deadline expiry, capacity and no-show transaction | Authoritative service after safeguards. No implied refund, financial approval or cash grant |
+| Entitled private guidance | Verified owner or authorized beneficiary context under applicable consent |
+
+### Historical resource matrix
+
 | Resource | Patient | Doctor | Receptionist | Hospital Admin | Super Admin |
 |----------|---------|--------|--------------|----------------|-------------|
 | **Appointments** | | | | | |
 | View own | ✅ | ✅ (hospital) | ✅ (hospital) | ✅ (hospital) | ✅ (all) |
 | Create (book) | ✅ | ❌ | ❌ | ❌ | ❌ |
 | Cancel own | ✅ | ❌ | ❌ | ❌ | ❌ |
-| State transitions | ❌ | ✅ (own) | ✅ (hospital) | ✅ (hospital) | ✅ (all) |
+| Operational handover, finish, hold, return | ❌ | Assigned | Scoped | ❌ | ❌ |
 | **Patients** | | | | | |
 | View own profile | ✅ | ❌ | ✅ (with appt) | ✅ (hospital) | ✅ (all) |
 | Update own profile | ✅ | ❌ | ❌ | ❌ | ❌ |
