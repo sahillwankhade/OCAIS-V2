@@ -82,6 +82,7 @@ export const facilities = {
   },
 };
 export type Facility = typeof facilities.a;
+type OverviewDoctor = Facility["doctors"][number] & { today?: number };
 export function Overview({
   role,
   facility,
@@ -103,7 +104,7 @@ export function Overview({
 }) {
   const { language } = useAuthLanguage(),
     say = words(language);
-  const doctors = facility.doctors,
+  const doctors = facility.doctors as OverviewDoctor[],
     own = doctors[0];
   const specialties = [
     say("General medicine", "सामान्य चिकित्सा", "सामान्य वैद्यक"),
@@ -117,8 +118,8 @@ export function Overview({
     paused = say("Paused", "रुकी हुई", "थांबलेली");
   const doctor = role === "doctor",
     desk = role === "receptionist";
-  const sum = (field: "waiting" | "completed" | "arrived") =>
-    doctors.reduce((n, d) => n + d[field], 0);
+  const sum = (field: "waiting" | "completed" | "arrived" | "today") =>
+    doctors.reduce((n, d) => n + (d[field] ?? 0), 0);
   const active = doctors.filter((d) => d.current).length;
   const accepting = doctors.filter(
     (d, i) => availability?.[i].open ?? !d.paused,
@@ -134,10 +135,7 @@ export function Overview({
         [say("Completed", "पूर्ण", "पूर्ण"), own.completed],
       ]
     : [
-        [
-          say("Today’s visits", "आज की मुलाकातें", "आजच्या भेटी"),
-          sum("completed") + active + sum("waiting") + held,
-        ],
+        [say("Today’s visits", "आज की मुलाकातें", "आजच्या भेटी"), sum("today")],
         [waiting, sum("waiting")],
         desk
           ? [

@@ -504,7 +504,7 @@ function WaitingRoom({
           <span>
             {c.date} · {c.cabin}
           </span>
-          <span>{c.checkInRequired}</span>
+          <span>{c.arrivalUnrecorded}</span>
         </div>
       </div>
       <div>
@@ -554,7 +554,7 @@ function WaitingRoom({
         </div>
         <div>
           <span>{c.arrivalStatus}</span>
-          <strong>{c.checkInRequired}</strong>
+          <strong>{c.arrivalUnrecorded}</strong>
           <small>{c.cabin}</small>
         </div>
       </div>

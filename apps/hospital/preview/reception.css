@@ -342,6 +342,57 @@
   color: var(--primary-strong);
   font-weight: 650;
 }
+.desk .queue-metrics {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.desk .queue-metrics div {
+  padding: 8px 10px;
+  min-height: 4.75rem;
+}
+.desk .queue-metrics dd {
+  font-size: 1.3rem;
+}
+.desk .queue-feedback {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--field);
+}
+.desk .queue-empty {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: white;
+  color: var(--ink-muted);
+}
+.desk .queue-group-row {
+  display: block;
+  padding-block: 5px;
+  background: var(--selected);
+  border-top: 1px solid var(--line);
+}
+.desk .queue-group-row strong {
+  font-size: 0.78rem;
+  color: var(--primary-strong);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.desk .queue-guidance {
+  max-width: 22ch;
+  color: var(--ink-muted);
+}
+@container desk (width < 62em) {
+  .desk .queue-metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container desk (width < 30em) {
+  .desk .queue-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @container desk (width >= 64em) {
   .visit-list[data-task="queue"] .visit-row {
     grid-template-columns: 1fr 1.18fr 1fr 0.95fr minmax(19.8rem, 2fr);

@@ -84,21 +84,26 @@ test("capacity, regular booking, repeat submission, manual arrival and one upgra
   await expect(ticket).toContainText("WI-2026-1213-047");
   await route(p, "arrival");
   await p.getByRole("searchbox").fill("047");
-  await button(p, "Confirm arrival").click();
+  await button(p, "Record arrival").click();
   await expect(p.locator(".visit-list")).toContainText("Already checked in");
   await route(p, "queue");
   await expect(p.locator(".metrics dd")).toHaveText([
     "042",
     "043",
-    "5",
-    "4 / 1",
+    "4",
+    "0",
+    "1",
+    "0",
   ]);
-  await button(p, "Recall assistance").click();
-  await expect(p.locator("main")).toContainText("No reordering");
+  await button(p, "Verify & recall · 040").click();
+  await expect(p.getByRole("dialog")).toContainText(
+    "check-in flag is historical",
+  );
+  await p.keyboard.press("Escape");
   await p
     .getByRole("combobox", { name: "Doctor", exact: true })
     .selectOption("Dr E");
-  await expect(p.locator(".exception")).toContainText("paused");
+  await expect(p.locator(".shift-status .exception")).toContainText("paused");
   await route(p, "booking");
   await expect(ticket).toContainText("Checked in");
   await button(p, "Start another booking").click();
@@ -283,14 +288,14 @@ test("QR arrival blocks invalid and cancelled visits and leaves consultations al
     "WI-2026-1213-041",
   ]) {
     await button(p, x).click();
-    await expect(button(p, "Confirm arrival")).toHaveCount(0);
+    await expect(button(p, "Record arrival")).toHaveCount(0);
   }
   await button(p, "QR-WI-2026-1213-046").click();
   await context.setOffline(true);
-  await expect(button(p, "Confirm arrival")).toBeDisabled();
+  await expect(button(p, "Record arrival")).toBeDisabled();
   await context.setOffline(false);
-  await button(p, "Confirm arrival").click();
-  await expect(button(p, "Confirm arrival")).toHaveCount(0);
+  await button(p, "Record arrival").click();
+  await expect(button(p, "Record arrival")).toHaveCount(0);
   await route(p, "visits");
   await p.getByLabel("Visit state").selectOption("consulting");
   await expect(p.locator(".visit-row:not(.headings)")).toHaveCount(2);
@@ -399,7 +404,7 @@ test("intentional handover stops one timer, duplicate events and ordinary check-
   await expect(p.locator(".shift-status")).toContainText("Elapsed 5 min");
   await route(p, "arrival");
   await p.getByRole("searchbox").fill("046");
-  await button(p, "Confirm arrival").click();
+  await button(p, "Record arrival").click();
   await route(p, "queue");
   await expect(metrics.first()).toHaveText("043");
   await button(p, "Finish Consultation").click();
@@ -423,6 +428,96 @@ async function hold(p: Page, token: string, reason = "Verified absence") {
     .click();
   await p.getByRole("dialog").getByRole("button", { name: reason }).click();
 }
+async function unhold(p: Page, token: string) {
+  await p
+    .getByRole("button", { name: "Unhold · " + token, exact: true })
+    .click();
+  await expect(button(p, "Confirm return")).toBeDisabled();
+  await p
+    .getByLabel("Patient has returned and is ready now", { exact: true })
+    .check();
+  await button(p, "Confirm return").click();
+}
+test("owner scenario recalls a missed patient and drains the active queue", async ({
+  page: p,
+}) => {
+  await p.goto(url + "#queue");
+  await hold(p, "043");
+  await hold(p, "045");
+  await button(p, "Finish Consultation").click();
+  await expect(p.locator(".metrics dd").nth(1)).toHaveText("046");
+  await expect(p.locator(".visit-list")).toContainText("Missed · 1");
+  await expect(queueRow(p, "046")).toContainText("Arrival unrecorded");
+
+  await button(p, "Verify & recall · 040").click();
+  await expect(button(p, "Confirm verified recall")).toBeDisabled();
+  await p
+    .getByLabel("Patient is physically present and ready now", {
+      exact: true,
+    })
+    .check();
+  await button(p, "Confirm verified recall").click();
+  await expect(p.locator(".metrics dd").nth(1)).toHaveText("040");
+  await expect(queueRow(p, "040")).toContainText("Return verified");
+  await button(p, "Confirm entry · 040").click();
+  await expect(p.locator(".metrics dd").first()).toHaveText("040");
+
+  await unhold(p, "043");
+  await unhold(p, "045");
+  await expect(p.locator(".metrics dd").nth(1)).toHaveText("043");
+  await button(p, "Confirm entry · 043").click();
+  await expect(p.locator(".metrics dd").nth(1)).toHaveText("045");
+  await button(p, "Confirm entry · 045").click();
+  await expect(p.locator(".metrics dd").first()).toHaveText("045");
+  await expect(p.locator(".metrics dd").nth(1)).toHaveText("046");
+  await button(p, "Confirm entry · 046").click();
+  await expect(p.locator(".metrics dd").first()).toHaveText("046");
+  await expect(p.locator(".metrics dd").nth(1)).toHaveText("—");
+  await button(p, "Finish Consultation").click();
+  await expect(p.locator(".metrics dd").first()).toHaveText("—");
+  await expect(p.locator(".metrics dd").nth(1)).toHaveText("—");
+  await expect(p.locator("main")).toContainText("No active queue entries");
+
+  await route(p, "visits");
+  await expect(queueRow(p, "040")).toContainText("WI-2026-1213-040");
+  await expect(queueRow(p, "040")).toContainText("Cash");
+  await route(p, "collections");
+  await expect(p.locator(".metrics dd").first()).toHaveText("₹40");
+});
+test("repeated holds preserve call, hold and entry availability without a refresh", async ({
+  page: p,
+}) => {
+  await p.goto(url + "#queue");
+  await hold(p, "043");
+  await hold(p, "045");
+  await unhold(p, "045");
+  await unhold(p, "043");
+
+  await expect(p.locator(".metrics dd").nth(1)).toHaveText("045");
+  await expect(
+    queueRow(p, "045").getByRole("button", { name: "Call token" }),
+  ).toBeVisible();
+  await expect(
+    queueRow(p, "045").getByRole("button", { name: "Hold", exact: true }),
+  ).toBeVisible();
+  await expect(
+    queueRow(p, "043").getByText("Next after current and valid calls"),
+  ).toBeVisible();
+  await expect(
+    queueRow(p, "043").getByRole("button", { name: "Hold", exact: true }),
+  ).toBeVisible();
+
+  await button(p, "Confirm entry · 045").click();
+  await expect(button(p, "Confirm entry · 043")).toBeEnabled();
+  await hold(p, "043");
+  await expect(queueRow(p, "043")).toContainText("10:10 AM – 10:40 AM");
+  await expect(button(p, "Confirm entry · 046")).toBeEnabled();
+  await unhold(p, "043");
+  await expect(p.locator(".metrics dd").nth(1)).toHaveText("043");
+  await button(p, "Confirm entry · 043").click();
+  await expect(p.locator(".metrics dd").first()).toHaveText("043");
+  await expect(button(p, "Confirm entry · 046")).toBeEnabled();
+});
 test("call grace, multiple holds, verified return order and expiry", async ({
   page: p,
 }) => {
@@ -442,8 +537,7 @@ test("call grace, multiple holds, verified return order and expiry", async ({
   await button(p, "Confirm entry · 045").click();
   const row = (token: string) =>
     p.getByRole("row").filter({ hasText: "Token " + token });
-  for (const token of ["043", "040"])
-    await row(token).getByText("Unhold").click();
+  for (const token of ["043", "040"]) await unhold(p, token);
   await expect(next).toHaveText("043");
   await button(p, "Confirm entry · 043").click();
   await expect(next).toHaveText("040");
@@ -455,7 +549,7 @@ test("call grace, multiple holds, verified return order and expiry", async ({
   await route(p, "queue");
   await button(p, "+30 min").click();
   await expect(row("040")).toContainText("Expired");
-  await expect(button(p, "Unhold")).toHaveCount(0);
+  await expect(p.getByRole("button", { name: /^Unhold ·/ })).toHaveCount(0);
   await button(p, "+1 min").click();
   await route(p, "visits");
   await p.getByRole("searchbox").fill("040");
@@ -490,7 +584,9 @@ test("breaks, disruptions, stop and capacity remain separate from consultation",
   await scenario.selectOption("open");
   await hold(p, "040");
   await context.setOffline(true);
-  await expect(button(p, "Unhold")).toBeDisabled();
+  await expect(
+    p.getByRole("button", { name: "Unhold · 040", exact: true }),
+  ).toBeDisabled();
   await context.setOffline(false);
   await button(p, "+30 min").click();
   await expect(p.locator(".hold-time")).toContainText("Review required");
@@ -513,7 +609,7 @@ test("breaks, disruptions, stop and capacity remain separate from consultation",
     await expect(button(p, "Confirm sample booking")).toHaveCount(0);
   }
   await p.getByLabel("Availability", { exact: true }).selectOption("delay");
-  // Three active patients after holding 040, plus the same 15-minute delay.
+  // Three active patients plus the configured delay.
   await expect(p.locator(".desk")).toContainText("30–45");
   await p.getByLabel("Availability", { exact: true }).selectOption("open");
   await expect(p.locator(".desk")).toContainText("15–30");
@@ -540,7 +636,7 @@ test("a valid call survives a verified return and paid arrivals cannot jump regu
   await p.goto(url + "#queue");
   await hold(p, "040");
   await button(p, "Call token").click();
-  await button(p, "Unhold").click();
+  await unhold(p, "040");
   const next = p.locator(".metrics dd").nth(1);
   await expect(next).toHaveText("043");
   await button(p, "Confirm entry · 043").click();
@@ -548,7 +644,7 @@ test("a valid call survives a verified return and paid arrivals cannot jump regu
   await route(p, "arrival");
   await p.getByRole("searchbox").fill("027");
   await expect(p.locator(".visit-list")).toContainText("Paid");
-  await button(p, "Confirm arrival").click();
+  await button(p, "Record arrival").click();
   await route(p, "queue");
   await p
     .getByRole("combobox", { name: "Doctor", exact: true })
@@ -572,38 +668,33 @@ test("direct hold changes queue counts only, preserves payment and restores the 
   await expect(active).not.toContainText("Token 043");
   await expect(held).toContainText("On Hold · 1");
   await expect(held).toContainText("Verified absence");
-  await expect(metrics).toHaveText(["042", "045", "3", "2 / 1"]);
+  await expect(metrics).toHaveText(["042", "045", "2", "0", "1", "1"]);
   await expect(p.locator(".shift-status")).toContainText("13/30");
   await route(p, "overview");
-  await expect(metrics).toHaveText(["42", "8", "6", "2 / 3"]);
+  await expect(metrics).toHaveText(["42", "7", "5", "2 / 3"]);
   await route(p, "visits");
   await p.getByRole("searchbox").fill("PA043");
   await expect(queueRow(p, "043")).toHaveCount(1);
   await expect(queueRow(p, "043")).toContainText("On Hold");
   await expect(queueRow(p, "043")).toContainText("WI-2026-1213-043");
   await route(p, "booking");
-  await expect(p.locator(".desk")).toContainText("15–30");
+  await expect(p.locator(".desk")).toContainText("10–25");
   await route(p, "arrival");
   await p.getByRole("searchbox").fill("046");
-  await button(p, "Confirm arrival").click();
+  await button(p, "Record arrival").click();
   await route(p, "queue");
   await button(p, "Confirm entry · 045").click();
   await button(p, "Confirm entry · 046").click();
   await expect(metrics.first()).toHaveText("046");
   await button(p, "+5 min").click();
   await expect(held).toContainText("10:40 AM · 25 min");
-  await button(p, "Unhold").evaluate((b: HTMLElement) => {
-    b.click();
-    b.click();
-  });
-  await expect(metrics).toHaveText(["046", "043", "2", "2 / 0"]);
+  await unhold(p, "043");
+  await expect(metrics).toHaveText(["046", "043", "1", "0", "1", "0"]);
   await expect(held).toContainText("On Hold · 0");
+  await expect(queueRow(p, "043")).toContainText("Token 043");
   await expect(
-    active.locator(".visit-row:not(.headings)").nth(1),
-  ).toContainText("Token 043");
-  await expect(
-    queueRow(p, "043").getByText("Hold", { exact: true }),
-  ).toHaveCount(0);
+    queueRow(p, "043").getByRole("button", { name: "Hold", exact: true }),
+  ).toBeVisible();
   await expect(p.locator(".shift-status")).toContainText("13/30");
   await button(p, "Confirm entry · 043").click();
   await expect(metrics.first()).toHaveText("043");
@@ -619,7 +710,7 @@ test("regular deferral, modal cancellation, deadline protection, review and cont
   await p.goto(url + "#queue");
   const open = queueRow(p, "046").getByText("Hold", { exact: true });
   await open.click();
-  await expect(button(p, "Verified absence")).toHaveCount(0);
+  await expect(button(p, "Verified absence")).toBeVisible();
   await p.keyboard.press("Escape");
   await expect(open).toBeFocused();
   await hold(p, "046", "Patient requested deferral");
@@ -627,8 +718,10 @@ test("regular deferral, modal cancellation, deadline protection, review and cont
   await expect(p.locator(".metrics dd")).toHaveText([
     "042",
     "043",
-    "3",
-    "3 / 0",
+    "2",
+    "0",
+    "1",
+    "1",
   ]);
   await expect(
     queueRow(p, "046").getByText("Hold", { exact: true }),
@@ -669,4 +762,65 @@ test("disruption protects held visits and localized controls reflow at double te
   await button(p, "+30 min").click();
   await expect(p.locator(".holds")).toContainText("Review required");
   await expect(p.locator(".shift-status")).toContainText("13/30");
+});
+
+test("regular and verified paid bookings join immediately and entry records arrival", async ({
+  page: p,
+}) => {
+  await p.goto(url + "#booking");
+  await choose(p, "CARD-P103");
+  await button(p, "Confirm sample booking").click();
+  await expect(p.locator(".pass")).toContainText("WI-2026-1213-047");
+  await expect(p.locator(".pass")).toContainText("Arrival unrecorded");
+  await route(p, "queue");
+  await expect(queueRow(p, "047")).toContainText("Waiting");
+  await expect(queueRow(p, "047")).toContainText("Regular · ₹0");
+  await expect(button(p, "Confirm entry · 047")).toHaveCount(0);
+  for (const token of ["043", "045", "046"]) {
+    await button(p, "Confirm entry · " + token).click();
+  }
+  await button(p, "Confirm entry · 047").click();
+  await expect(queueRow(p, "047")).toContainText("Checked in");
+
+  await route(p, "booking");
+  await button(p, "Start another booking").click();
+  await paid(p);
+  await button(p, "Pay Online").click();
+  await p.getByRole("dialog").locator("select").selectOption("verified");
+  await button(p, "View sample fulfilment").click();
+  await expect(p.locator(".pass")).toContainText("WI-2026-1213-048");
+  await expect(p.locator(".pass")).toContainText("Arrival unrecorded");
+  await route(p, "queue");
+  await expect(queueRow(p, "048")).toContainText("Waiting");
+  await expect(queueRow(p, "048")).toContainText("UPI ₹20");
+  await expect(
+    p.getByRole("button", { name: /Confirm arrival|Record arrival/i }),
+  ).toHaveCount(0);
+  await button(p, "Confirm entry · 048").click();
+  await expect(p.locator(".metrics dd").first()).toHaveText("048");
+  await expect(queueRow(p, "048")).toContainText("Checked in");
+  await route(p, "visits");
+  await p.getByRole("searchbox").fill("047");
+  await expect(queueRow(p, "047")).toContainText("Completed");
+  await expect(queueRow(p, "047")).toContainText("Documentation pending");
+  await p.getByRole("searchbox").fill("048");
+  await button(p, "Slips & receipts").click();
+  await button(p, "Payment receipt").click();
+  await expect(p.locator(".printout")).toContainText("WI-2026-1213-048");
+  await expect(p.locator(".printout")).toContainText("UPI · ₹20.00");
+});
+
+test("only missed patients remain eligible for verified recovery when all waiting patients are held", async ({
+  page: p,
+}) => {
+  await p.goto(url + "#queue");
+  for (const token of ["043", "045", "046"]) await hold(p, token);
+  await button(p, "Finish Consultation").click();
+  const metrics = p.locator(".metrics dd");
+  await expect(metrics).toHaveText(["—", "—", "0", "0", "1", "3"]);
+  await expect(p.locator(".shift-status")).toContainText("13/30");
+  await expect(button(p, "Verify & recall · 040")).toBeEnabled();
+  await expect(p.getByRole("button", { name: /^Confirm entry/ })).toHaveCount(
+    0,
+  );
 });

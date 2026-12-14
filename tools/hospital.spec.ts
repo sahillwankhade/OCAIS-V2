@@ -65,8 +65,8 @@ test("sample switches reset scope, history and separately granted fee presentati
     role = page.getByLabel("Sample role");
   await expect(page.locator(".metrics dd")).toHaveText([
     "42",
-    "9",
-    "7",
+    "8",
+    "6",
     "2 / 3",
   ]);
   await expect(page.locator(".fees")).toContainText("₹40");

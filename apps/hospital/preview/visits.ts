@@ -15,7 +15,6 @@ export type Visit = {
   person: Person;
   doctor: string;
   state:
-    | "booked"
     | "waiting"
     | "called"
     | "consulting"
@@ -24,9 +23,12 @@ export type Visit = {
     | "missed"
     | "cancelled";
   arrived: boolean;
+  arrivedAt?: number;
   hold?: number;
+  holdHistory?: number[];
   holdReason?: "absence" | "request";
   returned?: number;
+  returnHistory?: number[];
   review?: boolean;
   called?: number;
   started?: number;
@@ -48,8 +50,7 @@ export const people: Person[] = [
 export const tokenText = (value: number) => String(value).padStart(3, "0");
 export const reference = (doctor: string, token: string) =>
   "WI-2026-1213-" + (doctor === "Dr A" ? "" : doctor.slice(-1) + "-") + token;
-export const waiting = (v: Visit) =>
-  v.state === "booked" || v.state === "waiting";
+export const waiting = (v: Visit) => v.state === "waiting";
 export const active = (v: Visit) =>
   v.state !== "completed" && v.state !== "cancelled";
 export const linked = (p: Person) =>
@@ -79,7 +80,7 @@ export function seed(f: Facility) {
         doctor: d.name,
         state,
         started: state === "consulting" ? -d.minutes : undefined,
-        called: state === "missed" ? -6 : undefined,
+        called: state === "called" ? 0 : state === "missed" ? -6 : undefined,
         arrived,
         method,
         own: index === 0 && number >= next - 3,
@@ -93,9 +94,7 @@ export function seed(f: Facility) {
           ? "called"
           : index === 0 && n === 1 && d.arrived > 1
             ? "missed"
-            : n < d.arrived
-              ? "waiting"
-              : "booked",
+            : "waiting",
         n < d.arrived,
         index === 0 && f.collector && n < 2
           ? "cash"
@@ -117,7 +116,6 @@ export function seed(f: Facility) {
 export function useLabels() {
   const t = words(useAuthLanguage().language);
   const states = {
-    booked: t("Booked", "बुक किया", "नोंद झाली"),
     waiting: t("Waiting", "प्रतीक्षा में", "प्रतीक्षेत"),
     called: t("Called", "बुलाया", "पुकारले"),
     consulting: t("In consultation", "परामर्श जारी", "तपासणी सुरू"),
@@ -139,7 +137,7 @@ export function useLabels() {
     cash: t("Cash", "नकद", "रोख"),
   };
   const arrival = (v: Visit) =>
-    v.hold !== undefined && v.returned === undefined
+    v.state === "held" || (v.state === "cancelled" && v.hold !== undefined)
       ? v.state === "cancelled"
         ? t("No-show", "अनुपस्थित", "गैरहजर")
         : t("On hold", "होल्ड पर", "होल्डवर")
@@ -147,7 +145,7 @@ export function useLabels() {
         ? t("Checked in", "उपस्थित", "हजर")
         : v.state === "cancelled"
           ? "—"
-          : t("Awaiting arrival", "आगमन बाकी", "आगमन बाकी");
+          : t("Arrival unrecorded", "आगमन दर्ज नहीं", "आगमन नोंदलेले नाही");
   return {
     t,
     states,

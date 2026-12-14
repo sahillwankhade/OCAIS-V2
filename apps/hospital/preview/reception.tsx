@@ -1,6 +1,7 @@
 import {
   status,
   transition,
+  actionReason,
   expire,
   useReasons,
   type Conditions,
@@ -66,6 +67,7 @@ export function Reception({
   const [closed, setClosed] = useState(false);
   const [stopped, setStopped] = useState<Record<string, boolean>>({});
   const [now, setNow] = useState(0);
+  const [feedback, setFeedback] = useState("");
   const reasons = useReasons();
   const [deadline, setDeadline] = useState<number>();
   function checkout(value: boolean) {
@@ -128,8 +130,62 @@ export function Reception({
     if (offline || (locked && target === id)) return;
     const row = visits.find((v) => v.id === id);
     const doc = doctors.find((x) => x.name === row?.doctor);
-    if (doc)
-      setVisits((list) => transition(list, id, action, now, doc.blocked));
+    if (!row || !doc) return;
+    if (actionReason(visits, id, action, now, doc.blocked) !== "allowed") {
+      setFeedback(
+        t(
+          "Action unavailable. The queue changed; review the patient state.",
+          "कार्रवाई उपलब्ध नहीं। कतार बदल गई; रोगी की स्थिति फिर जाँचें।",
+          "कृती उपलब्ध नाही. रांग बदलली; रुग्णाची स्थिती पुन्हा तपासा.",
+        ),
+      );
+      return;
+    }
+    setVisits((list) => transition(list, id, action, now, doc.blocked));
+    const messages: Record<Action, string> = {
+      arrive: t(
+        "Arrival recorded. The visit keeps its original token and payment.",
+        "उपस्थिति दर्ज हुई। मुलाकात का मूल टोकन और भुगतान सुरक्षित है।",
+        "हजेरी नोंदली. भेटीचे मूळ टोकन व भरणा जपले आहे.",
+      ),
+      recall: t(
+        "Presence verified. The missed visit is restored by verified return order.",
+        "उपस्थिति सत्यापित। छूटी मुलाकात सत्यापित वापसी क्रम में बहाल है।",
+        "हजेरी पडताळली. चुकलेली भेट पडताळलेल्या परतीच्या क्रमाने पुन्हा सुरू आहे.",
+      ),
+      call: t(
+        "Call started. Grace ends automatically.",
+        "बुलावा शुरू। प्रतीक्षा अपने आप समाप्त होगी।",
+        "पुकारा सुरू. प्रतीक्षा स्वतः संपेल.",
+      ),
+      miss: t(
+        "Patient marked missed. Verified recall remains available.",
+        "रोगी बारी छूटी के रूप में दर्ज। सत्यापित पुनर्बुलावा उपलब्ध है।",
+        "रुग्ण क्रम चुकलेला नोंदवला. पडताळलेला पुन्हा पुकारा उपलब्ध आहे.",
+      ),
+      hold: t(
+        "Patient placed on Hold.",
+        "रोगी होल्ड पर रखा गया।",
+        "रुग्ण होल्डवर ठेवला.",
+      ),
+      defer: t(
+        "Patient deferral placed on Hold.",
+        "रोगी की प्रतीक्षा होल्ड पर रखी गई।",
+        "रुग्णाची विनंती होल्डवर ठेवली.",
+      ),
+      return: t(
+        "Return verified. The patient is ready in verified return order.",
+        "वापसी सत्यापित। रोगी सत्यापित वापसी क्रम में तैयार है।",
+        "परत येणे पडताळले. रुग्ण पडताळलेल्या परतीच्या क्रमाने तयार आहे.",
+      ),
+      enter: t(
+        "Entry confirmed. The cabin handover is complete.",
+        "प्रवेश की पुष्टि। कक्ष हस्तांतरण पूर्ण।",
+        "प्रवेश पुष्टी. कक्ष हस्तांतरण पूर्ण.",
+      ),
+      finish: t("Consultation finished.", "परामर्श समाप्त।", "तपासणी पूर्ण."),
+    };
+    setFeedback(row.token + " · " + messages[action]);
   }
   const duplicate = visits.some(
     (v) => active(v) && v.person.id === person?.id && v.doctor === assignment,
@@ -184,7 +240,7 @@ export function Reception({
       person,
       doctor: assignment,
       arrived: false,
-      state: "booked",
+      state: "waiting",
       method: "regular",
       own: true,
     };
@@ -208,13 +264,7 @@ export function Reception({
   }
   function arrive(id: string) {
     if (offline) return;
-    setVisits((all) =>
-      all.map((v) =>
-        v.id === id && !v.arrived && v.state === "booked"
-          ? { ...v, state: "waiting", arrived: true, checkedHere: true }
-          : v,
-      ),
-    );
+    act(id, "arrive");
   }
   const openDocument = (id: string) => {
     setSelected(id);
@@ -554,6 +604,7 @@ export function Reception({
             act,
             simulate,
             reasons,
+            feedback,
           }}
           upgradeVisit={(v) => start(v.person, v)}
         />

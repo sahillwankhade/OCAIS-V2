@@ -1,13 +1,13 @@
 import {
+  actionReason,
   clock,
   canHold,
-  inQueue,
-  nextVisit,
   order,
+  queueProjection,
   type DeskDoctor,
   type Action,
 } from "./operations";
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Brand } from "@ocaise/ui";
 import type { Facility } from "./overview";
 import {
@@ -231,9 +231,9 @@ export function Documents({
           <small>
             {!receipt
               ? t(
-                  "Check in at reception. Watch the display or listen for calls. Keep this reference private.",
-                  "रिसेप्शन पर उपस्थिति दें। स्क्रीन देखें या बुलावा सुनें। संदर्भ निजी रखें।",
-                  "स्वागत कक्षात हजेरी द्या. फलक पाहा किंवा पुकारा ऐका. संदर्भ गोपनीय ठेवा.",
+                  "Watch the display or listen for your token. Keep this reference private.",
+                  "स्क्रीन देखें या अपने टोकन का बुलावा सुनें। संदर्भ निजी रखें।",
+                  "फलक पाहा किंवा तुमच्या टोकनचा पुकारा ऐका. संदर्भ गोपनीय ठेवा.",
                 )
               : linked(v.person)
                 ? t(
@@ -264,6 +264,7 @@ type Props = {
   page: string;
   facility: Facility;
   visits: Visit[];
+  feedback: string;
   offline: boolean;
   locked: boolean;
   arrive: (id: string) => void;
@@ -281,6 +282,7 @@ export function Records({
   page,
   facility,
   visits,
+  feedback,
   offline,
   locked,
   arrive,
@@ -312,10 +314,13 @@ export function Records({
     [arrived, status] = useState(""),
     [stage, filter] = useState(""),
     [date, day] = useState("2026-12-13");
-  const [recall, assist] = useState("");
+  const [pending, setPending] = useState<{
+    kind: "hold" | "recall" | "unhold";
+    visit: Visit;
+  }>();
+  const [presenceVerified, verifyPresence] = useState(false);
   const d = doctors.find((doc) => doc.name === name);
   const min = t("min", "मिनट", "मिनिटे");
-  const [candidate, setCandidate] = useState<Visit>();
   const dialog = useRef<HTMLDialogElement>(null);
   const absence = t("Verified absence", "अनुपस्थिति की पुष्टि", "गैरहजेरीची खात्री");
   const request = t(
@@ -339,7 +344,18 @@ export function Records({
         )
     : [];
   function confirmHold(action: "hold" | "defer") {
-    if (candidate && candidate.doctor === name) act(candidate.id, action);
+    if (pending?.visit.doctor === name) act(pending.visit.id, action);
+    dialog.current?.close();
+  }
+  function openAction(kind: "hold" | "recall" | "unhold", visit: Visit) {
+    setPending({ kind, visit });
+    verifyPresence(false);
+    dialog.current?.showModal();
+  }
+  function confirmPresence() {
+    if (!pending || pending.visit.doctor !== name || !presenceVerified) return;
+    const action: Action = pending.kind === "unhold" ? "return" : "recall";
+    act(pending.visit.id, action);
     dialog.current?.close();
   }
   const rows = visits.filter(
@@ -348,7 +364,11 @@ export function Records({
       (!own || date === "2026-12-13") &&
       (!activity || v.own || v.checkedHere) &&
       (!collections || (v.own && v.method !== "regular")) &&
-      (!queue || v.state === "consulting" || inQueue(v)) &&
+      (!queue ||
+        v.state === "consulting" ||
+        v.state === "waiting" ||
+        v.state === "called" ||
+        v.state === "missed") &&
       (!query.trim()
         ? !check
         : matches(v, query) ||
@@ -360,9 +380,23 @@ export function Records({
       (!arrived || String(v.arrived) === arrived) &&
       (!stage || stage === v.state),
   );
-  if (queue) rows.sort(order);
-  const assigned = rows.filter(inQueue);
-  const next = nextVisit(assigned);
+  const queueGroupRank = (v: Visit) =>
+    v.state === "consulting"
+      ? 0
+      : v.state === "called"
+        ? 1
+        : v.state === "waiting"
+          ? 2
+          : v.state === "missed"
+            ? 3
+            : 4;
+  if (queue)
+    rows.sort((a, b) => queueGroupRank(a) - queueGroupRank(b) || order(a, b));
+  const projection = queueProjection(visits, name);
+  const { queue: allQueue, next, ready, called, missed } = projection;
+  const nextReason = next
+    ? actionReason(allQueue, next.id, "enter", now, Boolean(d?.blocked))
+    : undefined;
   function holdTime(v: Visit) {
     return (
       v.hold !== undefined && (
@@ -378,11 +412,19 @@ export function Records({
     );
   }
   const first = facility.doctors[0];
-  const qrVisit = visits.find((v) => v.state === "booked");
+  const qrVisit = visits.find((v) => !v.arrived && v.state === "waiting");
   const cash = rows.filter((v) => v.method === "cash"),
     sum = (a: Visit[]) => "₹" + (a.length * fee) / 100;
   const arrivalLabel = t("Arrival", "आगमन", "आगमन");
   const details = t("Slips & receipts", "पर्ची और रसीद", "चिठ्ठ्या व पावत्या");
+  const groupName = (v: Visit) =>
+    v.state === "consulting"
+      ? t("In consultation", "परामर्श जारी", "तपासणी सुरू")
+      : v.state === "called"
+        ? states.called
+        : v.state === "missed"
+          ? states.missed
+          : t("Ready queue", "तैयार कतार", "तयार रांग");
   return (
     <>
       {own ? (
@@ -520,7 +562,7 @@ export function Records({
               "माझे OCAIS सेवा शुल्क · UPI रोख देयापासून वेगळे",
             )}
           </p>
-          <dl className="metrics">
+          <dl className="metrics queue-metrics">
             {[
               [methods.cash, sum(cash)],
               ["UPI", sum(rows.filter((v) => v.method === "upi"))],
@@ -545,9 +587,9 @@ export function Records({
         <section className="panel stack">
           <p>
             {t(
-              "Verify the patient, facility and visit before arrival. GPS and payment are not proof.",
-              "आगमन से पहले रोगी, अस्पताल और मुलाकात जाँचें। GPS या भुगतान प्रमाण नहीं।",
-              "आगमनापूर्वी रुग्ण, रुग्णालय व भेट तपासा. GPS किंवा भरणा पुरावा नाही.",
+              "Optional arrival record. Verify the patient, facility and visit in person.",
+              "आगमन दर्ज करना वैकल्पिक है। रोगी, अस्पताल और मुलाकात की प्रत्यक्ष जाँच करें।",
+              "आगमन नोंद ऐच्छिक आहे. रुग्ण, रुग्णालय व भेट प्रत्यक्ष तपासा.",
             )}
           </p>
           <details>
@@ -595,13 +637,10 @@ export function Records({
                 t("Next eligible", "अगला पात्र", "पुढील पात्र"),
                 d.blocked ? "—" : (next?.token ?? "—"),
               ],
-              [states.waiting, assigned.length],
-              [
-                t("Arrived / pending", "आए / बाकी", "हजर / बाकी"),
-                assigned.filter((v) => v.arrived).length +
-                  " / " +
-                  assigned.filter((v) => !v.arrived).length,
-              ],
+              [t("Ready", "तैयार", "तयार"), ready.length],
+              [states.called, called.length],
+              [states.missed, missed.length],
+              [states.held, d.held],
             ].map(([k, val]) => (
               <div key={k}>
                 <dt>{k}</dt>
@@ -609,6 +648,36 @@ export function Records({
               </div>
             ))}
           </dl>
+          <p
+            className={
+              d.blocked || (next && nextReason !== "allowed")
+                ? "exception queue-feedback"
+                : "queue-feedback"
+            }
+            role="status"
+            aria-live="polite"
+          >
+            {feedback ||
+              (d.blocked
+                ? reasons[d.reason]
+                : next
+                  ? nextReason === "allowed"
+                    ? t(
+                        "Verified returns stay ahead of ordinary waiting visits; valid calls stay first.",
+                        "सत्यापित वापसी सामान्य प्रतीक्षारत रोगियों से पहले रहती है; वैध बुलावा सबसे पहले है।",
+                        "पडताळलेली परती सामान्य प्रतीक्षार्थींपुढे असते; वैध पुकारा पहिला असतो.",
+                      )
+                    : t(
+                        "The next patient is not currently eligible for entry.",
+                        "अगला रोगी अभी प्रवेश के योग्य नहीं है।",
+                        "पुढील रुग्ण सध्या प्रवेशास पात्र नाही.",
+                      )
+                  : t(
+                      "No patient is currently eligible. Use verified recall or Unhold when the patient is present.",
+                      "कोई रोगी अभी पात्र नहीं। रोगी उपस्थित हो तो सत्यापित पुनर्बुलावा या होल्ड हटाएँ।",
+                      "सध्या कोणताही रुग्ण पात्र नाही. रुग्ण हजर असल्यास पडताळलेला पुन्हा पुकारा किंवा होल्ड काढा.",
+                    ))}
+          </p>
           <div className="bar shift-status">
             <div aria-live="polite">
               <strong>
@@ -636,9 +705,9 @@ export function Records({
               </p>
               <small>
                 {t(
-                  "Confirm entry hands over the cabin. Verify the reason before holding.",
-                  "प्रवेश की पुष्टि से कक्ष बदलता है। होल्ड का कारण जाँचें।",
-                  "प्रवेश पुष्टीने कक्ष बदलतो. होल्डचे कारण तपासा.",
+                  "Confirm entry only when the correct patient is entering the cabin. This finishes the previous consultation.",
+                  "सही रोगी के कक्ष में प्रवेश करते समय ही पुष्टि करें। इससे पिछला परामर्श समाप्त होता है।",
+                  "योग्य रुग्ण कक्षात प्रवेश करत असेल तेव्हाच पुष्टी करा. याने मागील तपासणी संपते.",
                 )}
               </small>
             </div>
@@ -660,7 +729,7 @@ export function Records({
         </>
       )}
       {!rows.length && (!check || query) && (
-        <p role="status" className="exception">
+        <p role="status" className={queue ? "queue-empty" : "exception"}>
           {check
             ? query === "EXPIRED"
               ? t(
@@ -675,7 +744,13 @@ export function Records({
                     "भेट जुळत नाही",
                   )
                 : blocked
-            : t("No matching visits", "कोई मिलान नहीं", "नोंद नाही")}
+            : queue
+              ? t(
+                  "No active queue entries. Held patients remain in the amber section.",
+                  "सक्रिय कतार में कोई प्रविष्टि नहीं। होल्ड पर मौजूद रोगी नीचे अलग दिखते हैं।",
+                  "सक्रिय रांगेत नोंद नाही. होल्डवरील रुग्ण खाली केसरी विभागात दिसतात.",
+                )
+              : t("No matching visits", "कोई मिलान नहीं", "नोंद नाही")}
         </p>
       )}
       {rows.length > 0 && (
@@ -698,203 +773,346 @@ export function Records({
               </strong>
             ))}
           </div>
-          {rows.map((v) => {
+          {rows.map((v, index) => {
             const doc = facility.doctors.find((d) => d.name === v.doctor)!;
+            const group = groupName(v);
+            const previousGroup =
+              index > 0 ? groupName(rows[index - 1]) : undefined;
+            const groupCount = rows.filter(
+              (row) => groupName(row) === group,
+            ).length;
+            const rowQueue = visits.filter(
+              (visit) => visit.doctor === v.doctor,
+            );
+            const rowDoctor = doctors.find(
+              (doctor) => doctor.name === v.doctor,
+            );
+            const enterReason = actionReason(
+              rowQueue,
+              v.id,
+              "enter",
+              now,
+              Boolean(rowDoctor?.blocked),
+            );
+            const callReason = actionReason(
+              rowQueue,
+              v.id,
+              "call",
+              now,
+              Boolean(rowDoctor?.blocked),
+            );
+            const recallReason = actionReason(
+              rowQueue,
+              v.id,
+              "recall",
+              now,
+              Boolean(rowDoctor?.blocked),
+            );
+            const arrivalReason = actionReason(
+              rowQueue,
+              v.id,
+              "arrive",
+              now,
+              Boolean(rowDoctor?.blocked),
+            );
+            const readyPosition =
+              ready.findIndex((visit) => visit.id === v.id) + 1;
+            const holdExpired =
+              v.returned !== undefined &&
+              v.hold !== undefined &&
+              now >= v.hold + 30;
             return (
-              <div className="visit-row" role="row" key={v.id}>
-                <div role="cell">
-                  <strong>
-                    {token} {v.token}
-                  </strong>
-                  <small>
-                    {v.doctor} · {cabin} {doc.cabin}
-                  </small>
-                </div>
-                <div role="cell">
-                  {!own && (
-                    <strong>
-                      {v.person.name} · {v.person.id}
-                    </strong>
-                  )}
-                  <small>{v.id}</small>
-                  {activity && (
-                    <small>
-                      {[
-                        v.own
-                          ? v.upgrade
-                            ? upgrade
-                            : t(
-                                "Assisted booking",
-                                "सहायता बुकिंग",
-                                "सहाय्याने नोंदणी",
-                              )
-                          : "",
-                        v.checkedHere ? arrivalLabel : "",
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </small>
-                  )}
-                </div>
-                <div role="cell">
-                  <b
-                    className={
-                      v.state === "cancelled" ||
-                      v.state === "missed" ||
-                      v.state === "held"
-                        ? "paused"
-                        : "accepting"
-                    }
+              <Fragment key={v.id}>
+                {queue && group !== previousGroup && (
+                  <div
+                    className="visit-row queue-group-row"
+                    role="row"
+                    data-group={v.state}
                   >
-                    {states[v.state]}
-                  </b>
-                  {v.state !== "held" && <small>{arrival(v)}</small>}
-                  {v.elapsed !== undefined && (
-                    <small>
-                      {v.elapsed} {min} ·{" "}
-                      {t("Documentation pending", "दस्तावेज़ लंबित", "नोंद प्रलंबित")}
-                    </small>
-                  )}
-                  {v.returned !== undefined && (
-                    <small className="returned">
-                      {t("Return verified", "वापसी सत्यापित", "परत येणे पडताळले")}
-                    </small>
-                  )}
-                  {!queue && v.returned === undefined && holdTime(v)}
-                </div>
-                <div role="cell">
-                  {v.method === "regular"
-                    ? methods.regular + " · ₹0"
-                    : paid + " · " + methods[v.method] + " ₹20"}
-                  {!own && !queue && v.method !== "regular" && (
-                    <small>
-                      {linked(v.person)
-                        ? t("Tracking linked", "ट्रैकिंग जुड़ी", "ट्रॅकिंग जोडले")
-                        : t(
-                            "Tracking needs verification",
-                            "ट्रैकिंग हेतु सत्यापन ज़रूरी",
-                            "ट्रॅकिंगसाठी पडताळणी हवी",
-                          )}
-                    </small>
-                  )}
-                  {collections && v.method === "cash" && (
-                    <small>
-                      {v.remitted
-                        ? t("Remitted", "जमा", "जमा")
-                        : t("Outstanding", "बकाया", "बाकी")}
-                    </small>
-                  )}
-                </div>
-                <div role="cell" className="row">
-                  {check && v.state === "booked" && !v.arrived && (
-                    <button
-                      disabled={offline || rows.length !== 1}
-                      className="primary"
-                      onClick={() => arrive(v.id)}
-                    >
-                      {t("Confirm arrival", "उपस्थिति दर्ज करें", "हजेरी नोंदवा")}
-                    </button>
-                  )}
-                  {check && v.arrived && (
-                    <strong>
-                      {t("Already checked in", "पहले से उपस्थित", "आधीच हजर")}
+                    <strong role="cell">
+                      {group} · {groupCount}
                     </strong>
-                  )}
-                  {queue && d && (
-                    <>
-                      {v.state === "consulting" && (
+                  </div>
+                )}
+                <div className="visit-row" role="row">
+                  <div role="cell">
+                    <strong>
+                      {token} {v.token}
+                    </strong>
+                    <small>
+                      {v.doctor} · {cabin} {doc.cabin}
+                    </small>
+                  </div>
+                  <div role="cell">
+                    {!own && (
+                      <strong>
+                        {v.person.name} · {v.person.id}
+                      </strong>
+                    )}
+                    <small>{v.id}</small>
+                    {activity && (
+                      <small>
+                        {[
+                          v.own
+                            ? v.upgrade
+                              ? upgrade
+                              : t(
+                                  "Assisted booking",
+                                  "सहायता बुकिंग",
+                                  "सहाय्याने नोंदणी",
+                                )
+                            : "",
+                          v.checkedHere ? arrivalLabel : "",
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </small>
+                    )}
+                  </div>
+                  <div role="cell">
+                    <b
+                      className={
+                        v.state === "cancelled" ||
+                        v.state === "missed" ||
+                        v.state === "held"
+                          ? "paused"
+                          : "accepting"
+                      }
+                    >
+                      {states[v.state]}
+                    </b>
+                    {v.state !== "held" && <small>{arrival(v)}</small>}
+                    {v.elapsed !== undefined && (
+                      <small>
+                        {v.elapsed} {min} ·{" "}
+                        {t(
+                          "Documentation pending",
+                          "दस्तावेज़ लंबित",
+                          "नोंद प्रलंबित",
+                        )}
+                      </small>
+                    )}
+                    {v.returned !== undefined && (
+                      <small className="returned">
+                        {t("Return verified", "वापसी सत्यापित", "परत येणे पडताळले")}
+                      </small>
+                    )}
+                    {!queue && v.returned === undefined && holdTime(v)}
+                  </div>
+                  <div role="cell">
+                    {v.method === "regular"
+                      ? methods.regular + " · ₹0"
+                      : paid + " · " + methods[v.method] + " ₹20"}
+                    {!own && !queue && v.method !== "regular" && (
+                      <small>
+                        {linked(v.person)
+                          ? t("Tracking linked", "ट्रैकिंग जुड़ी", "ट्रॅकिंग जोडले")
+                          : t(
+                              "Tracking needs verification",
+                              "ट्रैकिंग हेतु सत्यापन ज़रूरी",
+                              "ट्रॅकिंगसाठी पडताळणी हवी",
+                            )}
+                      </small>
+                    )}
+                    {collections && v.method === "cash" && (
+                      <small>
+                        {v.remitted
+                          ? t("Remitted", "जमा", "जमा")
+                          : t("Outstanding", "बकाया", "बाकी")}
+                      </small>
+                    )}
+                  </div>
+                  <div role="cell" className="row">
+                    {check &&
+                      !v.arrived &&
+                      (v.state === "waiting" || v.state === "called") && (
                         <button
-                          disabled={offline}
-                          onClick={() => act(v.id, "finish")}
+                          disabled={
+                            offline ||
+                            rows.length !== 1 ||
+                            arrivalReason !== "allowed"
+                          }
+                          className="primary"
+                          onClick={() => arrive(v.id)}
                         >
-                          {t(
-                            "Finish Consultation",
-                            "परामर्श समाप्त करें",
-                            "तपासणी संपवा",
-                          )}
+                          {t("Record arrival", "उपस्थिति दर्ज करें", "हजेरी नोंदवा")}
                         </button>
                       )}
-                      {v === next && !d.blocked && (
-                        <>
+                    {check && v.arrived && (
+                      <strong>
+                        {t("Already checked in", "पहले से उपस्थित", "आधीच हजर")}
+                      </strong>
+                    )}
+                    {queue && d && (
+                      <>
+                        {v.state === "consulting" && (
                           <button
-                            className="primary"
-                            disabled={offline || pendingId === v.id}
-                            onClick={(e) => {
-                              if (e.detail <= 1) act(v.id, "enter");
-                            }}
+                            disabled={offline}
+                            onClick={() => act(v.id, "finish")}
                           >
-                            {t("Confirm entry", "प्रवेश की पुष्टि", "प्रवेश पुष्टी")} ·{" "}
-                            {v.token}
+                            {t(
+                              "Finish Consultation",
+                              "परामर्श समाप्त करें",
+                              "तपासणी संपवा",
+                            )}
                           </button>
-                          {v.state === "waiting" && v.hold === undefined && (
-                            <button
-                              disabled={offline || pendingId === v.id}
-                              onClick={() => act(v.id, "call")}
-                            >
-                              {t("Call token", "टोकन बुलाएँ", "टोकन पुकारा")}
+                        )}
+                        {v === next &&
+                          (v.state === "waiting" || v.state === "called") && (
+                            <>
+                              <button
+                                className="primary"
+                                disabled={
+                                  offline ||
+                                  pendingId === v.id ||
+                                  enterReason !== "allowed"
+                                }
+                                title={
+                                  enterReason === "allowed"
+                                    ? undefined
+                                    : reasons[d.reason]
+                                }
+                                onClick={(e) => {
+                                  if (e.detail <= 1) act(v.id, "enter");
+                                }}
+                              >
+                                {t(
+                                  "Confirm entry",
+                                  "प्रवेश की पुष्टि",
+                                  "प्रवेश पुष्टी",
+                                )}{" "}
+                                · {v.token}
+                              </button>
+                              {v.state === "waiting" && (
+                                <button
+                                  disabled={
+                                    offline ||
+                                    pendingId === v.id ||
+                                    callReason !== "allowed"
+                                  }
+                                  title={
+                                    callReason === "allowed"
+                                      ? undefined
+                                      : callReason === "admissions-blocked"
+                                        ? reasons[d.reason]
+                                        : t(
+                                            "Call unavailable while another valid call is outstanding.",
+                                            "दूसरा वैध बुलावा सक्रिय होने पर बुलावा उपलब्ध नहीं।",
+                                            "दुसरा वैध पुकारा सुरू असताना पुकारा उपलब्ध नाही.",
+                                          )
+                                  }
+                                  onClick={() => act(v.id, "call")}
+                                >
+                                  {t("Call token", "टोकन बुलाएँ", "टोकन पुकारा")}
+                                </button>
+                              )}
+                              {v.state === "waiting" && (
+                                <small>
+                                  {t(
+                                    "Next eligible when admissions are open.",
+                                    "प्रवेश खुला होने पर अगला पात्र।",
+                                    "प्रवेश सुरू असल्यास पुढील पात्र.",
+                                  )}
+                                </small>
+                              )}
+                            </>
+                          )}
+                        {v !== next &&
+                          v.state === "waiting" &&
+                          readyPosition > 0 && (
+                            <small className="queue-guidance">
+                              {t(
+                                "Next after current and valid calls",
+                                "वर्तमान और वैध बुलावे के बाद अगला",
+                                "चालू व वैध पुकार्यानंतर पुढील",
+                              )}{" "}
+                              · {readyPosition}
+                            </small>
+                          )}
+                        {v.state === "called" &&
+                          v.called !== undefined &&
+                          now < v.called + 5 && (
+                            <small>
+                              {t("Grace until", "प्रतीक्षा तक", "प्रतीक्षा पर्यंत")}{" "}
+                              {clock(v.called + 5)}
+                            </small>
+                          )}
+                        {v.state === "called" &&
+                          v.called !== undefined &&
+                          now >= v.called + 5 && (
+                            <button onClick={() => act(v.id, "miss")}>
+                              {t(
+                                "Mark missed",
+                                "बारी छूटी दर्ज करें",
+                                "क्रम चुकला नोंदवा",
+                              )}
                             </button>
                           )}
-                        </>
-                      )}
-                      {v.state === "called" &&
-                        v.called !== undefined &&
-                        now < v.called + 5 && (
-                          <small>
-                            {t("Grace until", "प्रतीक्षा तक", "प्रतीक्षा पर्यंत")}{" "}
-                            {clock(v.called + 5)}
+                        {canHold(v, now) && (
+                          <button
+                            className="hold-button"
+                            disabled={offline || pendingId === v.id}
+                            onClick={() => {
+                              openAction("hold", v);
+                            }}
+                          >
+                            {t("Hold", "होल्ड करें", "होल्ड करा")}
+                          </button>
+                        )}
+                        {holdExpired && (
+                          <small className="exception">
+                            {t(
+                              "Original hold deadline expired · authorized exception review required",
+                              "मूल होल्ड समय समाप्त · अधिकृत अपवाद समीक्षा आवश्यक",
+                              "मूळ होल्ड मुदत संपली · अधिकृत अपवाद पुनरावलोकन आवश्यक",
+                            )}
                           </small>
                         )}
-                      {!d.blocked && canHold(v, now) && (
-                        <button
-                          className="hold-button"
-                          disabled={offline || pendingId === v.id}
-                          onClick={() => {
-                            setCandidate(v);
-                            dialog.current?.showModal();
-                          }}
-                        >
-                          {t("Hold", "होल्ड करें", "होल्ड करा")}
-                        </button>
-                      )}
-                    </>
-                  )}
-                  {queue && v.state === "missed" && v.hold === undefined && (
-                    <button disabled={offline} onClick={() => assist(v.id)}>
-                      {t(
-                        "Recall assistance",
-                        "दोबारा बुलाने में सहायता",
-                        "पुन्हा बोलावण्यास मदत",
-                      )}
-                    </button>
-                  )}
-                  {!check &&
-                    !queue &&
-                    (v.state !== "cancelled" ||
-                      (v.hold !== undefined && v.method !== "regular")) && (
-                      <button onClick={() => openDocument(v.id)}>
-                        {details}
+                      </>
+                    )}
+                    {queue && v.state === "missed" && (
+                      <button
+                        className="primary"
+                        disabled={offline || recallReason !== "allowed"}
+                        title={
+                          recallReason === "review-required"
+                            ? t(
+                                "Resolve the disruption review before recall.",
+                                "पुनर्बुलावे से पहले बाधा समीक्षा पूरी करें।",
+                                "पुन्हा पुकारण्यापूर्वी अडथळा पुनरावलोकन पूर्ण करा.",
+                              )
+                            : undefined
+                        }
+                        onClick={() => openAction("recall", v)}
+                      >
+                        {t(
+                          "Verify & recall",
+                          "जाँचें और पुनर्बुलाएँ",
+                          "तपासा व पुन्हा पुकारा",
+                        )}{" "}
+                        · {v.token}
                       </button>
                     )}
-                  {page === "visits" && eligible(v) && (
-                    <button
-                      disabled={offline || locked}
-                      className="secondary"
-                      onClick={() => upgradeVisit(v)}
-                    >
-                      {upgrade}
-                    </button>
-                  )}
-                </div>
-                {recall === v.id && (
-                  <p role="cell" className="exception">
-                    {t(
-                      "Verify return with the doctor. First verified recall follows active consultation and valid calls. No reordering.",
-                      "डॉक्टर से वापसी जाँचें। पहले सत्यापित पुनर्बुलावे की बारी वर्तमान परामर्श और वैध बुलावे के बाद है।",
-                      "डॉक्टरांकडून परत येणे तपासा. प्रथम पडताळलेला पुकारा चालू तपासणी व वैध पुकार्यानंतर येतो.",
+                    {!check &&
+                      !queue &&
+                      (v.state !== "cancelled" ||
+                        (v.hold !== undefined && v.method !== "regular")) && (
+                        <button onClick={() => openDocument(v.id)}>
+                          {details}
+                        </button>
+                      )}
+                    {page === "visits" && eligible(v) && (
+                      <button
+                        disabled={offline || locked}
+                        className="secondary"
+                        onClick={() => upgradeVisit(v)}
+                      >
+                        {upgrade}
+                      </button>
                     )}
-                  </p>
-                )}
-              </div>
+                  </div>
+                </div>
+              </Fragment>
             );
           })}
         </div>
@@ -934,9 +1152,9 @@ export function Records({
                           <button
                             className="secondary"
                             disabled={offline}
-                            onClick={() => act(v.id, "return")}
+                            onClick={() => openAction("unhold", v)}
                           >
-                            {unhold}
+                            {unhold} · {v.token}
                           </button>
                         )}
                     </div>
@@ -947,44 +1165,108 @@ export function Records({
           </section>
           <dialog
             className="upi"
-            onClose={() => setCandidate(undefined)}
+            onClose={() => {
+              setPending(undefined);
+              verifyPresence(false);
+            }}
             ref={dialog}
-            aria-labelledby="hold-title"
+            aria-labelledby="queue-action-title"
           >
             <div className="stack">
-              <h2 id="hold-title">
-                {t("Hold", "होल्ड करें", "होल्ड करा")} · {token} {candidate?.token}
+              <h2 id="queue-action-title">
+                {pending?.kind === "hold"
+                  ? t("Hold", "होल्ड करें", "होल्ड करा")
+                  : pending?.kind === "recall"
+                    ? t("Verify recall", "पुनर्बुलावा जाँचें", "पुन्हा पुकारा तपासा")
+                    : t("Verify return", "वापसी जाँचें", "परत येणे तपासा")}{" "}
+                · {token} {pending?.visit.token}
               </h2>
               <p>
-                {candidate?.person.name} · {d.name} · {clock(now)} –{" "}
-                {clock(now + 30)}
+                {pending?.visit.person.name} · {d.name} · {clock(now)}
               </p>
-              <p>
-                {t(
-                  "Confirm the reason for a 30-minute hold. Travel alone is not a reason.",
-                  "30 मिनट के होल्ड का कारण जाँचें। केवल यात्रा के कारण होल्ड न करें।",
-                  "30 मिनिटांच्या होल्डचे कारण तपासा. केवळ प्रवासामुळे होल्ड करू नका.",
-                )}
-              </p>
-              <button onClick={() => dialog.current?.close()}>
-                {t("Cancel", "रद्द करें", "रद्द करा")}
-              </button>
-              {candidate?.state !== "booked" && (
-                <button
-                  className="hold-button"
-                  disabled={offline}
-                  onClick={() => confirmHold("hold")}
-                >
-                  {absence}
-                </button>
+              {pending?.kind === "hold" ? (
+                <>
+                  <p>
+                    {t(
+                      "Confirm the reason for a 30-minute hold. Travel alone is not a reason.",
+                      "30 मिनट के होल्ड का कारण जाँचें। केवल यात्रा के कारण होल्ड न करें।",
+                      "30 मिनिटांच्या होल्डचे कारण तपासा. केवळ प्रवासामुळे होल्ड करू नका.",
+                    )}
+                  </p>
+                  <button onClick={() => dialog.current?.close()}>
+                    {t("Cancel", "रद्द करें", "रद्द करा")}
+                  </button>
+                  <button
+                    className="hold-button"
+                    disabled={offline}
+                    onClick={() => confirmHold("hold")}
+                  >
+                    {absence}
+                  </button>
+                  <button
+                    className="secondary"
+                    disabled={offline}
+                    onClick={() => confirmHold("defer")}
+                  >
+                    {request}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p>
+                    {pending?.kind === "recall"
+                      ? t(
+                          "The check-in flag is historical. Confirm the patient is physically present and ready now. The original visit, token and payment stay unchanged.",
+                          "पहले की उपस्थिति पुरानी जानकारी है। पुष्टि करें कि रोगी अभी प्रत्यक्ष उपस्थित और तैयार है। मूल मुलाकात, टोकन और भुगतान वही रहेंगे।",
+                          "पूर्वीची हजेरी जुनी माहिती आहे. रुग्ण आता प्रत्यक्ष हजर व तयार असल्याची खात्री करा. मूळ भेट, टोकन व भरणा बदलणार नाहीत.",
+                        )
+                      : t(
+                          "Confirm the patient has returned in person and is ready. The original hold deadline remains in force and is not extended.",
+                          "पुष्टि करें कि रोगी प्रत्यक्ष वापस आया और तैयार है। मूल होल्ड समय बढ़ाया नहीं जाएगा।",
+                          "रुग्ण प्रत्यक्ष परत आला व तयार असल्याची खात्री करा. मूळ होल्ड मुदत वाढवली जाणार नाही.",
+                        )}
+                  </p>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={presenceVerified}
+                      disabled={offline}
+                      onChange={(event) => verifyPresence(event.target.checked)}
+                    />
+                    {pending?.kind === "recall"
+                      ? t(
+                          "Patient is physically present and ready now",
+                          "रोगी अभी प्रत्यक्ष उपस्थित और तैयार है",
+                          "रुग्ण आता प्रत्यक्ष हजर व तयार आहे",
+                        )
+                      : t(
+                          "Patient has returned and is ready now",
+                          "रोगी अभी वापस आया और तैयार है",
+                          "रुग्ण आता परत आला व तयार आहे",
+                        )}
+                  </label>
+                  <button onClick={() => dialog.current?.close()}>
+                    {t("Cancel", "रद्द करें", "रद्द करा")}
+                  </button>
+                  <button
+                    className="primary"
+                    disabled={offline || !presenceVerified}
+                    onClick={confirmPresence}
+                  >
+                    {pending?.kind === "recall"
+                      ? t(
+                          "Confirm verified recall",
+                          "सत्यापित पुनर्बुलावा पुष्ट",
+                          "पडताळलेला पुन्हा पुकारा निश्चित करा",
+                        )
+                      : t(
+                          "Confirm return",
+                          "वापसी पुष्ट करें",
+                          "परत येणे निश्चित करा",
+                        )}
+                  </button>
+                </>
               )}
-              <button
-                className="secondary"
-                disabled={offline}
-                onClick={() => confirmHold("defer")}
-              >
-                {request}
-              </button>
             </div>
           </dialog>
         </>

@@ -25,11 +25,15 @@ export function Guide() {
       ),
     ],
     [
-      t("Check in on arrival", "पहुँचने पर चेक इन करें", "पोहोचल्यावर नोंद करा"),
       t(
-        "Check in at reception or use the hospital’s authorized QR scanner. Listen for your token and cabin.",
-        "रिसेप्शन पर चेक इन करें या अस्पताल के अधिकृत QR स्कैनर का उपयोग करें। अपना टोकन और कक्ष सुनें।",
-        "स्वागत कक्षात नोंद करा किंवा रुग्णालयाचा अधिकृत QR स्कॅनर वापरा. तुमचा टोकन क्रमांक आणि कक्ष ऐका.",
+        "Listen for your token",
+        "अपने टोकन का बुलावा सुनें",
+        "तुमच्या टोकनचा पुकारा ऐका",
+      ),
+      t(
+        "Your confirmed booking is already in the queue. When you arrive, you can record arrival at reception or use the hospital’s authorized QR scanner.",
+        "आपकी पुष्ट बुकिंग पहले से कतार में है। पहुँचने पर आप रिसेप्शन या अस्पताल के अधिकृत QR स्कैनर से आगमन दर्ज कर सकते हैं।",
+        "तुमची निश्चित नोंदणी आधीच रांगेत आहे. पोहोचल्यावर स्वागत कक्षात किंवा रुग्णालयाच्या अधिकृत QR स्कॅनरने हजेरी नोंदवू शकता.",
       ),
     ],
   ];

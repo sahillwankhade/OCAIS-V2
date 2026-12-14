@@ -2,7 +2,7 @@
 
 Owner-approved amendment to [MASTER-SPEC-001](../V2_REQUIREMENTS.md), 14 December 2026. Applies to all portals. This contract supersedes earlier pre-attendance booking, unconditional missed-token expiry and documentation-before-handover rules. Existing security, ownership, consent, payment, privacy, clinical and release requirements continue.
 
-**Owner correction in [6D.2.2](PHASE_6D_2_2_HOLD_UNHOLD_VERIFICATION.md).** Direct Hold is available on eligible waiting rows without a preliminary call or missed status. Retain the confirmed appointment and its capacity outside the active queue. Unhold verifies readiness and restores priority. The original screenshots and test counts below describe the 6D.2.1 checkpoint.
+**Owner correction in [6D.2.2](PHASE_6D_2_2_HOLD_UNHOLD_VERIFICATION.md).** Direct Hold is available on eligible waiting rows without a preliminary call or missed status. Retain the confirmed appointment and its capacity outside the active queue. Unhold verifies readiness and restores priority. The original screenshots and test counts below describe the 6D.2.1 checkpoint. [6D.2.3](PHASE_6D_2_3_QUEUE_LIFECYCLE_CLOSURE.md) further closes missed recall, direct queue admission under QUEUE-002, repeated episode and full-queue action agreement.
 
 ## Receptionist walkthrough
 
@@ -36,7 +36,7 @@ Start Break accepts optional preset or custom duration. Omission means indefinit
 
 ### QUEUE-001 and HOLD-001
 
-Authorized Receptionist and Doctor use the same intentional entry command. Verify patient identity, actual arrival, current and next visit IDs, valid call, assignment, cabin, restrictions and expected queue version. In one transaction close the previous operational interval if active, stop its timer, start the next interval and timer, update occupancy, metrics and eligibility, then publish one event. Reject stale competing commands and return the prior result on replay. Manual Finish Consultation closes only the expected active visit. Ordinary arrival, scanning, payment, polling and break expiry never trigger handover. Mandatory short notes remain pending for the Doctor independently of operational completion. No receptionist access to clinical content.
+Authorized Receptionist and Doctor use the same intentional entry command. Verify patient identity, physical cabin entry, current and next visit IDs, outstanding call precedence, assignment, cabin, restrictions and expected queue version. In one transaction record missing actual arrival, close the previous operational interval if active, stop its timer, start the next interval and timer, update occupancy, metrics and eligibility, then publish one event. Reject stale competing commands and return the prior result on replay. Manual Finish Consultation closes only the expected active visit. Ordinary arrival, scanning, payment, polling and break expiry never trigger handover. Mandatory short notes remain pending for the Doctor independently of operational completion. No receptionist access to clinical content.
 
 - A legitimate call starts missed-call grace (five minutes by default, configurable 2–15). For ordinary missed-call handling, wait for grace and confirm absence. Independently, authorized staff may hold a waiting visit directly for confirmed unavailability or patient-requested deferral. Travel alone never establishes absence. Record immutable hold start and deadline 30 minutes later. Other eligible patients continue. Replays, refresh, role change and retries cannot restart that clock. GPS, ETA and app inactivity never establish absence.
 - Verify physical return in the half-open window from hold start up to but excluding deadline. Preserve visit, token, fee, tracking and historical arrival evidence. Keep active and already admitted patients and resolve any valid outstanding call first. Then process verified returns by authoritative verification order with a stable event sequence for ties, before ordinary eligible patients. Payment has no priority. Continue approved controlled recalls without resetting the hold.
@@ -46,26 +46,26 @@ Authorized Receptionist and Doctor use the same intentional entry command. Verif
 
 Estimate a range using actual durations, assignment history, configured fallback, elapsed consultation time, every eligible regular and paid visit, arrivals, holds, ordered returns, delays, break bounds, schedule, capacity, cabin and freshness. Omit diagnoses, medicines and notes. Recompute after meaningful changes. Suppress unreliable countdowns during indefinite pauses or stale data. Never promise an exact call.
 
-For entitled private tracking, offer explicit opt-in location estimation or manual duration. Recommended departure = earlier estimated call boundary − travel duration − patient buffer (default 20 minutes). When already due, give timely leave-now or contact-reception guidance. After check-in show waiting instructions instead. Avoid continuous tracking and redundant provider requests.
+For entitled private tracking, offer explicit opt-in location estimation or manual duration. Recommended departure = earlier estimated call boundary − travel duration − patient buffer (default 20 minutes). When already due, give timely leave-now or contact-reception guidance. After actual arrival is recorded, show waiting instructions instead. Booking alone continues to show travel guidance. Avoid continuous tracking and redundant provider requests.
 
 Notify for confirmation, approach, departure, significant delay, break, resumption, call, hold, approaching hold expiry, verified return, no-show cancellation and absence or hospital disruption. Retain existing milestones and reliable essential delivery. Use in-app and Web Push with approved WhatsApp/SMS fallback for essential events. Respect entitlement, consent, language, minimal disclosure and COST-001. Deduplicate by event, recipient and milestone, suppress obsolete messages and retry essential delivery without cost-driven omission.
 
 ## Delivery and verification
 
-| Phase | Proof required |
-| --- | --- |
-| 7A | Versioned contracts, immutable event times, idempotent commands and independent state dimensions |
-| 7C | Physical attendance and manual alternatives, persistent schedules, overrides, reduced limits and tomorrow's requested/approved leave. Deny self-approval across roles |
-| 7D | Shared directory suppresses absent or stale availability and private reasons |
-| 7E | Race for last place, concurrent reservations, cutoff during checkout, closed hospital despite resume, conversions and release |
-| 7F | Scoped desk commands, verified manual arrival and delayed offline reconciliation |
-| 7G | Simultaneous Doctor and Receptionist entry, duplicate finish, active consultation during break, deadline and manual end |
-| 7H | FIFO returns, live call precedence, boundary races, unfair priority denial, missed grace, outages, ETA calibration and travel changes |
-| 7I | Late capture, no-show, disrupted service, remittance and exceptional correction without duplicate charge |
-| 7J | Deduplicated milestones, essential retries and fallback |
-| 7K | Reconcile operational events, timer intervals and counts without clinical content |
-| 7L | Consistent portal projections, role revocation, reconnect and stale-write denial |
-| 8D | Load and concurrency tests with clock skew, delayed delivery, duplicate transitions, financial reconciliation and timer races |
+| Phase | Proof required                                                                                                                                                        |
+| ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 7A    | Versioned contracts, immutable event times, idempotent commands and independent state dimensions                                                                      |
+| 7C    | Physical attendance and manual alternatives, persistent schedules, overrides, reduced limits and tomorrow's requested/approved leave. Deny self-approval across roles |
+| 7D    | Shared directory suppresses absent or stale availability and private reasons                                                                                          |
+| 7E    | Race for last place, concurrent reservations, cutoff during checkout, closed hospital despite resume, conversions and release                                         |
+| 7F    | Scoped desk commands, verified manual arrival and delayed offline reconciliation                                                                                      |
+| 7G    | Simultaneous Doctor and Receptionist entry, duplicate finish, active consultation during break, deadline and manual end                                               |
+| 7H    | FIFO returns, live call precedence, boundary races, unfair priority denial, missed grace, outages, ETA calibration and travel changes                                 |
+| 7I    | Late capture, no-show, disrupted service, remittance and exceptional correction without duplicate charge                                                              |
+| 7J    | Deduplicated milestones, essential retries and fallback                                                                                                               |
+| 7K    | Reconcile operational events, timer intervals and counts without clinical content                                                                                     |
+| 7L    | Consistent portal projections, role revocation, reconnect and stale-write denial                                                                                      |
+| 8D    | Load and concurrency tests with clock skew, delayed delivery, duplicate transitions, financial reconciliation and timer races                                         |
 
 [Desktop hold](screenshots/6d21/hold.png) · [Mobile break after verified return](screenshots/6d21/break.png)
 

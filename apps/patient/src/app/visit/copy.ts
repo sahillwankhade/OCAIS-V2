@@ -52,9 +52,9 @@ export function visitCopy(locale: Locale) {
     patient: t("For myself", "अपने लिए", "माझ्यासाठी"),
     token: ticket,
     checkIn: t(
-      "Check in at reception or an authorised QR station when you arrive.",
-      "पहुँचने पर रिसेप्शन या अधिकृत QR स्टेशन पर अपनी उपस्थिति दर्ज करें।",
-      "पोहोचल्यावर स्वागत कक्षात किंवा अधिकृत QR केंद्रावर हजेरी नोंदवा.",
+      "A confirmed booking joins the queue immediately. You can record arrival at reception or an authorised QR station when you get there.",
+      "पुष्ट बुकिंग तुरंत कतार में जुड़ती है। पहुँचने पर आप रिसेप्शन या अधिकृत QR स्टेशन पर आगमन दर्ज कर सकते हैं।",
+      "निश्चित नोंदणी लगेच रांगेत येते. पोहोचल्यावर स्वागत कक्षात किंवा अधिकृत QR केंद्रावर हजेरी नोंदवू शकता.",
     ),
     noRefund: t(
       `The ${fee} service fee is non-refundable if you cancel or miss your visit.`,
@@ -85,10 +85,10 @@ export function visitCopy(locale: Locale) {
     waiting: t("Waiting", "प्रतीक्षा में", "प्रतीक्षेत"),
     updatesPaused: t("Updates paused", "अपडेट रुके हैं", "अपडेट थांबले आहेत"),
     arrivalStatus: t("Arrival status", "पहुँच की स्थिति", "हजेरीची स्थिती"),
-    checkInRequired: t(
-      "Check in when you arrive",
-      "पहुँचने पर उपस्थिति दर्ज करें",
-      "पोहोचल्यावर हजेरी नोंदवा",
+    arrivalUnrecorded: t(
+      "Arrival not recorded",
+      "आगमन दर्ज नहीं हुआ",
+      "आगमन नोंदलेले नाही",
     ),
     atLastUpdate: t("At last update", "पिछले अपडेट पर", "शेवटच्या अपडेटवर"),
     departureHeading: t(
