@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import {
   actionReason,
   clock,
+  callDeadline,
   holdDeadline,
   queueProjection,
   type Action,
@@ -16,7 +17,8 @@ export type QueueProps = {
   act: (v: Visit, action: Action) => void;
 };
 
-export function Cabin({ visits, shift, now, disabled, act }: QueueProps) {
+export function Cabin(props: QueueProps) {
+  const { visits, shift, now, disabled, act } = props;
   const { current, next } = queueProjection(visits, shift.name);
   const { t, cabin } = useLabels();
   return (
@@ -70,7 +72,7 @@ export function Cabin({ visits, shift, now, disabled, act }: QueueProps) {
                   "बुलावा · प्रतीक्षा तक",
                   "पुकारा · प्रतीक्षा पर्यंत",
                 )}{" "}
-                {clock(next.called! + 5)}
+                {clock(callDeadline(next))}
               </strong>
             )}
             <div className="row">
@@ -87,6 +89,8 @@ export function Cabin({ visits, shift, now, disabled, act }: QueueProps) {
               >
                 {t("Mark next in", "अगले का प्रवेश", "पुढील प्रवेश")} · {next.token}
               </button>
+              {actionReason(visits, next.id, "hold", now, shift.blocked) ===
+                "allowed" && <DoctorQueue {...props} shortcut={next} />}
               {next.state === "waiting" && (
                 <button
                   disabled={
@@ -120,7 +124,14 @@ export function Cabin({ visits, shift, now, disabled, act }: QueueProps) {
   );
 }
 
-export function DoctorQueue({ visits, shift, now, disabled, act }: QueueProps) {
+export function DoctorQueue({
+  visits,
+  shift,
+  now,
+  disabled,
+  act,
+  shortcut,
+}: QueueProps & { shortcut?: Visit }) {
   const { t, states, token } = useLabels();
   const { ready, called, held, missed } = queueProjection(visits, shift.name);
   const [pending, set] = useState<{
@@ -156,85 +167,109 @@ export function DoctorQueue({ visits, shift, now, disabled, act }: QueueProps) {
     [states.missed, missed],
   ];
   return (
-    <div className="stack">
-      {groups.map(([name, rows]) => (
-        <section className="panel stack" key={name}>
-          <h2>
-            {name} · {rows.filter((v) => v.state !== "cancelled").length}
-          </h2>
-          {rows.map((v) => {
-            const deadline = holdDeadline(v);
-            const allowed = (action: Action) =>
-              actionReason(visits, v.id, action, now, shift.blocked) ===
-              "allowed";
-            return (
-              <div className="doctor-line" key={v.id} data-token={v.token}>
-                <div>
-                  <strong>
-                    {token} {v.token} · {v.person.name}
-                  </strong>
-                  {v.state === "called"
-                    ? states.called + " · " + (v.called! + 5 - now) + " " + min
-                    : v.state === "waiting" && v.returned !== undefined
-                      ? t(
-                          "Verified return · priority",
-                          "सत्यापित वापसी · प्राथमिकता",
-                          "परत आल्याची खात्री · प्राधान्य",
-                        )
-                      : states[v.state]}
-                  {deadline !== undefined && (
-                    <small>
-                      {t("Hold deadline", "होल्ड सीमा", "होल्ड मुदत")} ·{" "}
-                      {clock(deadline)} ·{" "}
-                      {now < deadline
-                        ? deadline - now + " " + min
-                        : v.state === "cancelled"
-                          ? t("No-show", "अनुपस्थित", "गैरहजर")
-                          : t(
-                              "Expired · review required",
-                              "समाप्त · समीक्षा आवश्यक",
-                              "मुदत संपली · पुनरावलोकन आवश्यक",
-                            )}
-                    </small>
-                  )}
+    <>
+      {shortcut ? (
+        <button disabled={disabled} onClick={() => open(shortcut, "hold")}>
+          {hold}
+        </button>
+      ) : (
+        groups.map(([name, rows]) => (
+          <section className="panel stack" key={name}>
+            <h2>
+              {name} · {rows.filter((v) => v.state !== "cancelled").length}
+            </h2>
+            {rows.map((v) => {
+              const deadline = holdDeadline(v);
+              const allowed = (action: Action) =>
+                actionReason(visits, v.id, action, now, shift.blocked) ===
+                "allowed";
+              return (
+                <div className="doctor-line" key={v.id} data-token={v.token}>
+                  <div>
+                    <strong>
+                      {token} {v.token} · {v.person.name}
+                    </strong>
+                    {v.state === "called"
+                      ? states.called +
+                        " · " +
+                        (callDeadline(v) - now) +
+                        " " +
+                        min
+                      : v.state === "waiting" && v.returned !== undefined
+                        ? t(
+                            "Verified return · priority",
+                            "सत्यापित वापसी · प्राथमिकता",
+                            "परत आल्याची खात्री · प्राधान्य",
+                          )
+                        : states[v.state]}
+                    {deadline !== undefined &&
+                      v.state === "waiting" &&
+                      now >= deadline && (
+                        <small>
+                          {t(
+                            "New hold requires authorized review. Contact administration.",
+                            "नए होल्ड के लिए प्रशासन से समीक्षा कराएँ।",
+                            "नवीन होल्डसाठी प्रशासनाकडून पुनरावलोकन घ्या.",
+                          )}
+                        </small>
+                      )}
+                    {deadline !== undefined && v.state !== "waiting" && (
+                      <small>
+                        {t("Hold deadline", "होल्ड सीमा", "होल्ड मुदत")} ·{" "}
+                        {clock(deadline)} ·{" "}
+                        {now < deadline
+                          ? deadline - now + " " + min
+                          : v.state === "cancelled"
+                            ? t("No-show", "अनुपस्थित", "गैरहजर")
+                            : t(
+                                "Expired · review required",
+                                "समाप्त · समीक्षा आवश्यक",
+                                "मुदत संपली · पुनरावलोकन आवश्यक",
+                              )}
+                      </small>
+                    )}
+                  </div>
+                  <div className="row">
+                    {allowed("hold") && (
+                      <button
+                        disabled={disabled}
+                        onClick={() => open(v, "hold")}
+                      >
+                        {hold}
+                      </button>
+                    )}
+                    {allowed("return") && (
+                      <button
+                        disabled={disabled}
+                        onClick={() => open(v, "return")}
+                      >
+                        {unhold} · {v.token}
+                      </button>
+                    )}
+                    {allowed("recall") && (
+                      <button
+                        disabled={disabled}
+                        onClick={() => open(v, "recall")}
+                      >
+                        {recall} · {v.token}
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <div className="row">
-                  {allowed("hold") && (
-                    <button disabled={disabled} onClick={() => open(v, "hold")}>
-                      {hold}
-                    </button>
-                  )}
-                  {allowed("return") && (
-                    <button
-                      disabled={disabled}
-                      onClick={() => open(v, "return")}
-                    >
-                      {unhold} · {v.token}
-                    </button>
-                  )}
-                  {allowed("recall") && (
-                    <button
-                      disabled={disabled}
-                      onClick={() => open(v, "recall")}
-                    >
-                      {recall} · {v.token}
-                    </button>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </section>
-      ))}
+              );
+            })}
+          </section>
+        ))
+      )}
       <dialog
         className="upi"
         ref={dialog}
-        aria-labelledby="verify-title"
+        aria-labelledby={shortcut ? "shortcut-title" : "verify-title"}
         onClose={() => set(undefined)}
       >
         {pending && (
           <div className="stack">
-            <h2 id="verify-title">
+            <h2 id={shortcut ? "shortcut-title" : "verify-title"}>
               {labels[pending.action]} · {pending.visit.token} ·{" "}
               {pending.visit.person.name}
             </h2>
@@ -278,6 +313,6 @@ export function DoctorQueue({ visits, shift, now, disabled, act }: QueueProps) {
           </div>
         )}
       </dialog>
-    </div>
+    </>
   );
 }

@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
 import type { Facility } from "./overview";
 import { seed, useLabels, type Visit } from "./visits";
-import { clock, expire, queueProjection, type Action } from "./operations";
+import {
+  clock,
+  advanceQueue,
+  callDeadline,
+  queueProjection,
+  type Action,
+} from "./operations";
 import {
   doctorShift,
   doctorAction,
@@ -66,6 +72,11 @@ export function DoctorWorkspace({
   const shift = doctorShift(doctor, visits, now, scenario, stopped, pause);
   const { current, counts, called } = queueProjection(visits, doctor.name);
   const disabled = offline || shift.unavailable;
+  const lastKnown = t(
+    "Last known · read only",
+    "अंतिम जानकारी · केवल देखें",
+    "शेवटची माहिती · फक्त पाहा",
+  );
   const inaccessible = ["inactive", "unverified"].includes(scenario);
   const specialty =
     doctor.specialty === 0
@@ -101,10 +112,12 @@ export function DoctorWorkspace({
       if (pause.duration && now + n >= pause.start + pause.duration)
         setPause(undefined);
     }
-    update((list) => expire(list, now + n));
+    const paused =
+      shift.reason === "timed" ? shift.breakLeft : shift.blocked ? n : 0;
+    update((list) => advanceQueue(list, now, n, () => paused));
     tick(now + n);
     const missed = called.find(
-      (v) => v.called !== undefined && v.called + 5 <= now + n,
+      (v) => v.called !== undefined && callDeadline(v) + paused <= now + n,
     );
     notify(missed ? { token: missed.token, action: "miss" } : undefined);
   }
@@ -188,8 +201,13 @@ export function DoctorWorkspace({
             {doctor.name} · {specialty} · {cabin} {doctor.cabin}
           </strong>
           <small>
-            {facility.name} · {inaccessible ? reasons[scenario] : attendance} ·{" "}
-            {clock(now)} IST
+            {facility.name} ·{" "}
+            {inaccessible
+              ? reasons[scenario]
+              : disabled
+                ? lastKnown
+                : attendance}{" "}
+            · {clock(now)} IST
           </small>
         </div>
         <div className="row">
@@ -263,7 +281,8 @@ export function DoctorWorkspace({
             <div className="panel doctor-line">
               <div>
                 <strong>
-                  {t("Bookings", "बुकिंग", "नोंदणी")} · {reasons[shift.booking]}{" "}
+                  {t("Bookings", "बुकिंग", "नोंदणी")} ·{" "}
+                  {disabled ? lastKnown : reasons[shift.booking]}{" "}
                   {stopped &&
                     shift.booking !== "stopped" &&
                     " · " + reasons.stopped}
@@ -313,11 +332,13 @@ export function DoctorWorkspace({
               <div className="doctor-line" role="status">
                 <strong className={shift.blocked ? "exception" : "accepting"}>
                   {t("Admissions", "प्रवेश", "प्रवेश")} ·{" "}
-                  {queued
-                    ? t("Break scheduled", "विराम तय", "विश्रांती नियोजित")
-                    : shift.blocked || scenario === "delay"
-                      ? reasons[shift.reason]
-                      : reasons.open}
+                  {disabled
+                    ? lastKnown
+                    : queued
+                      ? t("Break scheduled", "विराम तय", "विश्रांती नियोजित")
+                      : shift.blocked || scenario === "delay"
+                        ? reasons[shift.reason]
+                        : reasons.open}
                 </strong>
                 {feedback && (
                   <span>
@@ -385,17 +406,17 @@ export function DoctorWorkspace({
                   )}
                   {page === "assigned" ? (
                     <>
-                      {called[0]?.called !== undefined && (
+                      {!shift.blocked && called[0]?.called !== undefined && (
                         <button
                           disabled={disabled}
-                          onClick={() => advance(called[0].called! + 5 - now)}
+                          onClick={() => advance(callDeadline(called[0]) - now)}
                         >
                           {t(
                             "Advance sample clock to grace end and mark missed",
                             "नमूना समय प्रतीक्षा के अंत तक बढ़ाएँ और बारी छूटी दर्ज करें",
                             "नमुना वेळ प्रतीक्षा संपेपर्यंत वाढवा व क्रम चुकला नोंदवा",
                           )}{" "}
-                          · {clock(called[0].called + 5)}
+                          · {clock(callDeadline(called[0]))}
                         </button>
                       )}
                       <DoctorQueue {...props} />

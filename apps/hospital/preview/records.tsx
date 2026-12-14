@@ -1,4 +1,5 @@
 import {
+  callDeadline,
   actionReason,
   clock,
   canHold,
@@ -1031,15 +1032,15 @@ export function Records({
                           )}
                         {v.state === "called" &&
                           v.called !== undefined &&
-                          now < v.called + 5 && (
+                          now < callDeadline(v) && (
                             <small>
                               {t("Grace until", "प्रतीक्षा तक", "प्रतीक्षा पर्यंत")}{" "}
-                              {clock(v.called + 5)}
+                              {clock(callDeadline(v))}
                             </small>
                           )}
                         {v.state === "called" &&
                           v.called !== undefined &&
-                          now >= v.called + 5 && (
+                          now >= callDeadline(v) && (
                             <button onClick={() => act(v.id, "miss")}>
                               {t(
                                 "Mark missed",

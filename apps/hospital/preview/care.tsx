@@ -3,6 +3,7 @@ import { clock } from "./operations";
 import { useLabels, type Visit } from "./visits";
 
 export type RecordEntry = {
+  draft?: string;
   text?: string;
   final?: boolean;
   history?: string[];
@@ -82,8 +83,10 @@ export function Editor({
   disabled: boolean;
 }) {
   const { t, token } = useLabels();
-  const [value, edit] = useState(entry.text ?? "");
-  const [correction, correct] = useState(false);
+  const [value, edit] = useState(entry.draft ?? entry.text ?? "");
+  const [correction, correct] = useState(
+    Boolean(entry.final && entry.draft !== undefined),
+  );
   const [date, pick] = useState(entry.date ?? "");
   const [reminder, prefer] = useState(entry.reminder ?? false);
   const changed = value.trim() !== entry.text;
@@ -129,7 +132,10 @@ export function Editor({
               maxLength={300}
               value={value}
               disabled={disabled}
-              onChange={(e) => edit(e.target.value)}
+              onChange={(e) => {
+                edit(e.target.value);
+                save({ draft: e.target.value });
+              }}
             />
           </label>
           <div className="row">
@@ -138,6 +144,7 @@ export function Editor({
               onClick={() => {
                 save({
                   text: value.trim(),
+                  draft: undefined,
                   ...(correction && entry.text
                     ? { history: [...(entry.history ?? []), entry.text] }
                     : {}),
@@ -154,6 +161,7 @@ export function Editor({
                 onClick={() => {
                   correct(false);
                   edit(entry.text ?? "");
+                  save({ draft: undefined });
                 }}
               >
                 {t("Cancel", "रद्द करें", "रद्द करा")}

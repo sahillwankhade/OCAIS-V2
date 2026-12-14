@@ -2,7 +2,7 @@ import {
   status,
   transition,
   actionReason,
-  expire,
+  advanceQueue,
   useReasons,
   type Conditions,
   type Action,
@@ -123,7 +123,16 @@ export function Reception({
   }
   function advance(minutes: number) {
     if (offline) return;
-    setVisits((list) => expire(list, now + minutes));
+    setVisits((list) =>
+      advanceQueue(list, now, minutes, (name) => {
+        const doc = doctors.find((x) => x.name === name);
+        return doc?.blocked
+          ? doc.reason === "timed"
+            ? doc.breakLeft
+            : minutes
+          : 0;
+      }),
+    );
     setNow(now + minutes);
   }
   function act(id: string, action: Action) {

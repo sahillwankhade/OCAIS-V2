@@ -274,3 +274,54 @@ test("keyboard dismissal, custom break and reversed returns at double text", asy
   await expect(button(p, "Verify & recall · 043")).toBeEnabled();
   await expect(pair(p)).toHaveText(["—", "045"]);
 });
+test("cabin shortcuts, draft isolation and last known state", async ({
+  page: p,
+  context,
+}) => {
+  await p.goto(desk);
+  await button(p, "Hold").click();
+  await button(p, "Cancel").click();
+  await route(p, "consultation");
+  await p.locator("textarea").fill("Private draft");
+  await button(p, "Hold").click();
+  await button(p, "Verified absence").click();
+  await button(p, "Mark next in · 045").click();
+  await expect(p.locator("textarea")).toHaveValue("");
+  await route(p, "assigned");
+  await button(p, "Unhold · 043").click();
+  await button(p, "Confirm present and ready").click();
+  await button(p, "+30 min").click();
+  await expect(p.locator('[data-token="043"]')).not.toContainText("Expired");
+  await route(p, "consultation");
+  await button(p, "Review · 042").click();
+  await expect(p.locator("textarea")).toHaveValue("Private draft");
+  await context.setOffline(true);
+  await expect(p.locator(".doctor")).toContainText("Last known");
+  await expect(button(p, "Finish Consultation")).toBeDisabled();
+  await context.setOffline(false);
+  await scenario(p).selectOption("stale");
+  await expect(p.locator(".doctor")).toContainText("Last known");
+});
+test("hospital pauses preserve outstanding call grace", async ({ page: p }) => {
+  for (const reason of ["absent", "closed", "10", ""]) {
+    await p.goto(desk + "&test=" + reason + "#assigned");
+    await button(p, "Call patient").click();
+    await button(p, "+1 min").click();
+    if (["absent", "closed"].includes(reason))
+      await scenario(p).selectOption(reason);
+    else {
+      await button(p, "Start break").click();
+      await p.getByLabel("Break duration").selectOption(reason);
+      await button(p, "Confirm break").click();
+      await button(p, "Finish Consultation").click();
+    }
+    await button(p, "+5 min").click();
+    await expect(p.locator('[data-token="043"]')).toContainText("Called");
+    if (["absent", "closed"].includes(reason))
+      await scenario(p).selectOption("open");
+    else await button(p, "End break").click();
+    await expect(p.locator('[data-token="043"]')).toContainText("4 min");
+    await button(p, "+5 min").click();
+    await expect(button(p, "Verify & recall · 043")).toBeEnabled();
+  }
+});

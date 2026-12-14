@@ -32,6 +32,8 @@ export type Visit = {
   recalls?: number;
   review?: boolean;
   called?: number;
+  gracePaused?: number;
+  callHistory?: number[];
   started?: number;
   elapsed?: number;
   method: "regular" | "cash" | "upi";

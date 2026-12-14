@@ -117,7 +117,7 @@ export function canHold(v: Visit, now: number) {
   return (
     v.state === "waiting" ||
     v.state === "missed" ||
-    (v.state === "called" && v.called !== undefined && now >= v.called + 5)
+    (v.state === "called" && v.called !== undefined && now >= callDeadline(v))
   );
 }
 export function order(a: Visit, b: Visit) {
@@ -204,7 +204,7 @@ export function actionReason(
   if (action === "miss") {
     if (row.state !== "called" || row.called === undefined)
       return "invalid-state";
-    return now >= row.called + 5 ? "allowed" : "grace-active";
+    return now >= callDeadline(row) ? "allowed" : "grace-active";
   }
   if (action === "return") {
     if (row.state !== "held" || row.hold === undefined) return "invalid-state";
@@ -297,7 +297,15 @@ export function transition(
     );
   if (action === "call" && isNext && !blocked && row.state === "waiting")
     return list.map((v) =>
-      v === row ? { ...v, state: "called", called: now } : v,
+      v === row
+        ? {
+            ...v,
+            state: "called",
+            called: now,
+            gracePaused: 0,
+            callHistory: [...(v.callHistory ?? []), now],
+          }
+        : v,
     );
   if ((action === "hold" || action === "defer") && canHold(row, now)) {
     const review = action === "defer" || (row.state === "waiting" && !isNext);
@@ -337,9 +345,29 @@ export function transition(
     );
   return list;
 }
+export const callDeadline = (v: Visit) =>
+  (v.called ?? 0) + 5 + (v.gracePaused ?? 0);
+
+export function advanceQueue(
+  list: Visit[],
+  now: number,
+  minutes: number,
+  paused: (doctor: string) => number,
+) {
+  return expire(
+    list.map((v) => {
+      if (v.state !== "called") return v;
+      const duration = Math.min(minutes, Math.max(0, paused(v.doctor)));
+      return duration
+        ? { ...v, gracePaused: (v.gracePaused ?? 0) + duration }
+        : v;
+    }),
+    now + minutes,
+  );
+}
 export function expire(list: Visit[], now: number): Visit[] {
   return list.map((v) =>
-    v.state === "called" && v.called !== undefined && now >= v.called + 5
+    v.state === "called" && v.called !== undefined && now >= callDeadline(v)
       ? { ...v, state: "missed", arrived: false }
       : v.hold !== undefined &&
           now >= v.hold + 30 &&
