@@ -128,4 +128,4 @@ This is an in-memory preview. A refresh reconstructs the fixture. There is no du
 | 7L    | Broadcast consistent projections and reject stale/offline commands                                                                                      |
 | 8D    | Race duplicate actions, simultaneous entry, deadline/return boundary, role revocation and financial reconciliation                                      |
 
-B01–B10 and all production release gates remain in force. Owner approval is required before Phase 6D.3.
+B01–B10 and all production release gates remain in force. Owner accepted this checkpoint at `3fe917c` and authorized [Phase 6D.3](PHASE_6D_3_DOCTOR_IMPLEMENTATION.md). [Current Receptionist evidence](PHASE_6D_3_VERIFICATION.md#current-evidence) reflects QUEUE-002.
