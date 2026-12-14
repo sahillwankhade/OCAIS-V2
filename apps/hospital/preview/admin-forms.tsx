@@ -2,9 +2,9 @@ import { useState } from "react";
 import { clock } from "./operations";
 import { useLabels } from "./visits";
 import {
+  initialSchedule,
   conflict,
   effective,
-  initialSchedule,
   minutes,
   today,
   type Member,
@@ -37,18 +37,22 @@ export function Days({ value }: { value: string }) {
 }
 export function ScheduleForm({
   member: m,
+  demand,
+  changed,
   settings,
   save,
   rooms,
   members,
   busy,
-}: AdminProps & { member: Member }) {
+}: AdminProps & { member: Member; demand: number; changed: () => void }) {
   const { t, cabin } = useLabels(),
     s = m.schedule;
   const [error, warn] = useState("");
   const policy = effective(settings, s);
+  const [proposed, preview] = useState(policy.limit);
   return (
     <form
+      onChange={changed}
       className="panel stack"
       onSubmit={(e) => {
         e.preventDefault();
@@ -156,6 +160,7 @@ export function ScheduleForm({
             name="limit"
             type="number"
             min="1"
+            onChange={(e) => preview(Number(e.target.value) || settings.limit)}
             defaultValue={s.limit}
             placeholder={String(settings.limit)}
           />
@@ -175,6 +180,15 @@ export function ScheduleForm({
           />
         </label>
       </div>
+      {proposed < demand && (
+        <p className="exception">
+          {t(
+            "Below existing demand. New bookings will stop. Existing visits stay.",
+            "मौजूदा मांग से कम। नई बुकिंग बंद होगी। पुराने दौरे बने रहेंगे।",
+            "मागणीपेक्षा कमी. नवीन नोंदणी थांबेल. आधीच्या भेटी कायम राहतील.",
+          )}
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
       <div className="row">
         <button className="primary">
@@ -200,12 +214,14 @@ export function ScheduleForm({
   );
 }
 export function Settings({
+  setup,
   settings,
   apply,
   name,
   draft,
   submit,
 }: {
+  setup: boolean;
   settings: AdminProps["settings"];
   apply: (s: AdminProps["settings"]) => void;
   name: string;
@@ -357,11 +373,17 @@ export function Settings({
           {name} · {t("Hospital profile", "अस्पताल प्रोफ़ाइल", "रुग्णालय परिचय")}
         </h2>
         <p>
-          {t(
-            "Verified branch · Licence and representative reviewed",
-            "सत्यापित शाखा · लाइसेंस व प्रतिनिधि जाँचे",
-            "पडताळलेली शाखा · परवाना व प्रतिनिधी तपासले",
-          )}
+          {setup
+            ? t(
+                "Setup · platform verification pending",
+                "स्थापना · मंच सत्यापन लंबित",
+                "स्थापना · मंच पडताळणी प्रलंबित",
+              )
+            : t(
+                "Verified branch · Licence and representative reviewed",
+                "सत्यापित शाखा · लाइसेंस व प्रतिनिधि जाँचे",
+                "पडताळलेली शाखा · परवाना व प्रतिनिधी तपासले",
+              )}
         </p>
         <details>
           <summary>
@@ -650,9 +672,9 @@ export function Staff({
       {members.map((m) => (
         <section className="panel stack" key={m.id}>
           <div className="admin-line">
-            <strong>
+            <h2 id={"staff-" + m.id}>
               {m.name} · {m.id} · {roles[m.role]}
-            </strong>
+            </h2>
             <span>
               {m.verified
                 ? m.active
@@ -699,6 +721,60 @@ export function Staff({
                       "अनुभव व भाषा आवश्यक",
                     )}
               </small>
+              <details>
+                <summary>
+                  {t("Professional profile", "पेशेवर विवरण", "व्यावसायिक माहिती")}
+                </summary>
+                {m.verified ? (
+                  <p>
+                    {m.experience} {t("years", "वर्ष", "वर्षे")} · {m.languages} ·{" "}
+                    {t("Approved evidence", "स्वीकृत प्रमाण", "मंजूर पुरावा")}
+                  </p>
+                ) : (
+                  <form
+                    className="stack"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const d = new FormData(e.currentTarget);
+                      save(
+                        {
+                          ...m,
+                          experience: String(d.get("experience")),
+                          languages: String(d.get("languages")).trim(),
+                        },
+                        t("Profile submitted", "विवरण जमा", "माहिती सादर"),
+                      );
+                    }}
+                  >
+                    <label>
+                      {t("Experience (years)", "अनुभव (वर्ष)", "अनुभव (वर्षे)")}
+                      <input
+                        type="number"
+                        min="0"
+                        name="experience"
+                        defaultValue={m.experience}
+                        required
+                      />
+                    </label>
+                    <label>
+                      {t(
+                        "Consultation languages",
+                        "परामर्श की भाषाएँ",
+                        "तपासणीच्या भाषा",
+                      )}
+                      <input
+                        name="languages"
+                        defaultValue={m.languages}
+                        required
+                        pattern=".*\S.*"
+                      />
+                    </label>
+                    <button>
+                      {t("Submit profile", "विवरण जमा करें", "माहिती सादर करा")}
+                    </button>
+                  </form>
+                )}
+              </details>
             </>
           )}
           <div className="row">
@@ -734,6 +810,17 @@ export function Staff({
               </small>
             )}
             <button
+              aria-label={
+                (m.requested
+                  ? t("Review pending", "समीक्षा लंबित", "पुनरावलोकन प्रलंबित")
+                  : t(
+                      "Request role review",
+                      "भूमिका समीक्षा माँगें",
+                      "भूमिका पुनरावलोकन मागा",
+                    )) +
+                " · " +
+                m.id
+              }
               disabled={m.requested}
               onClick={() =>
                 save(

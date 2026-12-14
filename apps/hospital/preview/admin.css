@@ -1,0 +1,119 @@
+.administrator {
+  container: admin / inline-size;
+  font-size: 0.94rem;
+  overflow-wrap: anywhere;
+}
+.administrator .panel,
+.administrator .metrics div {
+  padding: 12px;
+  box-shadow: none;
+}
+.administrator .stack,
+.hospital .administrator {
+  gap: 12px;
+}
+.hospital .administrator fieldset.admin-body,
+.administrator .days {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.administrator .admin-grid,
+.admin-table {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.admin-table {
+  grid-template-columns: 1.25fr 1fr 1fr 1fr;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.admin-table b {
+  font-size: 1.15em;
+  font-variant-numeric: tabular-nums;
+}
+.administrator :is(small, strong) {
+  display: block;
+}
+.administrator small {
+  color: var(--ink-muted);
+  font-size: 0.91em;
+}
+.administrator .wide {
+  grid-column: 1/-1;
+}
+.administrator .row,
+.admin-line,
+.administrator .days {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.admin-line {
+  justify-content: space-between;
+}
+.administrator .row:has(input:not([type="checkbox"])) {
+  align-items: end;
+}
+.administrator label:not(.row) {
+  display: grid;
+  gap: 5px;
+}
+.administrator :is(a, summary, label:has(input[type="checkbox"])) {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 6px;
+  cursor: pointer;
+}
+.administrator summary {
+  display: list-item;
+  line-height: 2;
+}
+.administrator :is(input:not([type="checkbox"]), select, button) {
+  width: 100%;
+  min-height: 44px;
+  max-width: 100%;
+  min-width: 0;
+}
+.hospital .administrator button {
+  width: fit-content;
+  white-space: normal;
+}
+.administrator dd {
+  margin: 0;
+  font-weight: 650;
+}
+.administrator .notice {
+  padding: 12px;
+  background: #e5f2ea;
+  color: #174936;
+  border-radius: 10px;
+}
+.administrator [role="alert"] {
+  color: #852b14;
+}
+.administrator .admin-grid a {
+  background: #f0f5f1;
+  border-radius: 8px;
+  padding: 10px;
+}
+.administrator :focus-visible {
+  outline: 3px solid #2865a1;
+  outline-offset: 2px;
+}
+@container admin (width < 46rem) {
+  .admin-table {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container admin (width < 19rem) {
+  .admin-table {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

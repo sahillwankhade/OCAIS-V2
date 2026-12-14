@@ -82,6 +82,7 @@ export function doctorShift(
     blocked,
     unavailable,
     breakLeft,
+    average,
     estimate,
     active,
   };

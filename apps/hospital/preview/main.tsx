@@ -8,7 +8,8 @@ import { Reception } from "./reception";
 import "./reception.css";
 import "./doctor.css";
 import { DoctorWorkspace } from "./doctor";
-import { Overview, facilities } from "./overview";
+import { Administrator } from "./admin";
+import { facilities } from "./overview";
 
 function selection() {
   const params = new URLSearchParams(location.search);
@@ -40,7 +41,7 @@ function Preview() {
   }, []);
   const facility = facilities[site];
   const collector = role === "receptionist" && facility.collector;
-  const staff = role === "doctor" ? facility.doctors[0].name : facility[role];
+  const sample = new URLSearchParams(location.search);
   function change(key: string, value: string) {
     const params = new URLSearchParams({ role, site });
     params.set(key, value);
@@ -102,26 +103,27 @@ function Preview() {
           </div>
         }
       >
-        {role === "receptionist" ? (
-          (page: string) => (
-            <Reception page={page} facility={facility} offline={offline} />
-          )
-        ) : role === "doctor" ? (
-          (page: string) => (
-            <DoctorWorkspace
-              page={page}
-              facility={facility}
-              offline={offline}
-            />
-          )
-        ) : (
-          <Overview
-            role={role}
-            facility={facility}
-            staff={staff}
-            collector={collector}
-          />
-        )}
+        {role === "receptionist"
+          ? (page: string) => (
+              <Reception page={page} facility={facility} offline={offline} />
+            )
+          : role === "doctor"
+            ? (page: string) => (
+                <DoctorWorkspace
+                  page={page}
+                  facility={facility}
+                  offline={offline}
+                />
+              )
+            : (page: string) => (
+                <Administrator
+                  page={page}
+                  facility={facility}
+                  offline={offline}
+                  finance={site === "a" && sample.get("sample") === "finance"}
+                  setup={sample.get("sample") === "setup"}
+                />
+              )}
       </Workspace>
     </div>
   );
