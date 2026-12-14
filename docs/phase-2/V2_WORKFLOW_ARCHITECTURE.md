@@ -4,6 +4,12 @@
 
 [Phase 6D.2.1](../phase-6/PHASE_6D_2_1_SMART_OPERATIONS.md) governs conflicting legacy flows below. Keep hospital, attendance, booking eligibility, consultation admission, break, leave, appointment, arrival, hold, queue position, payment, tracking and documentation independent. Derive decisions centrally. Only a verified intentional entry can atomically finish the preceding operational interval and start another. Manual finish starts no new interval. Emit a versioned event once. A five-minute default checkout, missed-call grace and thirty-minute hold use separate clocks and guards. Invalidate stale decisions and reconcile delayed verified returns before cancellation.
 
+### HOLD-001 · direct hold and return
+
+[6D.2.2](../phase-6/PHASE_6D_2_2_HOLD_UNHOLD_VERIFICATION.md) supersedes a mandatory miss before manual Hold. An eligible waiting appointment can enter held state with actor, confirmed reason, start, immutable deadline and version. It remains valid and allocated outside the active queue. A timely verified Unhold restores waiting with an authoritative return sequence. Maintain a single outstanding call. Called means invited with an unresolved claim on the next turn. Admitted means accepted for entry and protected from displacement. Consulting means the operational timer and occupancy are active. The sample commits admission and consultation start together on Confirm entry.
+
+Priority is existing consultation and admitted entry, valid unresolved call, verified returns in event order, then ordinary eligible patients. Neither Hold nor Unhold ends a consultation. Reject concurrent stale writes. At deadline reconcile earlier verified evidence before once-only cancellation or protected review. Preserve ordinary call grace separately.
+
 ## Overview
 
 Complete workflow architecture for OCAIS V2, documenting all business processes with state machines, transaction boundaries, and failure handling.

@@ -169,7 +169,8 @@ The [6D.2.1 amendment](../phase-6/PHASE_6D_2_1_SMART_OPERATIONS.md) supersedes b
 | Persistent hours, limits, reserve, schedules, cutoff and overrides | Authorized Hospital Administrator |
 | Stop or resume booking, break and future leave request | Verified Doctor on own assignment |
 | Formal leave decision | Independent authorized approver. Reject the requester across identities and role switches. Restrict leave reasons |
-| Intentional eligible entry, manual operational finish, authorized hold and verified return | Assigned Doctor or scoped Receptionist within one active hospital. No arbitrary skip or clinical access |
+| Intentional eligible entry, manual operational finish, direct Hold with confirmed reason and Unhold after physical return | Assigned Doctor or scoped Receptionist within the authorized hospital and assignment. No arbitrary skip or clinical access |
+| Held list and reason | Only authorized operational staff in that scope. Reject cross-tenant, unassigned, admitted, consulting, final, duplicate and stale transitions. No implied financial authority |
 | Clinical note completion | Treating Doctor only under existing clinical policy |
 | Deadline expiry, capacity and no-show transaction | Authoritative service after safeguards. No implied refund, financial approval or cash grant |
 | Entitled private guidance | Verified owner or authorized beneficiary context under applicable consent |

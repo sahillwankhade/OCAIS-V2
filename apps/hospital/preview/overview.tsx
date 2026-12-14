@@ -88,6 +88,7 @@ export function Overview({
   staff,
   collector,
   availability,
+  held = 0,
   cashCount = 0,
   activity = 0,
 }: {
@@ -96,6 +97,7 @@ export function Overview({
   staff: string;
   collector: boolean;
   availability?: { open: boolean; label: string }[];
+  held?: number;
   cashCount?: number;
   activity?: number;
 }) {
@@ -134,7 +136,7 @@ export function Overview({
     : [
         [
           say("Today’s visits", "आज की मुलाकातें", "आजच्या भेटी"),
-          sum("completed") + active + sum("waiting"),
+          sum("completed") + active + sum("waiting") + held,
         ],
         [waiting, sum("waiting")],
         desk
@@ -348,7 +350,8 @@ export function Overview({
               <p>
                 {say("In consultation", "परामर्श जारी", "तपासणी सुरू")}{" "}
                 <b>{active}</b> · {say("Completed", "पूर्ण", "पूर्ण")}{" "}
-                <b>{sum("completed")}</b>
+                <b>{sum("completed")}</b> ·{" "}
+                {say("On Hold", "होल्ड पर", "होल्डवर")} <b>{held}</b>
               </p>
               <a className="action secondary" href="#activity">
                 {say("My activity", "मेरे कार्य", "माझे काम")} · {activity}

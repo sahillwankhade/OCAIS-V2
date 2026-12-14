@@ -55,7 +55,8 @@ export function status(
     (v) => v.doctor === d.name && v.state !== "cancelled",
   );
   const current = list.find((v) => v.state === "consulting");
-  const waiting = list.filter((v) => active(v) && v !== current);
+  const waiting = list.filter(inQueue);
+  const held = list.filter((v) => v.state === "held").length;
   const reason = closed
     ? "closed"
     : d.paused
@@ -88,7 +89,9 @@ export function status(
     scenario: closed ? "closed" : stopped ? "stopped" : reason,
     current: current?.token ?? null,
     minutes: current ? now - (current.started ?? 0) : 0,
+    held,
     waiting: waiting.length,
+    estimate: waiting.length * 5 + (reason === "delay" ? 15 : breakLeft),
     arrived: waiting.filter((v) => v.arrived).length,
     completed: list.filter((v) => v.state === "completed").length,
     reason,
@@ -101,6 +104,17 @@ export function status(
   };
 }
 export type DeskDoctor = ReturnType<typeof status>;
+export const inQueue = (v: Visit) =>
+  active(v) && v.state !== "consulting" && v.state !== "held";
+export function canHold(v: Visit, now: number) {
+  return (
+    v.hold === undefined &&
+    (v.state === "waiting" ||
+      v.state === "booked" ||
+      v.state === "missed" ||
+      (v.state === "called" && v.called !== undefined && now >= v.called + 5))
+  );
+}
 export function order(a: Visit, b: Visit) {
   const rank = (v: Visit) =>
     v.state === "consulting"
@@ -117,7 +131,7 @@ export function nextVisit(list: Visit[]) {
     .filter((v) => v.state === "called" || (v.state === "waiting" && v.arrived))
     .sort(order)[0];
 }
-export type Action = "enter" | "finish" | "hold" | "return" | "call";
+export type Action = "enter" | "finish" | "hold" | "defer" | "return" | "call";
 export function transition(
   list: Visit[],
   id: string,
@@ -155,23 +169,32 @@ export function transition(
       v === row ? { ...v, state: "called", called: now } : v,
     );
   if (
-    action === "hold" &&
+    (action === "hold" || action === "defer") &&
     !blocked &&
-    row.hold === undefined &&
-    (row.state === "missed" ||
-      (row.state === "called" &&
-        row.called !== undefined &&
-        now >= row.called + 5))
-  )
+    canHold(row, now)
+  ) {
+    // A booking awaiting arrival is not evidence of absence.
+    if (row.state === "booked" && action !== "defer") return list;
+    const review = action === "defer" || (row.state === "waiting" && !isNext);
     return list.map((v) =>
-      v === row ? { ...v, hold: now, state: "missed", arrived: false } : v,
+      v === row
+        ? {
+            ...v,
+            hold: now,
+            holdReason: action === "defer" ? "request" : "absence",
+            review,
+            state: "held",
+            arrived: false,
+          }
+        : v,
     );
+  }
   if (
     action === "return" &&
     row.hold !== undefined &&
     row.returned === undefined &&
     now < row.hold + 30 &&
-    row.state === "missed"
+    row.state === "held"
   )
     return list.map((v) =>
       v === row
@@ -192,7 +215,7 @@ export function expire(list: Visit[], now: number): Visit[] {
     v.returned === undefined &&
     now >= v.hold + 30 &&
     !v.review &&
-    v.state === "missed"
+    v.state === "held"
       ? { ...v, state: "cancelled" }
       : v,
   );

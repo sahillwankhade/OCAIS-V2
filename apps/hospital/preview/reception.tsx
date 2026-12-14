@@ -44,13 +44,7 @@ export function Reception({
   useEffect(() => {
     function outage() {
       setVisits((list) =>
-        list.map((v) =>
-          v.hold !== undefined &&
-          v.returned === undefined &&
-          v.state === "missed"
-            ? { ...v, review: true }
-            : v,
-        ),
+        list.map((v) => (v.state === "held" ? { ...v, review: true } : v)),
       );
     }
     window.addEventListener("offline", outage);
@@ -119,10 +113,7 @@ export function Reception({
     if (!["open", "stopped", "full", "reduced", "cutoff"].includes(reason))
       setVisits((list) =>
         list.map((v) =>
-          affected.includes(v.doctor) &&
-          v.hold !== undefined &&
-          v.returned === undefined &&
-          v.state === "missed"
+          affected.includes(v.doctor) && v.state === "held"
             ? { ...v, review: true }
             : v,
         ),
@@ -264,6 +255,7 @@ export function Reception({
           staff={facility.receptionist}
           collector={facility.collector}
           cashCount={cash.length}
+          held={doctors.reduce((n, x) => n + x.held, 0)}
           availability={doctors.map((x) => ({
             open: x.booking === "open",
             label: reasons[x.booking] + " · " + x.left + "/" + x.limit,
@@ -391,10 +383,10 @@ export function Reception({
                     </label>
                   ))}
                   <small>
-                    {t("Earlier estimate", "पिछला अनुमान", "आधीचा अंदाज")} ·{" "}
+                    {t("Sample estimate", "नमूना अनुमान", "नमुना अंदाज")} ·{" "}
                     {d.blocked && d.reason !== "timed"
                       ? "—"
-                      : 20 + d.delay + "–" + (35 + d.delay)}{" "}
+                      : d.estimate + "–" + (15 + d.estimate)}{" "}
                     {t("min", "मिनट", "मिनिटे")}
                   </small>
                   <details>

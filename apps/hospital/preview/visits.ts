@@ -20,10 +20,12 @@ export type Visit = {
     | "called"
     | "consulting"
     | "completed"
+    | "held"
     | "missed"
     | "cancelled";
   arrived: boolean;
   hold?: number;
+  holdReason?: "absence" | "request";
   returned?: number;
   review?: boolean;
   called?: number;
@@ -120,6 +122,7 @@ export function useLabels() {
     called: t("Called", "बुलाया", "पुकारले"),
     consulting: t("In consultation", "परामर्श जारी", "तपासणी सुरू"),
     completed: t("Completed", "पूर्ण", "पूर्ण"),
+    held: t("On Hold", "होल्ड पर", "होल्डवर"),
     missed: t("Missed", "बारी छूटी", "क्रम चुकला"),
     cancelled: t("Cancelled", "रद्द", "रद्द"),
   };

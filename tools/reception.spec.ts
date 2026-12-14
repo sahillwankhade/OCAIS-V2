@@ -415,37 +415,47 @@ test("intentional handover stops one timer, duplicate events and ordinary check-
     );
   }
 });
+const queueRow = (p: Page, token: string) =>
+  p.getByRole("row").filter({ hasText: "Token " + token });
+async function hold(p: Page, token: string, reason = "Verified absence") {
+  await queueRow(p, token)
+    .getByRole("button", { name: "Hold", exact: true })
+    .click();
+  await p.getByRole("dialog").getByRole("button", { name: reason }).click();
+}
 test("call grace, multiple holds, verified return order and expiry", async ({
   page: p,
 }) => {
   await p.goto(url + "#queue");
   const next = p.locator(".metrics dd").nth(1);
-  await button(p, "Hold Patient").click();
+  await hold(p, "040");
   await expect(p.locator(".hold-time")).toContainText(
     "10:10 AM – 10:40 AM · 30 min",
   );
   await button(p, "Call token").click();
-  await expect(button(p, "Hold Patient")).toHaveCount(0);
+  await expect(
+    queueRow(p, "043").getByRole("button", { name: "Hold", exact: true }),
+  ).toHaveCount(0);
   await button(p, "+5 min").click();
-  await button(p, "Hold Patient").click();
+  await hold(p, "043");
   await expect(next).toHaveText("045");
   await button(p, "Confirm entry · 045").click();
   const row = (token: string) =>
     p.getByRole("row").filter({ hasText: "Token " + token });
   for (const token of ["043", "040"])
-    await row(token).getByText("Verify return").click();
+    await row(token).getByText("Unhold").click();
   await expect(next).toHaveText("043");
   await button(p, "Confirm entry · 043").click();
   await expect(next).toHaveText("040");
   await button(p, "+30 min").click();
   await expect(row("040")).toContainText("Return verified");
   await p.reload();
-  await button(p, "Hold Patient").click();
+  await hold(p, "040");
   await route(p, "visits");
   await route(p, "queue");
   await button(p, "+30 min").click();
   await expect(row("040")).toContainText("Expired");
-  await expect(button(p, "Verify return")).toHaveCount(0);
+  await expect(button(p, "Unhold")).toHaveCount(0);
   await button(p, "+1 min").click();
   await route(p, "visits");
   await p.getByRole("searchbox").fill("040");
@@ -478,9 +488,9 @@ test("breaks, disruptions, stop and capacity remain separate from consultation",
   await button(p, "+30 min").click();
   await expect(next).toHaveText("—");
   await scenario.selectOption("open");
-  await button(p, "Hold Patient").click();
+  await hold(p, "040");
   await context.setOffline(true);
-  await expect(button(p, "Verify return")).toBeDisabled();
+  await expect(button(p, "Unhold")).toBeDisabled();
   await context.setOffline(false);
   await button(p, "+30 min").click();
   await expect(p.locator(".hold-time")).toContainText("Review required");
@@ -503,7 +513,10 @@ test("breaks, disruptions, stop and capacity remain separate from consultation",
     await expect(button(p, "Confirm sample booking")).toHaveCount(0);
   }
   await p.getByLabel("Availability", { exact: true }).selectOption("delay");
-  await expect(p.locator(".desk")).toContainText("35–50");
+  // Three active patients after holding 040, plus the same 15-minute delay.
+  await expect(p.locator(".desk")).toContainText("30–45");
+  await p.getByLabel("Availability", { exact: true }).selectOption("open");
+  await expect(p.locator(".desk")).toContainText("15–30");
 });
 test("changed eligibility during checkout holds fulfilment for reconciliation", async ({
   page: p,
@@ -525,9 +538,9 @@ test("a valid call survives a verified return and paid arrivals cannot jump regu
   page: p,
 }) => {
   await p.goto(url + "#queue");
-  await button(p, "Hold Patient").click();
+  await hold(p, "040");
   await button(p, "Call token").click();
-  await button(p, "Verify return").click();
+  await button(p, "Unhold").click();
   const next = p.locator(".metrics dd").nth(1);
   await expect(next).toHaveText("043");
   await button(p, "Confirm entry · 043").click();
@@ -544,4 +557,116 @@ test("a valid call survives a verified return and paid arrivals cannot jump regu
   await expect(
     p.getByRole("row").filter({ hasText: "Token 025" }),
   ).toContainText("Regular");
+});
+test("direct hold changes queue counts only, preserves payment and restores the front after handovers", async ({
+  page: p,
+}) => {
+  await p.goto(url + "#queue");
+  const metrics = p.locator(".metrics dd");
+  const active = p.locator(".visit-list"),
+    held = p.locator(".holds");
+  await expect(
+    queueRow(p, "042").getByText("Hold", { exact: true }),
+  ).toHaveCount(0);
+  await hold(p, "043");
+  await expect(active).not.toContainText("Token 043");
+  await expect(held).toContainText("On Hold · 1");
+  await expect(held).toContainText("Verified absence");
+  await expect(metrics).toHaveText(["042", "045", "3", "2 / 1"]);
+  await expect(p.locator(".shift-status")).toContainText("13/30");
+  await route(p, "overview");
+  await expect(metrics).toHaveText(["42", "8", "6", "2 / 3"]);
+  await route(p, "visits");
+  await p.getByRole("searchbox").fill("PA043");
+  await expect(queueRow(p, "043")).toHaveCount(1);
+  await expect(queueRow(p, "043")).toContainText("On Hold");
+  await expect(queueRow(p, "043")).toContainText("WI-2026-1213-043");
+  await route(p, "booking");
+  await expect(p.locator(".desk")).toContainText("15–30");
+  await route(p, "arrival");
+  await p.getByRole("searchbox").fill("046");
+  await button(p, "Confirm arrival").click();
+  await route(p, "queue");
+  await button(p, "Confirm entry · 045").click();
+  await button(p, "Confirm entry · 046").click();
+  await expect(metrics.first()).toHaveText("046");
+  await button(p, "+5 min").click();
+  await expect(held).toContainText("10:40 AM · 25 min");
+  await button(p, "Unhold").evaluate((b: HTMLElement) => {
+    b.click();
+    b.click();
+  });
+  await expect(metrics).toHaveText(["046", "043", "2", "2 / 0"]);
+  await expect(held).toContainText("On Hold · 0");
+  await expect(
+    active.locator(".visit-row:not(.headings)").nth(1),
+  ).toContainText("Token 043");
+  await expect(
+    queueRow(p, "043").getByText("Hold", { exact: true }),
+  ).toHaveCount(0);
+  await expect(p.locator(".shift-status")).toContainText("13/30");
+  await button(p, "Confirm entry · 043").click();
+  await expect(metrics.first()).toHaveText("043");
+  await route(p, "collections");
+  await expect(metrics).toHaveText(["₹40", "₹40", "₹20", "₹20"]);
+  await queueRow(p, "043").getByRole("button").click();
+  await button(p, "Payment receipt").click();
+  await expect(p.locator(".printout")).toContainText("WI-2026-1213-043");
+});
+test("regular deferral, modal cancellation, deadline protection, review and context isolation", async ({
+  page: p,
+}) => {
+  await p.goto(url + "#queue");
+  const open = queueRow(p, "046").getByText("Hold", { exact: true });
+  await open.click();
+  await expect(button(p, "Verified absence")).toHaveCount(0);
+  await p.keyboard.press("Escape");
+  await expect(open).toBeFocused();
+  await hold(p, "046", "Patient requested deferral");
+  await expect(p.locator(".holds")).toContainText("Token 046");
+  await expect(p.locator(".metrics dd")).toHaveText([
+    "042",
+    "043",
+    "3",
+    "3 / 0",
+  ]);
+  await expect(
+    queueRow(p, "046").getByText("Hold", { exact: true }),
+  ).toHaveCount(0);
+  const doctor = p.getByRole("combobox", { name: "Doctor", exact: true });
+  await doctor.selectOption("Dr G");
+  await expect(p.locator(".holds")).not.toContainText("046");
+  await hold(p, "025");
+  await expect(p.locator(".metrics dd").nth(1)).toHaveText("026");
+  await button(p, "+30 min").click();
+  await expect(p.locator(".holds")).toContainText("Expired");
+  await doctor.selectOption("Dr A");
+  await expect(p.locator(".holds")).toContainText("Review required");
+  await expect(button(p, "Unhold")).toHaveCount(0);
+  await p.getByLabel("Sample facility").selectOption("b");
+  await route(p, "queue");
+  await expect(p.locator(".desk")).not.toContainText("046");
+  await p.getByLabel("Sample role").selectOption("admin");
+  await expect(p.locator(".holds")).toHaveCount(0);
+});
+test("disruption protects held visits and localized controls reflow at double text", async ({
+  page: p,
+}) => {
+  await p.goto(url + "#queue");
+  await p.setViewportSize({ width: 320, height: 800 });
+  await p.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+  await hold(p, "043");
+  for (const lang of ["hi", "mr", "en"]) {
+    await p.locator("header select").selectOption(lang);
+    await expect(p.locator(".held-row button")).toBeVisible();
+    expect(
+      await p.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBeTruthy();
+  }
+  await p.getByLabel("Sample disruption").selectOption("closed");
+  await button(p, "+30 min").click();
+  await expect(p.locator(".holds")).toContainText("Review required");
+  await expect(p.locator(".shift-status")).toContainText("13/30");
 });

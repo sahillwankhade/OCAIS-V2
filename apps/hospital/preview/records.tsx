@@ -1,15 +1,16 @@
 import {
   clock,
+  canHold,
+  inQueue,
   nextVisit,
   order,
   type DeskDoctor,
   type Action,
 } from "./operations";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Brand } from "@ocaise/ui";
 import type { Facility } from "./overview";
 import {
-  active,
   eligible,
   fee,
   linked,
@@ -314,15 +315,40 @@ export function Records({
   const [recall, assist] = useState("");
   const d = doctors.find((doc) => doc.name === name);
   const min = t("min", "मिनट", "मिनिटे");
+  const [candidate, setCandidate] = useState<Visit>();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const absence = t("Verified absence", "अनुपस्थिति की पुष्टि", "गैरहजेरीची खात्री");
+  const request = t(
+    "Patient requested deferral",
+    "रोगी ने प्रतीक्षा मांगी",
+    "रुग्णाने थांबण्याची विनंती केली",
+  );
+  const unhold = t("Unhold", "होल्ड हटाएँ", "होल्ड काढा");
+  const held = queue
+    ? visits
+        .filter(
+          (v) =>
+            v.doctor === name &&
+            (v.state === "held" ||
+              (v.state === "cancelled" && v.hold !== undefined)),
+        )
+        .sort(
+          (a, b) =>
+            Number(a.state === "cancelled") - Number(b.state === "cancelled") ||
+            a.hold! - b.hold!,
+        )
+    : [];
+  function confirmHold(action: "hold" | "defer") {
+    if (candidate && candidate.doctor === name) act(candidate.id, action);
+    dialog.current?.close();
+  }
   const rows = visits.filter(
     (v) =>
       (!name || name === v.doctor) &&
       (!own || date === "2026-12-13") &&
       (!activity || v.own || v.checkedHere) &&
       (!collections || (v.own && v.method !== "regular")) &&
-      (!queue ||
-        active(v) ||
-        (v.hold !== undefined && v.state === "cancelled")) &&
+      (!queue || v.state === "consulting" || inQueue(v)) &&
       (!query.trim()
         ? !check
         : matches(v, query) ||
@@ -335,8 +361,22 @@ export function Records({
       (!stage || stage === v.state),
   );
   if (queue) rows.sort(order);
-  const assigned = rows.filter((v) => active(v) && v.state !== "consulting");
+  const assigned = rows.filter(inQueue);
   const next = nextVisit(assigned);
+  function holdTime(v: Visit) {
+    return (
+      v.hold !== undefined && (
+        <small className="hold-time">
+          {clock(v.hold)} – {clock(v.hold + 30)} ·{" "}
+          {v.state === "cancelled"
+            ? t("Expired · no-show", "समाप्त · अनुपस्थित", "मुदत संपली · गैरहजर")
+            : v.review && now >= v.hold + 30
+              ? t("Review required", "समीक्षा आवश्यक", "पुनरावलोकन आवश्यक")
+              : v.hold + 30 - now + " " + min}
+        </small>
+      )
+    );
+  }
   const first = facility.doctors[0];
   const qrVisit = visits.find((v) => v.state === "booked");
   const cash = rows.filter((v) => v.method === "cash"),
@@ -596,9 +636,9 @@ export function Records({
               </p>
               <small>
                 {t(
-                  "Verify identity and entry to hand over. Hold only after confirming absence.",
-                  "पहचान और प्रवेश जाँचें। अनुपस्थिति की पुष्टि के बाद ही होल्ड करें।",
-                  "ओळख व प्रवेश तपासा. गैरहजेरीची खात्री करूनच होल्ड करा.",
+                  "Confirm entry hands over the cabin. Verify the reason before holding.",
+                  "प्रवेश की पुष्टि से कक्ष बदलता है। होल्ड का कारण जाँचें।",
+                  "प्रवेश पुष्टीने कक्ष बदलतो. होल्डचे कारण तपासा.",
                 )}
               </small>
             </div>
@@ -699,40 +739,28 @@ export function Records({
                 <div role="cell">
                   <b
                     className={
-                      v.state === "cancelled" || v.state === "missed"
+                      v.state === "cancelled" ||
+                      v.state === "missed" ||
+                      v.state === "held"
                         ? "paused"
                         : "accepting"
                     }
                   >
                     {states[v.state]}
                   </b>
-                  <small>{arrival(v)}</small>
+                  {v.state !== "held" && <small>{arrival(v)}</small>}
                   {v.elapsed !== undefined && (
                     <small>
                       {v.elapsed} {min} ·{" "}
                       {t("Documentation pending", "दस्तावेज़ लंबित", "नोंद प्रलंबित")}
                     </small>
                   )}
-                  {v.hold !== undefined && (
-                    <small className="hold-time">
-                      {clock(v.hold)} – {clock(v.hold + 30)} ·{" "}
-                      {v.returned !== undefined
-                        ? t("Return verified", "वापसी सत्यापित", "परत येणे पडताळले")
-                        : v.state === "cancelled"
-                          ? t(
-                              "Expired · no-show",
-                              "समाप्त · अनुपस्थित",
-                              "मुदत संपली · गैरहजर",
-                            )
-                          : v.review && now >= v.hold + 30
-                            ? t(
-                                "Review required",
-                                "समीक्षा आवश्यक",
-                                "पुनरावलोकन आवश्यक",
-                              )
-                            : v.hold + 30 - now + " " + min}
+                  {v.returned !== undefined && (
+                    <small className="returned">
+                      {t("Return verified", "वापसी सत्यापित", "परत येणे पडताळले")}
                     </small>
                   )}
+                  {!queue && v.returned === undefined && holdTime(v)}
                 </div>
                 <div role="cell">
                   {v.method === "regular"
@@ -816,34 +844,18 @@ export function Records({
                             {clock(v.called + 5)}
                           </small>
                         )}
-                      {!d.blocked &&
-                        v.hold === undefined &&
-                        (v.state === "missed" ||
-                          (v.state === "called" &&
-                            v.called !== undefined &&
-                            now >= v.called + 5)) && (
-                          <button
-                            disabled={offline}
-                            onClick={() => act(v.id, "hold")}
-                          >
-                            {t("Hold Patient", "होल्ड पर रखें", "होल्डवर ठेवा")}
-                          </button>
-                        )}
-                      {v.state === "missed" &&
-                        v.hold !== undefined &&
-                        now < v.hold + 30 && (
-                          <button
-                            className="primary"
-                            disabled={offline}
-                            onClick={() => act(v.id, "return")}
-                          >
-                            {t(
-                              "Verify return",
-                              "वापसी सत्यापित करें",
-                              "परत येणे पडताळा",
-                            )}
-                          </button>
-                        )}
+                      {!d.blocked && canHold(v, now) && (
+                        <button
+                          className="hold-button"
+                          disabled={offline || pendingId === v.id}
+                          onClick={() => {
+                            setCandidate(v);
+                            dialog.current?.showModal();
+                          }}
+                        >
+                          {t("Hold", "होल्ड करें", "होल्ड करा")}
+                        </button>
+                      )}
                     </>
                   )}
                   {queue && v.state === "missed" && v.hold === undefined && (
@@ -886,6 +898,96 @@ export function Records({
             );
           })}
         </div>
+      )}
+      {queue && d && (
+        <>
+          <section className="holds stack" aria-labelledby="held-heading">
+            <div className="bar">
+              <h2 id="held-heading" aria-live="polite">
+                {states.held} · {d.held}
+              </h2>
+              <small>
+                {t(
+                  "Unhold only after verifying return in person.",
+                  "वापसी प्रत्यक्ष जाँचकर ही होल्ड हटाएँ।",
+                  "प्रत्यक्ष परत आल्याची खात्री करूनच होल्ड काढा.",
+                )}
+              </small>
+            </div>
+            {held.length > 0 && (
+              <div role="table" aria-labelledby="held-heading">
+                {held.map((v) => (
+                  <div className="held-row" role="row" key={v.id}>
+                    <div role="cell">
+                      <strong>
+                        {token} {v.token} · {v.person.name}
+                      </strong>
+                      <small>
+                        {v.holdReason === "request" ? request : absence}
+                      </small>
+                    </div>
+                    <div role="cell">{holdTime(v)}</div>
+                    <div role="cell">
+                      {v.state === "held" &&
+                        v.hold !== undefined &&
+                        now < v.hold + 30 && (
+                          <button
+                            className="secondary"
+                            disabled={offline}
+                            onClick={() => act(v.id, "return")}
+                          >
+                            {unhold}
+                          </button>
+                        )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+          <dialog
+            className="upi"
+            onClose={() => setCandidate(undefined)}
+            ref={dialog}
+            aria-labelledby="hold-title"
+          >
+            <div className="stack">
+              <h2 id="hold-title">
+                {t("Hold", "होल्ड करें", "होल्ड करा")} · {token} {candidate?.token}
+              </h2>
+              <p>
+                {candidate?.person.name} · {d.name} · {clock(now)} –{" "}
+                {clock(now + 30)}
+              </p>
+              <p>
+                {t(
+                  "Confirm the reason for a 30-minute hold. Travel alone is not a reason.",
+                  "30 मिनट के होल्ड का कारण जाँचें। केवल यात्रा के कारण होल्ड न करें।",
+                  "30 मिनिटांच्या होल्डचे कारण तपासा. केवळ प्रवासामुळे होल्ड करू नका.",
+                )}
+              </p>
+              <button onClick={() => dialog.current?.close()}>
+                {t("Cancel", "रद्द करें", "रद्द करा")}
+              </button>
+              {candidate?.state !== "booked" && (
+                <button
+                  className="hold-button"
+                  disabled={offline}
+                  onClick={() => confirmHold("hold")}
+                >
+                  {absence}
+                </button>
+              )}
+              <button
+                className="secondary"
+                disabled={offline}
+                onClick={() => confirmHold("defer")}
+              >
+                {request}
+              </button>
+            </div>
+          </dialog>
+        </>
       )}
       {check && rows.length > 1 && (
         <p role="alert">
