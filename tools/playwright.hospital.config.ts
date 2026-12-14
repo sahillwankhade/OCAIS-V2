@@ -2,7 +2,12 @@ import { defineConfig } from "@playwright/test";
 const baseURL = "http://127.0.0.1:4318";
 export default defineConfig({
   testDir: ".",
-  testMatch: ["hospital.spec.ts", "reception.spec.ts", "doctor.spec.ts"],
+  testMatch: [
+    "hospital.spec.ts",
+    "reception.spec.ts",
+    "doctor.spec.ts",
+    "admin.spec.ts",
+  ],
   workers: 1,
   use: { baseURL, locale: "en-IN", reducedMotion: "reduce" },
   webServer: {

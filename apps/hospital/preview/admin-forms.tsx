@@ -536,6 +536,18 @@ export function Staff({
             "अतिरिक्त प्रशासकासाठी मंच मंजुरी आवश्यक. सामायिक खात्यासाठी पडताळलेली पुनर्प्राप्ती वापरा.",
           )}
         </small>
+        <details>
+          <summary>
+            {t("Credential recovery", "खाता पुनर्प्राप्ति", "खाते पुनर्प्राप्ती")}
+          </summary>
+          <p>
+            {t(
+              "Verify identity through the approved recovery channel. Keep MFA and revoke prior sessions. Refer shared hospital credentials to platform support.",
+              "स्वीकृत माध्यम से पहचान जाँचें। MFA रखें और पुराने सत्र रद्द करें। कई अस्पतालों के खातों के लिए मंच सहायता लें।",
+              "मान्य मार्गाने ओळख तपासा. MFA ठेवा आणि जुनी सत्रे रद्द करा. अनेक रुग्णालयांच्या खात्यांसाठी मंचाची मदत घ्या.",
+            )}
+          </p>
+        </details>
         {adding && (
           <form
             className="stack"
@@ -672,7 +684,7 @@ export function Staff({
       {members.map((m) => (
         <section className="panel stack" key={m.id}>
           <div className="admin-line">
-            <h2 id={"staff-" + m.id}>
+            <h2>
               {m.name} · {m.id} · {roles[m.role]}
             </h2>
             <span>
@@ -686,7 +698,8 @@ export function Staff({
           {m.role === "doctor" && (
             <>
               <p>
-                {m.qualifications} · {m.authority} · {m.registration} ·{" "}
+                {m.qualifications} · {m.authority} · {m.registration}
+                <br />
                 {m.specialty ??
                   departments.find((x) => x.id === m.department)?.name}
               </p>

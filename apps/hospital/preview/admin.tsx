@@ -61,6 +61,7 @@ export function Administrator({
   const [example, sample] = useState("open");
   const [approved, approve] = useState(false);
   const [leave, decide] = useState("pending");
+  const [periodLeave, reviewPeriod] = useState("pending");
   const [request, raise] = useState(false);
   const [selected, select] = useState("D01");
   const [stale, freeze] = useState(false);
@@ -195,6 +196,31 @@ export function Administrator({
   );
   const member = doctors.find((m) => m.id === selected)!;
   const day = rows.find((r) => r.m === member)!;
+  const schedule = member.schedule;
+  const recommended =
+    day.config.closed ||
+    schedule.exception === today ||
+    !schedule.days.includes("0") ||
+    schedule.start > today
+      ? 0
+      : [
+          [schedule.open, schedule.close],
+          [schedule.second, schedule.end],
+        ].reduce(
+          (total, [start, end]) =>
+            !start
+              ? total
+              : total +
+                Math.max(
+                  0,
+                  Math.floor(
+                    (Math.min(day.config.hospitalClose, minutes(end)) -
+                      Math.max(minutes(settings.open), minutes(start))) /
+                      day.shift.average,
+                  ),
+                ),
+          0,
+        );
   const formKey = JSON.stringify([member.schedule, member.cabin, log.length]);
   const current = t("Current / next", "वर्तमान / अगला", "सध्याचा / पुढील");
   const coverage = t("Capacity used", "क्षमता उपयोग", "वापरलेली क्षमता");
@@ -302,7 +328,7 @@ export function Administrator({
       </div>
       {readonly && <div className="exception">{last}</div>}
       {message && (
-        <p role="status" className="notice">
+        <p aria-live="polite" className="notice">
           {message}
         </p>
       )}
@@ -322,7 +348,9 @@ export function Administrator({
                   {t("Attendance exceptions", "उपस्थिति अपवाद", "हजेरी अपवाद")} ·{" "}
                   {rows.filter((r) => r.presence !== verified).length} ·{" "}
                   {t("Leave pending", "लंबित छुट्टी", "प्रलंबित रजा")}{" "}
-                  {Number(leave === "pending") + 1}
+                  {Number(leave === "pending") +
+                    Number(periodLeave === "pending") +
+                    1}
                 </a>
                 <a href="#operations">
                   {t("Paused admissions", "रुके प्रवेश", "थांबलेले प्रवेश")} ·{" "}
@@ -435,27 +463,18 @@ export function Administrator({
               </strong>
               <small>
                 {t(
-                  "Session estimate at fallback duration",
-                  "मानक अवधि पर सत्र अनुमान",
-                  "मानक वेळेनुसार सत्र अंदाज",
+                  "Suggested daily limit at observed or fallback pace",
+                  "औसत या मानक समय से सुझाई दैनिक सीमा",
+                  "सरासरी किंवा मानक वेळेनुसार सुचवलेली दैनिक मर्यादा",
                 )}{" "}
-                ·{" "}
-                {Math.max(
-                  0,
-                  Math.floor(
-                    (Math.min(
-                      day.config.hospitalClose,
-                      day.config.sessionClose,
-                    ) -
-                      Math.max(
-                        minutes(settings.open),
-                        minutes(member.schedule.open),
-                      )) /
-                      day.config.duration,
-                  ),
-                )}
+                · {recommended} ({day.shift.average} min)
               </small>
             </div>
+            <small>
+              {t("Walk-in protection", "वॉक-इन सुरक्षा", "प्रत्यक्ष नोंदणी राखीव")} ·{" "}
+              {settings.reserve}% · {t("Call grace", "बुलावा अवधि", "पुकारा वेळ")}{" "}
+              · {settings.grace} min
+            </small>
             {day.shift.today > day.shift.limit && (
               <p className="exception">
                 {t(
@@ -479,6 +498,28 @@ export function Administrator({
                       "Bookings suppressed for this date",
                       "इस तारीख पर बुकिंग बंद",
                       "या तारखेला नोंदणी बंद",
+                    )
+                  : t(
+                      "Recheck eligibility",
+                      "पात्रता फिर जाँचें",
+                      "पात्रता पुन्हा तपासा",
+                    )}
+              </small>
+            )}
+            {member.id === "D02" && (
+              <small>
+                2026-12-16 · 9:00 AM–12:00 PM ·{" "}
+                {periodLeave === "pending"
+                  ? pending
+                  : periodLeave === "approved"
+                    ? ok
+                    : rejected}{" "}
+                ·{" "}
+                {periodLeave !== "rejected"
+                  ? t(
+                      "Bookings suppressed for this period",
+                      "इस अवधि में बुकिंग बंद",
+                      "या वेळेत नोंदणी बंद",
                     )
                   : t(
                       "Recheck eligibility",
@@ -648,10 +689,14 @@ export function Administrator({
               <h2>{t("Leave review", "छुट्टी समीक्षा", "रजा पुनरावलोकन")}</h2>
               <strong>
                 {first.name} · 2026-12-14 ·{" "}
-                {t("Whole day", "पूरा दिन", "पूर्ण दिवस")} · {first.schedule.open}–
-                {first.schedule.close}
+                {t("Whole day", "पूरा दिन", "पूर्ण दिवस")} ·{" "}
+                {clock(minutes(first.schedule.open))}–
+                {clock(minutes(first.schedule.close))}
                 {first.schedule.second &&
-                  " · " + first.schedule.second + "–" + first.schedule.end}
+                  " · " +
+                    clock(minutes(first.schedule.second)) +
+                    "–" +
+                    clock(minutes(first.schedule.end))}
               </strong>
               <p>
                 {leave === "pending"
@@ -700,8 +745,60 @@ export function Administrator({
                   </button>
                 </div>
               )}
+              {doctors.some((m) => m.id === "D02") && (
+                <div className="stack">
+                  <strong>
+                    {doctors.find((m) => m.id === "D02")?.name} · 2026-12-16 ·
+                    9:00 AM–12:00 PM
+                  </strong>
+                  <small>
+                    {periodLeave === "pending"
+                      ? pending
+                      : periodLeave === "approved"
+                        ? ok
+                        : rejected}{" "}
+                    ·{" "}
+                    {periodLeave !== "rejected"
+                      ? t(
+                          "Bookings suppressed for this period",
+                          "इस अवधि में बुकिंग बंद",
+                          "या वेळेत नोंदणी बंद",
+                        )
+                      : t(
+                          "Recheck eligibility",
+                          "पात्रता फिर जाँचें",
+                          "पात्रता पुन्हा तपासा",
+                        )}
+                  </small>
+                  {periodLeave === "pending" && (
+                    <div className="row">
+                      {["approved", "rejected"].map((decision, i) => (
+                        <button
+                          key={decision}
+                          onClick={() => {
+                            reviewPeriod(decision);
+                            record("D02 · 16 Dec · " + (i ? rejected : ok));
+                          }}
+                        >
+                          {i
+                            ? t(
+                                "Reject period",
+                                "अवधि अस्वीकारें",
+                                "कालावधी नाकारा",
+                              )
+                            : t(
+                                "Approve period",
+                                "अवधि स्वीकारें",
+                                "कालावधी मंजूर करा",
+                              )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
               <p>
-                {f.admin} · 2026-12-15 · 09:00–12:00 · {pending} · {locked}
+                {f.admin} · 2026-12-15 · 9:00 AM–12:00 PM · {pending} · {locked}
               </p>
               <button disabled>
                 {t(
@@ -819,10 +916,10 @@ export function Administrator({
                   <p>
                     {t("Last heartbeat", "पिछला संकेत", "शेवटचा संकेत")} ·{" "}
                     {(device === "Scan" ? station : display) === "online"
-                      ? "10:10"
+                      ? "10:10 AM"
                       : device === "Scan"
-                        ? "09:00"
-                        : "08:45"}
+                        ? "9:00 AM"
+                        : "8:45 AM"}
                   </p>
                 </div>
               ))}
@@ -932,7 +1029,11 @@ function Reports({
       range,
     ],
     [
-      t("Waiting ≤15 / >15 min", "कतारें ≤15 / >15 मिनट", "रांगा ≤15 / >15 मिनिटे"),
+      t(
+        "Waiting ≤15 / >15 min",
+        "प्रतीक्षा ≤15 / >15 मिनट",
+        "प्रतीक्षा ≤15 / >15 मिनिटे",
+      ),
       waits.filter((n) => n <= 15).length +
         " / " +
         waits.filter((n) => n > 15).length,

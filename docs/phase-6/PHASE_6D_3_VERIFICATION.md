@@ -25,4 +25,4 @@ Playwright exercised English, Hindi and Marathi reflow with 320px width and 200%
 - [Schedule and leave request](screenshots/6d3/schedule-leave.png) · [Follow-ups](screenshots/6d3/followups.png)
 - [Receptionist queue after QUEUE-002](screenshots/6d3/reception-queue.png) · [Confirmed 047 in ordinary order](screenshots/6d3/reception-confirmed.png) · [Earlier evidence](screenshots/6d23/)
 
-Synthetic browser tests establish presentation behavior. Real devices, screen readers, native-language review, durable authorization, clinical audit storage and concurrent clients remain separate verification work. Owner visual and functional approval is pending.
+Synthetic browser tests establish presentation behavior. Real devices, screen readers, native-language review, durable authorization, clinical audit storage and concurrent clients remain separate verification work. The owner delegated supervisory acceptance at `da4cbd2`. [6D.4 corrections](PHASE_6D_4_CONFIGURATION_CONTRACT.md) cover availability, call grace, Hold and draft handling.

@@ -160,6 +160,18 @@ Staff:   clinic_queue:doctor_id={id}
 
 ### 5.1 Role Permissions Matrix
 
+### Administrator scope in Phase 6D.4
+
+The [configuration contract](../phase-6/PHASE_6D_4_CONFIGURATION_CONTRACT.md) narrows any broader historical permission below. Revalidate active tenant, identity, role, grants, session, revocation and MFA on each request.
+
+| Capability | Authorized scope | Excluded |
+| --- | --- | --- |
+| Branch configuration and membership | Authorized Administrator may configure schedules, defaults, cabin assignments and staff in this branch, submit material changes and request role review | Self-grants, additional Administrator approval, shared credential reset, professional verification by draft entry |
+| Attendance and leave | Independently authorized reviewer with evidence and restricted history | Own correction or formal leave across any membership. Permitted routine schedule approval grants neither |
+| Operational monitoring | Doctor assignments, token numbers, queue totals, exceptions and permitted operational reports | Patient details, notes, entry, Hold, Finish, doctor controls or station authority through Administrator status |
+| Finance | Separate tenant financial reporting grant and permitted reconciliation request | Cash collection without independent grants, exception approval, settlement, clinical billing |
+| Stations | Authorized configuration and status inspection | Implicit lease, token generation, scan or display access |
+
 ### Smart operations authority
 
 The [6D.2.1 amendment](../phase-6/PHASE_6D_2_1_SMART_OPERATIONS.md) and [6D.2.3 queue closure](../phase-6/PHASE_6D_2_3_QUEUE_LIFECYCLE_CLOSURE.md) supersede broad transition permissions in the historical table below. Require server-validated active tenant, role, assignment scope and applicable grants on every command. No privilege union. Preserve mandatory staff MFA and revocation.

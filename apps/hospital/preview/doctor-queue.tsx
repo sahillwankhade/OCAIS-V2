@@ -213,21 +213,22 @@ export function DoctorQueue({
                           )}
                         </small>
                       )}
-                    {deadline !== undefined && v.state !== "waiting" && (
-                      <small>
-                        {t("Hold deadline", "होल्ड सीमा", "होल्ड मुदत")} ·{" "}
-                        {clock(deadline)} ·{" "}
-                        {now < deadline
-                          ? deadline - now + " " + min
-                          : v.state === "cancelled"
-                            ? t("No-show", "अनुपस्थित", "गैरहजर")
-                            : t(
-                                "Expired · review required",
-                                "समाप्त · समीक्षा आवश्यक",
-                                "मुदत संपली · पुनरावलोकन आवश्यक",
-                              )}
-                      </small>
-                    )}
+                    {deadline !== undefined &&
+                      (v.state === "held" || v.state === "cancelled") && (
+                        <small>
+                          {t("Hold deadline", "होल्ड सीमा", "होल्ड मुदत")} ·{" "}
+                          {clock(deadline)} ·{" "}
+                          {now < deadline
+                            ? deadline - now + " " + min
+                            : v.state === "cancelled"
+                              ? t("No-show", "अनुपस्थित", "गैरहजर")
+                              : t(
+                                  "Expired · review required",
+                                  "समाप्त · समीक्षा आवश्यक",
+                                  "मुदत संपली · पुनरावलोकन आवश्यक",
+                                )}
+                        </small>
+                      )}
                   </div>
                   <div className="row">
                     {allowed("hold") && (

@@ -56,6 +56,8 @@ Each physical branch is a distinct tenant. Multi-step drafts capture official id
 
 ## Hospital Administrator
 
+The [6D.4 presentation](phase-6/PHASE_6D_4_ADMINISTRATOR_IMPLEMENTATION.md) illustrates HA-SPEC-001, HOS-SPEC-001, FLEX-SPEC-001 and RBAC-SPEC-001. Apply the [effective configuration contract](phase-6/PHASE_6D_4_CONFIGURATION_CONTRACT.md). Persist authorized settings until changed. Preserve prior confirmed visits below a reduced limit, distinguish consultation admission from booking intake and pause outstanding call grace during hospital-caused interruption. Independent approval, tenant isolation and minimum disclosure apply across every membership.
+
 Manage authorized tenant onboarding/configuration, staff and doctor lifecycle, employment, departments, schedules, leave, approved attendance corrections, capacity and optional cabins/devices. Review recommended capacity and adjust within approved controls. A clinic owner in the Administrator context may approve own routine schedules; formal leave and attendance corrections require independent approval. Cannot self-grant privileges or approve financial exceptions. Tenant reports, permitted financial reports and independently authorized cash collection are separate permissions; administrative access does not imply clinical access.
 
 ## Doctor
