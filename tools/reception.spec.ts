@@ -238,7 +238,11 @@ test("cash receipt, private print isolation, reprint and ownership checks", asyn
     expect(text).toContain("SAMPLE — NOT VALID");
     expect(text).toContain("047");
     expect(text).toContain("Cash · ₹20.00");
-    expect(text).not.toMatch(/Mira|Sample role|Desk A|Print sample/);
+    expect(text).not.toMatch(
+      /Mira|Sample role|Desk A|Print sample|Language|Sample only/,
+    );
+    await expect(p.locator("header")).toBeHidden();
+    await expect(p.locator("aside")).toBeHidden();
     await p.emulateMedia({ media: "screen" });
   }
   await expect(p.locator("body")).toHaveAttribute("data-printed", "true");

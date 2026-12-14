@@ -214,7 +214,7 @@
     background: white;
     min-height: 0;
   }
-  .hospital header,
+  .hospital .staff-head,
   .hospital aside,
   .hospital .staff-main > :not(.desk),
   .desk > :not(.booking-grid),
