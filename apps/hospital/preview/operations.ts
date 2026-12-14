@@ -263,6 +263,7 @@ export function transition(
         ? {
             ...v,
             state: "waiting",
+            recalls: (v.recalls ?? 0) + 1,
             arrived: true,
             arrivedAt: now,
             checkedHere: true,

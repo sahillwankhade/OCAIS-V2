@@ -50,14 +50,19 @@ export function doctorShift(
       : active && !breakLeft
         ? "indefinite"
         : base.booking);
-  const blocked = Boolean(restriction || active);
+  const blocked = Boolean(
+    restriction || active || (pause && pause.start === undefined),
+  );
   const unavailable = ["inactive", "unverified", "stale"].includes(scenario);
   const projected = queueProjection(visits, doctor.name);
   const durations = projected.queue.flatMap((v) =>
     v.state === "completed" && v.elapsed !== undefined ? [v.elapsed] : [],
   );
   const average = durations.length
-    ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)
+    ? Math.max(
+        1,
+        Math.round(durations.reduce((a, b) => a + b, 0) / durations.length),
+      )
     : 5;
   const delay = breakLeft + (scenario === "delay" ? 15 : 0);
   const remaining = base.current ? Math.max(1, average - base.minutes) : 0;

@@ -1,4 +1,4 @@
-.desk {
+:is(.desk, .doctor) {
   container: desk / inline-size;
 }
 .desk .booking-grid {
@@ -11,28 +11,28 @@
   border-color: #b7d2c2;
   background: linear-gradient(#f0f8f2, white 8em);
 }
-.desk label:not(.check, .choice) {
+:is(.desk, .doctor) label:not(.check, .choice) {
   display: grid;
   gap: 5px;
   font-size: 0.96em;
 }
-.desk select,
-.desk input:not([type="radio"], [type="checkbox"]) {
+:is(.desk, .doctor) select,
+:is(.desk, .doctor) input:not([type="radio"], [type="checkbox"]) {
   width: 100%;
   min-height: 44px;
   font-weight: 450;
 }
-.desk .check,
+:is(.desk, .doctor) .check,
 .desk .choice,
-.desk summary,
-.desk a {
+:is(.desk, .doctor) summary,
+:is(.desk, .doctor) a {
   display: flex;
   gap: 9px;
   align-items: center;
   cursor: pointer;
   min-height: 44px;
 }
-.desk summary {
+:is(.desk, .doctor) summary {
   display: list-item;
   padding: 10px 0;
   color: var(--primary);
@@ -97,7 +97,7 @@
 .desk .total b {
   font-size: 1.4em;
 }
-.desk .upi {
+:is(.desk, .doctor) .upi {
   width: min(25rem, 94vw);
   font-size: 1em;
 }

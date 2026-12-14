@@ -1,0 +1,164 @@
+.hospital .doctor {
+  gap: 12px;
+  font-size: 0.94rem;
+  overflow-wrap: anywhere;
+}
+.doctor :is(strong, small) {
+  display: block;
+}
+.doctor .panel {
+  padding: 12px;
+}
+.doctor .stack {
+  gap: 10px;
+}
+.doctor :is(input, textarea, select, button, a) {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  min-height: 44px;
+}
+.doctor textarea {
+  font: inherit;
+  resize: vertical;
+  padding: 10px;
+  border: 1px solid #788e82;
+  border-radius: 8px;
+  width: 100%;
+}
+.doctor .doctor-line,
+.doctor .row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.doctor .doctor-line {
+  justify-content: space-between;
+}
+.doctor .doctor-line + .doctor-line {
+  border-top: 1px solid var(--line);
+  padding-top: 9px;
+}
+.doctor .doctor-line > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.hospital .doctor .consult,
+.doctor-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.hospital .doctor .consult {
+  align-items: stretch;
+  padding: 0;
+  background: none;
+  color: var(--ink);
+  border: 0;
+  box-shadow: none;
+}
+.hospital .doctor .consult > div {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #eaf5ee;
+  color: #154538;
+  min-width: 0;
+}
+.hospital .doctor .consult > div:first-child {
+  background: var(--primary-strong);
+  color: white;
+}
+.hospital .doctor .consult b {
+  font-size: 2.15em;
+  line-height: 1.1;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.hospital .doctor .consult strong {
+  color: inherit;
+}
+.hospital .doctor .consult span {
+  color: inherit;
+  font-size: 0.93em;
+}
+.hospital .doctor .consult > div:first-child button {
+  background: white;
+  color: #124637;
+}
+.doctor .consult button {
+  margin-top: 4px;
+}
+.hospital .doctor .metrics {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+.hospital .doctor .metrics div {
+  background: white;
+  color: var(--ink);
+  box-shadow: none;
+  padding: 10px;
+  border: 1px solid var(--line);
+}
+.hospital .doctor .metrics dt {
+  color: var(--ink-muted);
+}
+.doctor .facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12em), 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.doctor dd {
+  margin: 0;
+  font-weight: 650;
+}
+.doctor .row label {
+  max-width: 100%;
+  min-width: 0;
+}
+.doctor .row select {
+  max-width: 16em;
+  width: 100%;
+}
+.doctor .row:has(select) {
+  align-items: end;
+}
+.doctor a {
+  align-items: center;
+}
+.doctor .note {
+  white-space: normal;
+}
+.doctor :focus-visible {
+  outline: 3px solid #3979ae;
+  outline-offset: 3px;
+}
+@container desk (width < 52em) {
+  .hospital .doctor .metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container desk (width < 38em) {
+  .hospital .doctor .consult,
+  .doctor-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hospital .doctor .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .doctor .row select {
+    max-width: 100%;
+  }
+}
+@container desk (width < 15em) {
+  .hospital .doctor .metrics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

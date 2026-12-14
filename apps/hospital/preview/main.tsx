@@ -6,6 +6,8 @@ import "../src/app/hospital.css";
 import { StaffHeader, Workspace, words, type Role } from "../src/app/workspace";
 import { Reception } from "./reception";
 import "./reception.css";
+import "./doctor.css";
+import { DoctorWorkspace } from "./doctor";
 import { Overview, facilities } from "./overview";
 
 function selection() {
@@ -103,6 +105,14 @@ function Preview() {
         {role === "receptionist" ? (
           (page: string) => (
             <Reception page={page} facility={facility} offline={offline} />
+          )
+        ) : role === "doctor" ? (
+          (page: string) => (
+            <DoctorWorkspace
+              page={page}
+              facility={facility}
+              offline={offline}
+            />
           )
         ) : (
           <Overview

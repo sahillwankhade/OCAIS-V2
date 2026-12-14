@@ -29,6 +29,7 @@ export type Visit = {
   holdReason?: "absence" | "request";
   returned?: number;
   returnHistory?: number[];
+  recalls?: number;
   review?: boolean;
   called?: number;
   started?: number;
