@@ -4,6 +4,8 @@ import { useAuthLanguage } from "@ocaise/apps-shared/auth-localization";
 import "@ocaise/ui/src/styles.css";
 import "../src/app/hospital.css";
 import { StaffHeader, Workspace, words, type Role } from "../src/app/workspace";
+import { Reception } from "./reception";
+import "./reception.css";
 import { Overview, facilities } from "./overview";
 
 function selection() {
@@ -98,12 +100,18 @@ function Preview() {
           </div>
         }
       >
-        <Overview
-          role={role}
-          facility={facility}
-          staff={staff}
-          collector={collector}
-        />
+        {role === "receptionist" ? (
+          (page: string) => (
+            <Reception page={page} facility={facility} offline={offline} />
+          )
+        ) : (
+          <Overview
+            role={role}
+            facility={facility}
+            staff={staff}
+            collector={collector}
+          />
+        )}
       </Workspace>
     </div>
   );

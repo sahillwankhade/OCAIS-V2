@@ -1,0 +1,382 @@
+import { test, expect, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+const url = "/preview?role=receptionist";
+const button = (p: Page, name: string) =>
+  p.getByRole("button", { name, exact: true });
+async function route(page: Page, id: string) {
+  await page.evaluate((x) => {
+    location.hash = x;
+  }, id);
+  await expect(page.locator('nav [aria-current="location"]')).toHaveAttribute(
+    "href",
+    "#" + (id === "arrival" ? "visits" : id),
+  );
+}
+async function choose(p: Page, id = "P101") {
+  await button(p, id).click();
+  await button(p, "Select").click();
+  await p.getByLabel(/Identity, consent/).check();
+}
+async function paid(p: Page) {
+  await choose(p);
+  await button(p, "Paid · ₹20").click();
+}
+test("task lookup, consent, duplicate warning and assisted minor", async ({
+  page: p,
+}) => {
+  await p.goto(url + "#lookup");
+  const search = p.getByRole("searchbox");
+  await search.fill("missing");
+  await expect(p.locator("main")).toContainText("No match");
+  await button(p, "P000").click();
+  await expect(p.locator(".exception")).toContainText("unavailable");
+  for (const x of ["P104", "P105"]) {
+    await button(p, x).click();
+    await expect(button(p, "Select")).toBeDisabled();
+  }
+  await button(p, "0000000001").click();
+  await expect(button(p, "Select")).toHaveCount(2);
+  await button(p, "Select").last().click();
+  await expect(p.locator("main")).toContainText("Authorized beneficiary");
+  await button(p, "Change").click();
+  await button(p, "Assisted registration").click();
+  await p.getByLabel("Full name").fill("Test S");
+  await p.getByLabel("Mobile number").fill("0000000001");
+  await p.getByLabel("Age", { exact: true }).fill("12");
+  await p.getByLabel("Gender").selectOption({ index: 1 });
+  await p.getByLabel(/guardian and relationship/).fill("Test A · parent");
+  await button(p, "Use sample record").click();
+  await expect(p.locator("form")).toBeVisible();
+  await p.getByLabel(/Privacy explained/).check();
+  await button(p, "Use sample record").click();
+  await expect(p.getByRole("alert")).toContainText("duplicate");
+  await p.getByLabel("Mobile number").fill("0000000003");
+  await button(p, "Use sample record").click();
+  await expect(p.locator("main")).toContainText("Unlinked");
+  await p.getByLabel(/Identity, consent/).check();
+  await button(p, "Confirm sample booking").click();
+  await route(p, "lookup");
+  await p.getByRole("searchbox").fill("0000000003");
+  await expect(p.locator(".match")).toContainText("Test S");
+});
+test("capacity, regular booking, repeat submission, manual arrival and one upgrade", async ({
+  page: p,
+  context,
+}) => {
+  await p.goto(url + "#booking");
+  await choose(p, "CARD-P103");
+  await expect(p.getByRole("radio").nth(1)).toBeDisabled();
+  await p.locator("summary").click();
+  for (const condition of ["full", "absent"]) {
+    await p.getByLabel("Availability", { exact: true }).selectOption(condition);
+    await expect(button(p, "Confirm sample booking")).toHaveCount(0);
+  }
+  await p.getByLabel("Availability", { exact: true }).selectOption("open");
+  await context.setOffline(true);
+  await expect(p.getByRole("alert")).toContainText("Offline");
+  await context.setOffline(false);
+  await button(p, "Confirm sample booking").evaluate((b: HTMLElement) => {
+    b.click();
+    b.click();
+  });
+  const ticket = p.locator(".pass");
+  await expect(ticket).toContainText("WI-2026-1213-047");
+  await route(p, "arrival");
+  await p.getByRole("searchbox").fill("047");
+  await button(p, "Confirm arrival").click();
+  await expect(p.locator(".visit-list")).toContainText("Already checked in");
+  await route(p, "queue");
+  await expect(p.locator(".metrics dd")).toHaveText([
+    "042",
+    "043",
+    "5",
+    "4 / 1",
+  ]);
+  await button(p, "Recall assistance").click();
+  await expect(p.locator("main")).toContainText("No reordering");
+  await p
+    .getByRole("combobox", { name: "Doctor", exact: true })
+    .selectOption("Dr E");
+  await expect(p.locator(".exception")).toContainText("paused");
+  await route(p, "booking");
+  await expect(ticket).toContainText("Checked in");
+  await button(p, "Start another booking").click();
+  await choose(p, "CARD-P103");
+  await expect(p.locator("main")).toContainText("Active visit already exists");
+  await route(p, "visits");
+  await p.getByRole("searchbox").fill("P103");
+  await button(p, "Upgrade tracking").click();
+  await p.getByLabel(/Identity, consent/).check();
+  await button(p, "Collect Cash").click();
+  const issue = button(p, "Confirm cash & upgrade");
+  await expect(issue).toBeDisabled();
+  await p.getByLabel(/physically/).check();
+  await p.getByLabel(/Simulate lost/).check();
+  await issue.evaluate((b: HTMLElement) => {
+    b.click();
+    b.click();
+  });
+  await button(p, "Recover existing result").click();
+  await expect(ticket).toContainText("047");
+  await expect(ticket).toContainText("Checked in");
+  await route(p, "visits");
+  await p.getByRole("searchbox").fill("P103");
+  await expect(button(p, "Upgrade tracking")).toHaveCount(0);
+  await route(p, "collections");
+  await expect(p.locator(".metrics dd")).toHaveText([
+    "₹60",
+    "₹40",
+    "₹20",
+    "₹40",
+  ]);
+  await p.getByLabel("Activity date").fill("2026-12-12");
+  await expect(p.locator(".metrics dd")).toHaveText(["₹0", "₹0", "₹0", "₹0"]);
+});
+test("one non-payable intent survives dismissal and interruption until reconciled", async ({
+  page: p,
+  context,
+}) => {
+  await p.goto(url + "#booking");
+  await paid(p);
+  const pay = button(p, "Pay Online"),
+    cash = button(p, "Collect Cash"),
+    dialog = p.getByRole("dialog"),
+    response = dialog.locator("select");
+  await pay.focus();
+  await pay.evaluate((b: HTMLElement) => {
+    b.click();
+    b.click();
+  });
+  await expect(dialog).toHaveCount(1);
+  await expect(dialog).toContainText("₹20.00");
+  await expect(dialog).toContainText("cannot scan");
+  await expect(dialog.locator("input,canvas,img")).toHaveCount(0);
+  const id = await dialog.locator(".qr-demo small").innerText();
+  await context.setOffline(true);
+  await expect(dialog).toContainText("Connection interrupted");
+  await context.setOffline(false);
+  await p.keyboard.press("Escape");
+  await expect(button(p, "Resume online")).toBeFocused();
+  await expect(cash).toBeDisabled();
+  await route(p, "visits");
+  await expect(button(p, "Upgrade tracking").first()).toBeDisabled();
+  await p.goBack();
+  for (const state of [
+    "generating",
+    "waiting",
+    "verifying",
+    "failed",
+    "expired",
+    "unknown",
+    "clear",
+  ]) {
+    await button(p, "Resume online").click();
+    await expect(dialog).toContainText(id);
+    await response.selectOption(state);
+    await p.keyboard.press("Escape");
+    if (state !== "clear") await expect(cash).toBeDisabled();
+  }
+  await expect(cash).toBeEnabled();
+  await pay.click();
+  await expect(dialog).toContainText(id);
+  await response.selectOption("pending");
+  await expect(response.locator('[value="clear"]')).toBeDisabled();
+  await response.selectOption("verified");
+  await button(p, "View sample fulfilment").click();
+  await expect(p.locator(".pass")).toContainText("UPI ₹20.00");
+  await button(p, "Print documents").click();
+  await button(p, "Payment receipt").click();
+  await expect(p.locator(".printout")).toContainText("UPI · ₹20.00");
+  await p.reload();
+  await expect(p.locator(".pass")).not.toContainText("047");
+});
+test("late payment, site change and role change clear the previous desk", async ({
+  page: p,
+}) => {
+  await p.goto(url + "#booking");
+  await paid(p);
+  await button(p, "Pay Online").click();
+  await p.locator("dialog select").selectOption("late");
+  await p.keyboard.press("Escape");
+  await expect(button(p, "Collect Cash")).toBeDisabled();
+  await p.getByLabel("Sample facility").selectOption("b");
+  await route(p, "booking");
+  await expect(p.locator("main")).not.toContainText("Mira");
+  await paid(p);
+  await expect(button(p, "Collect Cash")).toBeDisabled();
+  await expect(button(p, "Pay Online")).toBeEnabled();
+  await expect(p.locator('[href="#collections"]')).toHaveCount(0);
+  await p.getByLabel("Sample role").selectOption("doctor");
+  await expect(p.locator(".desk")).toHaveCount(0);
+  await p.goBack();
+  await expect(p.locator("main")).not.toContainText("Mira");
+});
+test("cash receipt, private print isolation, reprint and ownership checks", async ({
+  page: p,
+}) => {
+  await p.goto(url + "#booking");
+  await paid(p);
+  await button(p, "Collect Cash").click();
+  const issue = button(p, "Confirm Cash & Issue Token");
+  await expect(issue).toBeDisabled();
+  await p.getByLabel(/physically/).check();
+  await issue.click();
+  await button(p, "Print documents").click();
+  await expect(p.locator(".printout")).not.toContainText("₹");
+  await button(p, "Payment receipt").click();
+  await p.evaluate(() => {
+    window.print = () => {
+      document.body.dataset.printed = "true";
+    };
+  });
+  for (const size of ["58", "80", "ordinary"]) {
+    await p.getByLabel("Paper").selectOption(size);
+    await button(p, "Print sample").click();
+    await p.emulateMedia({ media: "print" });
+    const text = await p.locator("body").innerText();
+    expect(text).toContain("SAMPLE — NOT VALID");
+    expect(text).toContain("047");
+    expect(text).toContain("Cash · ₹20.00");
+    expect(text).not.toMatch(/Mira|Sample role|Desk A|Print sample/);
+    await p.emulateMedia({ media: "screen" });
+  }
+  await expect(p.locator("body")).toHaveAttribute("data-printed", "true");
+  await p.locator("summary").click();
+  for (const state of [
+    "pending",
+    "denied",
+    "conflict",
+    "already",
+    "current",
+  ] as const) {
+    await p.getByLabel("Sample ownership check").selectOption(state);
+    await expect(p.locator(".desk [role=status]")).toHaveText(
+      {
+        pending: /pending/,
+        denied: /unavailable/,
+        conflict: /unavailable/,
+        already: /no change/,
+        current: /Verified/,
+      }[state],
+    );
+  }
+  await p.getByRole("searchbox").fill("WI-2026-1213-D-013");
+  await expect(p.locator(".printout")).toHaveCount(0);
+  await route(p, "collections");
+  await expect(p.locator(".metrics dd").first()).toHaveText("₹60");
+});
+test("QR arrival blocks invalid and cancelled visits and leaves consultations alone", async ({
+  page: p,
+  context,
+}) => {
+  await p.goto(url + "#arrival");
+  await p.locator(".desk summary").click();
+  for (const x of [
+    "WRONG-SITE",
+    "WRONG-VISIT",
+    "EXPIRED",
+    "WI-2026-1213-041",
+  ]) {
+    await button(p, x).click();
+    await expect(button(p, "Confirm arrival")).toHaveCount(0);
+  }
+  await button(p, "QR-WI-2026-1213-046").click();
+  await context.setOffline(true);
+  await expect(button(p, "Confirm arrival")).toBeDisabled();
+  await context.setOffline(false);
+  await button(p, "Confirm arrival").click();
+  await expect(button(p, "Confirm arrival")).toHaveCount(0);
+  await route(p, "visits");
+  await p.getByLabel("Visit state").selectOption("consulting");
+  await expect(p.locator(".visit-row:not(.headings)")).toHaveCount(2);
+});
+test("desk reflow, language, WCAG checks and local traffic", async ({
+  page: p,
+  baseURL,
+}) => {
+  test.setTimeout(90000);
+  const errors: string[] = [];
+  p.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
+  p.on("pageerror", (e) => errors.push(e.message));
+  p.on("request", (r) => {
+    if (
+      !r.url().startsWith(baseURL + "/") ||
+      r.method() !== "GET" ||
+      r.url().includes("/api/")
+    )
+      errors.push(r.url());
+  });
+  p.on("requestfailed", (r) => errors.push(r.url()));
+  await p.goto(url + "#booking");
+  await paid(p);
+  await p.evaluate(
+    await readFile(
+      createRequire(process.cwd() + "/package.json").resolve(
+        "axe-core/axe.min.js",
+      ),
+      "utf8",
+    ),
+  );
+  for (const [width, height] of [
+    [1280, 900],
+    [360, 800],
+    [320, 760],
+  ]) {
+    await p.setViewportSize({ width, height });
+    if (width === 320)
+      await p.evaluate(
+        () => (document.documentElement.style.fontSize = "200%"),
+      );
+    for (const lang of ["en", "hi", "mr"]) {
+      await p.locator("header select").selectOption(lang);
+      for (const id of [
+        "lookup",
+        "visits",
+        "arrival",
+        "queue",
+        "activity",
+        "collections",
+        "slips",
+        "booking",
+        "dialog",
+      ]) {
+        if (id === "dialog") await p.locator(".payment button").first().click();
+        else await route(p, id);
+        const clipped = await p.evaluate(async () => {
+          await document.fonts.ready;
+          return [
+            ...document.querySelectorAll(
+              "html,.desk button,.desk select,.desk a,.desk h2,.desk dialog,.desk .printout",
+            ),
+          ]
+            .filter((e) => e.clientWidth && e.scrollWidth > e.clientWidth + 2)
+            .map((e) => e.tagName + e.textContent?.slice(0, 12));
+        });
+        expect.soft(clipped, [id, width, lang].join(" ")).toEqual([]);
+        if (width === 1280 && lang === "en") {
+          const issues = await p.evaluate(async () =>
+            (
+              await (
+                window as typeof window & { axe: typeof import("axe-core") }
+              ).axe.run(document, {
+                runOnly: {
+                  type: "tag",
+                  values: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"],
+                },
+              })
+            ).violations.map((v) => [
+              v.id,
+              v.nodes.slice(0, 2).map((n) => n.target),
+            ]),
+          );
+          expect.soft(issues, id).toEqual([]);
+        }
+        if (id === "dialog") await p.keyboard.press("Escape");
+      }
+    }
+  }
+  expect(errors).toEqual([]);
+});

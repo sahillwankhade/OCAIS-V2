@@ -1,6 +1,6 @@
 # Phase 6D.1 · Hospital application foundation
 
-The owner approved [Patient 6C.3](PHASE_6C_3_VISUAL_REFINEMENT.md) at `47fc61ffb9114015ca6a48f7e223cb415936003c` and authorized the first [Hospital batch](../phase-2/V2_IMPLEMENTATION_ROADMAP.md). Review stops here. [Role map](PHASE_6D_1_ROLE_NAVIGATION.md) · [Verification and screenshots](PHASE_6D_1_VERIFICATION.md)
+The owner approved [Patient 6C.3](PHASE_6C_3_VISUAL_REFINEMENT.md) at `47fc61ffb9114015ca6a48f7e223cb415936003c` and authorized the first [Hospital batch](../phase-2/V2_IMPLEMENTATION_ROADMAP.md). On 14 December 2026 the owner accepted this foundation at d1c14b066708b6042f0c5db4624fd8142617af64 and authorized [6D.2](PHASE_6D_2_RECEPTIONIST_IMPLEMENTATION.md) only. All release gates remain open. [Role map](PHASE_6D_1_ROLE_NAVIGATION.md) · [Verification and screenshots](PHASE_6D_1_VERIFICATION.md)
 
 ## Local review
 

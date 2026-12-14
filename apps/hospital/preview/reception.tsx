@@ -1,0 +1,469 @@
+import { useRef, useState } from "react";
+import { Icon } from "@ocaise/ui/src/icons";
+import { Overview, type Facility } from "./overview";
+import { Identify } from "./identify";
+import { Payment } from "./payment";
+import { Records, Ticket, Documents } from "./records";
+import {
+  active,
+  eligible,
+  reference,
+  seed,
+  tokenText,
+  useLabels,
+  type Person,
+  type Visit,
+} from "./visits";
+
+export function Reception({
+  page,
+  facility,
+  offline,
+}: {
+  page: string;
+  facility: Facility;
+  offline: boolean;
+}) {
+  const {
+    t,
+    links,
+    doctor,
+    cabin,
+    upgrade,
+    offline: offlineText,
+  } = useLabels();
+  const [visits, setVisits] = useState(() => seed(facility));
+  const [person, select] = useState<Person>();
+  const [assignment, setAssignment] = useState(
+    facility.doctors.find((d) => !d.paused)!.name,
+  );
+  const [verified, verify] = useState(false),
+    [paid, setPaid] = useState(false),
+    [locked, lock] = useState(false);
+  const [target, setTarget] = useState(""),
+    [selected, setSelected] = useState(""),
+    [confirmed, setConfirmed] = useState("");
+  const [lost, setLost] = useState(false),
+    [attempt, setAttempt] = useState(1);
+  const [condition, setCondition] = useState("open");
+  const fulfilled = useRef(false);
+  const intent =
+    "DEMO-" + facility.name.slice(-1) + "-" + String(attempt).padStart(3, "0");
+  const current = visits.find((v) => v.id === target);
+  const result = visits.find((v) => v.id === confirmed);
+  const cash = visits.filter((v) => v.own && v.method === "cash");
+  const doctors = facility.doctors.map((d) => {
+    const queue = visits.filter(
+      (v) => v.doctor === d.name && active(v) && v.state !== "consulting",
+    );
+    return {
+      ...d,
+      waiting: queue.length,
+      arrived: queue.filter((v) => v.arrived).length,
+    };
+  });
+  const d = doctors.find((d) => d.name === assignment)!;
+  const duplicate = visits.some(
+    (v) => active(v) && v.person.id === person?.id && v.doctor === assignment,
+  );
+  const capacity = Math.max(0, 12 - d.waiting);
+  const ok =
+    !!person &&
+    verified &&
+    !offline &&
+    (current
+      ? eligible(current)
+      : !duplicate && !d.paused && capacity > 0 && condition === "open");
+  const summary =
+    (person?.name ?? "—") + " · " + d.name + " · " + cabin + " " + d.cabin;
+  function start(p?: Person, visit?: Visit) {
+    if (locked || (visit && !eligible(visit))) return;
+    setAttempt((a) => a + 1);
+    fulfilled.current = false;
+    select(p);
+    verify(false);
+    setPaid(!!visit);
+    setConfirmed("");
+    setLost(false);
+    setTarget(visit?.id ?? "");
+    setCondition("open");
+    if (visit) setAssignment(visit.doctor);
+    location.hash = "booking";
+  }
+  function commit(method: Visit["method"], lostResponse = false) {
+    if (
+      !ok ||
+      !person ||
+      fulfilled.current ||
+      (method === "cash" && (!facility.collector || locked)) ||
+      (method === "upi" && !locked) ||
+      paid !== (method !== "regular")
+    )
+      return;
+    fulfilled.current = true;
+    const token =
+      current?.token ??
+      tokenText(
+        1 +
+          Math.max(
+            ...visits
+              .filter((v) => v.doctor === assignment)
+              .map((v) => Number(v.token)),
+          ),
+      );
+    const base: Visit = current ?? {
+      id: reference(assignment, token),
+      token,
+      person,
+      doctor: assignment,
+      arrived: false,
+      state: "booked",
+      method: "regular",
+      own: true,
+    };
+    const next = {
+      ...base,
+      method,
+      own: true,
+      upgrade: !!current,
+      intent,
+      remitted: false,
+    };
+    setVisits((list) =>
+      current
+        ? list.map((v) => (v.id === current.id ? next : v))
+        : [next, ...list],
+    );
+    setConfirmed(next.id);
+    setSelected(next.id);
+    setLost(lostResponse);
+    lock(false);
+  }
+  function arrive(id: string) {
+    if (offline) return;
+    setVisits((all) =>
+      all.map((v) =>
+        v.id === id && !v.arrived && v.state === "booked"
+          ? { ...v, state: "waiting", arrived: true, checkedHere: true }
+          : v,
+      ),
+    );
+  }
+  const openDocument = (id: string) => {
+    setSelected(id);
+    location.hash = "slips";
+  };
+  const booking = page === "booking";
+  const identify = (
+    <Identify
+      visits={visits}
+      offline={offline || locked}
+      choose={(p) => start(p)}
+    />
+  );
+  const special = [
+    t("General medicine", "सामान्य चिकित्सा", "सामान्य वैद्यक"),
+    t("Dermatology", "त्वचा रोग", "त्वचारोग"),
+    t("Ophthalmology", "नेत्र रोग", "नेत्ररोग"),
+    t("Cardiology", "हृदय रोग", "हृदयरोग"),
+    t("Pediatrics", "बाल रोग", "बालरोग"),
+  ];
+  return (
+    <div className="desk stack">
+      {offline && <p role="alert">{offlineText}</p>}
+      {locked && !booking && (
+        <a className="action secondary" href="#booking">
+          {t(
+            "Unresolved checkout · resume",
+            "भुगतान अधूरा · फिर खोलें",
+            "भरणा अपूर्ण · पुन्हा उघडा",
+          )}{" "}
+          · {intent}
+        </a>
+      )}
+      {page === "overview" && (
+        <Overview
+          facility={{ ...facility, doctors }}
+          role="receptionist"
+          staff={facility.receptionist}
+          collector={facility.collector}
+          cashCount={cash.length}
+          activity={visits.filter((v) => v.own || v.checkedHere).length}
+        />
+      )}
+      {page === "lookup" && identify}
+      {booking &&
+        result &&
+        (lost ? (
+          <div className="panel stack">
+            <h2>
+              {t(
+                "Response lost · do not collect again",
+                "उत्तर खो गया · दोबारा न लें",
+                "उत्तर हरवले · पुन्हा घेऊ नका",
+              )}
+            </h2>
+            <button
+              className="primary"
+              disabled={offline}
+              onClick={() => setLost(false)}
+            >
+              {t(
+                "Recover existing result",
+                "मौजूदा परिणाम देखें",
+                "आधीचा निकाल पाहा",
+              )}
+            </button>
+          </div>
+        ) : (
+          <>
+            <Ticket visit={result} facility={facility} />
+            <div className="shortcuts">
+              <button
+                className="primary"
+                onClick={() => openDocument(result.id)}
+              >
+                <Icon name="receipt" />
+                {t("Print documents", "दस्तावेज़ छापें", "दस्तऐवज छापा")}
+              </button>
+              <a className="action secondary" href="#visits">
+                {t("Today’s visits", "आज की मुलाकातें", "आजच्या भेटी")}
+              </a>
+              <a className="action secondary" href="#queue">
+                {t("View queue", "कतार देखें", "रांग पाहा")}
+              </a>
+              <button onClick={() => start()}>
+                {t("Start another booking", "दूसरी बुकिंग", "पुढील नोंदणी")}
+              </button>
+            </div>
+          </>
+        ))}
+      {!result && (booking || locked || person) && (
+        <div hidden={!booking}>
+          <div className="booking-grid">
+            <div className="stack">
+              {!person ? (
+                identify
+              ) : (
+                <section className="panel stack">
+                  <div className="bar">
+                    <h2>
+                      {person.name} · {person.id}
+                    </h2>
+                    <button
+                      className="quiet"
+                      disabled={locked}
+                      onClick={() => start()}
+                    >
+                      {t("Change", "बदलें", "बदला")}
+                    </button>
+                  </div>
+                  <span>{links[person.link]}</span>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={verified}
+                      disabled={locked}
+                      onChange={(e) => verify(e.target.checked)}
+                    />
+                    {t(
+                      "Identity, consent and beneficiary authority checked in person",
+                      "पहचान, सहमति और लाभार्थी अधिकार सामने जाँचे",
+                      "ओळख, संमती व लाभार्थी अधिकार प्रत्यक्ष तपासले",
+                    )}
+                  </label>
+                </section>
+              )}
+              {!current && (
+                <section className="panel stack">
+                  <h2>
+                    {doctor} · {t("Today", "आज", "आज")}
+                  </h2>
+                  {doctors.map((item) => (
+                    <label className="choice" key={item.name}>
+                      <input
+                        type="radio"
+                        name="assignment"
+                        checked={assignment === item.name}
+                        disabled={locked || item.paused || item.waiting >= 12}
+                        onChange={() => setAssignment(item.name)}
+                      />
+                      <span>
+                        <strong>
+                          {item.name} · {special[item.specialty]}
+                        </strong>
+                        <small>
+                          {cabin} {item.cabin} · {item.waiting}{" "}
+                          {t("waiting", "प्रतीक्षा में", "प्रतीक्षेत")}
+                        </small>
+                      </span>
+                      <span className={item.paused ? "paused" : "accepting"}>
+                        {item.paused
+                          ? t("Paused", "रुकी", "थांबलेली")
+                          : item.name === assignment && condition === "absent"
+                            ? t("Absent", "अनुपस्थित", "अनुपस्थित")
+                            : (item.name === assignment && condition === "full"
+                                ? 0
+                                : Math.max(0, 12 - item.waiting)) +
+                              " " +
+                              t("left", "शेष", "बाकी")}
+                      </span>
+                    </label>
+                  ))}
+                  <small>
+                    {t("Earlier estimate", "पिछला अनुमान", "आधीचा अंदाज")} · 20–35{" "}
+                    {t("min", "मिनट", "मिनिटे")}
+                  </small>
+                  <details>
+                    <summary>
+                      {t("Sample availability", "नमूना उपलब्धता", "नमुना उपलब्धता")}
+                    </summary>
+                    <select
+                      aria-label={t("Availability", "उपलब्धता", "उपलब्धता")}
+                      value={condition}
+                      disabled={locked}
+                      onChange={(e) => setCondition(e.target.value)}
+                    >
+                      <option value="open">{t("Open", "खुला", "सुरू")}</option>
+                      <option value="full">
+                        {t("Queue full", "कतार भरी", "रांग भरली")}
+                      </option>
+                      <option value="absent">
+                        {t("Doctor absent", "डॉक्टर अनुपस्थित", "डॉक्टर अनुपस्थित")}
+                      </option>
+                    </select>
+                  </details>
+                </section>
+              )}
+            </div>
+            <section className="panel stack review">
+              <h2>
+                {current
+                  ? upgrade
+                  : t("Walk-in booking", "वॉक-इन बुकिंग", "प्रत्यक्ष नोंदणी")}
+              </h2>
+              {current ? (
+                <strong>
+                  {current.id} · {current.token}
+                </strong>
+              ) : (
+                <div className="methods">
+                  <button
+                    disabled={locked}
+                    aria-pressed={!paid}
+                    onClick={() => setPaid(false)}
+                  >
+                    {t("Regular", "सामान्य", "सामान्य")} · ₹0
+                  </button>
+                  <button
+                    disabled={locked}
+                    aria-pressed={paid}
+                    onClick={() => setPaid(true)}
+                  >
+                    {t("Paid", "सशुल्क", "सशुल्क")} · ₹20
+                  </button>
+                </div>
+              )}
+              <p>
+                {paid
+                  ? t(
+                      "Private tracking and alerts after verified association. Taxes included.",
+                      "सत्यापित लिंक के बाद निजी ट्रैकिंग और अलर्ट। कर शामिल।",
+                      "पडताळलेल्या जोडणीनंतर खाजगी ट्रॅकिंग व सूचना. कर समाविष्ट.",
+                    )
+                  : t(
+                      "Token slip, manual arrival and public calls. No private tracking.",
+                      "पर्ची, मैनुअल उपस्थिति और सार्वजनिक बुलावा। निजी ट्रैकिंग नहीं।",
+                      "चिठ्ठी, प्रत्यक्ष हजेरी व जाहीर पुकारा. खाजगी ट्रॅकिंग नाही.",
+                    )}
+              </p>
+              <small>
+                {t(
+                  "One fair queue. Payment never changes priority.",
+                  "एक कतार। भुगतान से प्राथमिकता नहीं बदलती।",
+                  "एकच रांग. शुल्काने प्राधान्य बदलत नाही.",
+                )}
+              </small>
+              <div className="bar total">
+                <strong>
+                  {t("OCAIS service fee", "OCAIS सेवा शुल्क", "OCAIS सेवा शुल्क")}
+                </strong>
+                <b>{paid ? "₹20.00" : "₹0"}</b>
+              </div>
+              {paid && (
+                <small>
+                  {t(
+                    "No refund for voluntary cancellation or no-show.",
+                    "स्वैच्छिक रद्दीकरण या अनुपस्थिति पर वापसी नहीं।",
+                    "स्वेच्छेने रद्द केल्यास किंवा गैरहजेरीत परतावा नाही.",
+                  )}
+                </small>
+              )}
+              {!ok && !locked ? (
+                <p className="exception" role="status">
+                  {offline
+                    ? offlineText
+                    : duplicate && !current
+                      ? t(
+                          "Active visit already exists",
+                          "सक्रिय मुलाकात पहले से है",
+                          "सक्रिय भेट आधीच आहे",
+                        )
+                      : condition !== "open" || !capacity
+                        ? t(
+                            "Booking unavailable",
+                            "बुकिंग उपलब्ध नहीं",
+                            "नोंदणी उपलब्ध नाही",
+                          )
+                        : t(
+                            "Select and verify the patient to continue.",
+                            "आगे बढ़ने से पहले रोगी चुनें और जाँचें।",
+                            "पुढे जाण्यासाठी रुग्ण निवडा व तपासा.",
+                          )}
+                </p>
+              ) : paid ? (
+                <Payment
+                  key={intent + assignment}
+                  {...{ intent, summary, commit, offline, lock }}
+                  collector={facility.collector}
+                  upgrade={!!current}
+                  visible={booking}
+                />
+              ) : (
+                <button
+                  className="primary"
+                  disabled={!ok}
+                  onClick={() => commit("regular")}
+                >
+                  {t(
+                    "Confirm sample booking",
+                    "नमूना बुकिंग की पुष्टि",
+                    "नमुना नोंदणी पुष्टी",
+                  )}
+                </button>
+              )}
+            </section>
+          </div>
+        </div>
+      )}
+      {page === "slips" && (
+        <Documents
+          visits={visits}
+          facility={facility}
+          selected={selected}
+          select={setSelected}
+          offline={offline}
+        />
+      )}
+      {["queue", "visits", "activity", "collections", "arrival"].includes(
+        page,
+      ) && (
+        <Records
+          key={page}
+          {...{ page, visits, facility, arrive, offline, openDocument, locked }}
+          upgradeVisit={(v) => start(v.person, v)}
+        />
+      )}
+    </div>
+  );
+}

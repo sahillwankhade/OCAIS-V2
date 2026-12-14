@@ -81,17 +81,21 @@ export const facilities = {
     ],
   },
 };
-type Facility = typeof facilities.a;
+export type Facility = typeof facilities.a;
 export function Overview({
   role,
   facility,
   staff,
   collector,
+  cashCount = 0,
+  activity = 0,
 }: {
   role: Role;
   facility: Facility;
   staff: string;
   collector: boolean;
+  cashCount?: number;
+  activity?: number;
 }) {
   const { language } = useAuthLanguage(),
     say = words(language);
@@ -112,7 +116,9 @@ export function Overview({
   const sum = (field: "waiting" | "completed" | "arrived") =>
     doctors.reduce((n, d) => n + d[field], 0);
   const active = doctors.filter((d) => d.current).length;
-  const accepting = doctors.filter((d) => !d.paused).length;
+  const accepting = doctors.filter(
+    (d) => !d.paused && (!desk || d.waiting < 12),
+  ).length;
   const stats = doctor
     ? [
         [waiting, own.waiting],
@@ -177,6 +183,14 @@ export function Overview({
           <a className="action secondary" href="#lookup">
             <Icon name="search" />
             {say("Patient lookup", "रोगी खोजें", "रुग्ण शोधा")}
+          </a>
+          <a className="action secondary" href="#arrival">
+            <Icon name="user" />
+            {say("Check in patient", "उपस्थिति दर्ज करें", "हजेरी नोंदवा")}
+          </a>
+          <a className="action secondary" href="#queue">
+            <Icon name="pulse" />
+            {say("View queue", "कतार देखें", "रांग पाहा")}
           </a>
           <a className="action secondary" href="#slips">
             <Icon name="receipt" />
@@ -259,7 +273,11 @@ export function Overview({
                         {say("Bookings", "बुकिंग", "नोंदणी")}
                       </span>
                       <b className={d.paused ? "paused" : "accepting"}>
-                        {d.paused ? paused : say("Open", "खुली", "सुरू")}
+                        {d.paused
+                          ? paused
+                          : desk && d.waiting >= 12
+                            ? say("Full", "भरी", "भरली")
+                            : say("Open", "खुली", "सुरू")}
                       </b>
                     </td>
                   </tr>
@@ -320,6 +338,18 @@ export function Overview({
               </p>
             </>
           )}
+          {desk && (
+            <>
+              <p>
+                {say("In consultation", "परामर्श जारी", "तपासणी सुरू")}{" "}
+                <b>{active}</b> · {say("Completed", "पूर्ण", "पूर्ण")}{" "}
+                <b>{sum("completed")}</b>
+              </p>
+              <a className="action secondary" href="#activity">
+                {say("My activity", "मेरे कार्य", "माझे काम")} · {activity}
+              </a>
+            </>
+          )}
           {collector && (
             <p className="fees">
               {say(
@@ -327,7 +357,9 @@ export function Overview({
                 "मेरा अधिकृत OCAIS नकद शुल्क",
                 "माझे अधिकृत OCAIS रोख शुल्क",
               )}
-              <strong>2 × ₹20 = ₹40</strong>
+              <strong>
+                {cashCount} × ₹20 = ₹{cashCount * 20}
+              </strong>
             </p>
           )}
         </section>

@@ -96,7 +96,7 @@ export function Workspace({
   role: Role;
   hospital: string;
   controls: ReactNode;
-  children?: ReactNode;
+  children?: ReactNode | ((page: string) => ReactNode);
   showCollections?: boolean;
 }) {
   const { language, t } = useAuthLanguage(),
@@ -115,7 +115,12 @@ export function Workspace({
       icon: <Icon name={icon} size={18} />,
     };
   });
-  const current = items.find((i) => i.href === hash) ?? items[0];
+  const arrival =
+    role === "receptionist" &&
+    hash === "#arrival" &&
+    typeof children === "function";
+  const current =
+    items.find((i) => i.href === (arrival ? "#visits" : hash)) ?? items[0];
   const overview = current === items[0];
   useEffect(() => {
     const change = () => {
@@ -192,9 +197,15 @@ export function Workspace({
       <main className="staff-main stack">
         {controls}
         <h1 tabIndex={-1} ref={title}>
-          {overview ? t(headings[role]) : current.label}
+          {arrival
+            ? say("Check in patient", "उपस्थिति दर्ज करें", "हजेरी नोंदवा")
+            : overview
+              ? t(headings[role])
+              : current.label}
         </h1>
-        {overview && children ? (
+        {typeof children === "function" ? (
+          children(arrival ? "arrival" : current.href.slice(1))
+        ) : overview && children ? (
           children
         ) : (
           <div className="panel stack">

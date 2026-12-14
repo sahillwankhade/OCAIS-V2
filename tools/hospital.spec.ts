@@ -71,7 +71,8 @@ test("sample switches reset scope, history and separately granted fee presentati
   ]);
   await expect(page.locator(".fees")).toContainText("₹40");
   await page.locator('nav a[href="#collections"]').click();
-  await expect(page.locator("h2")).toHaveText("Planned workspace");
+  await expect(page.locator("h1")).toHaveText("My collections");
+  await expect(page.locator("main")).toContainText("₹40");
   await site.selectOption("b");
   await expect(page.locator("h1")).toHaveText("Reception dashboard");
   await expect(page.locator("main")).not.toContainText("Dr A");
