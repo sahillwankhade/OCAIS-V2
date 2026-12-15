@@ -1,10 +1,11 @@
+import { availability, type Scenario } from "./scenario";
 import { useState } from "react";
 import { ActionLink, Button, Feedback, type Locale } from "@ocaise/ui";
 import { Icon } from "../icons";
 import type { VisitCopy } from "./copy";
 
 // Local preview only. Phase 7D will use the verified active directory.
-export function samples(c: VisitCopy) {
+export function samples(c: VisitCopy, state: Scenario = "available") {
   const { t } = c;
   const places = [
     [c.hospital, t("Pune", "पुणे", "पुणे"), "411001"],
@@ -35,8 +36,11 @@ export function samples(c: VisitCopy) {
     const [hospital, city, pin] = places[site];
     const letter = id.toUpperCase();
     const cabin = index + 3;
+    const sample = index === 0 ? state : "available";
     return {
       ...c,
+      sample,
+      policy: availability(c, sample),
       key,
       id,
       icon,
@@ -48,7 +52,10 @@ export function samples(c: VisitCopy) {
       experience: years + t(" years", " साल", " वर्षे"),
       cabin: t("Cabin ", "कक्ष ", "कक्ष ") + cabin,
       hospitalLink: site ? "#hospital?site=" + site : "#hospital",
-      link: (page: string) => "#" + page + (index ? "?id=" + id : ""),
+      link: (page: string) =>
+        "#" +
+        page +
+        (index ? "?id=" + id : sample === "available" ? "" : "?case=" + sample),
     };
   });
 }
@@ -80,7 +87,7 @@ export function Directory({
   offline,
   doctors,
 }: {
-  c: VisitCopy;
+  c: SampleDoctor;
   locale: Locale;
   page: string;
   params: URLSearchParams;
@@ -217,17 +224,26 @@ export function Directory({
                       </small>
                     </a>
                     <small>
-                      <span className={offline ? undefined : "availability"}>
-                        {available}
+                      <span
+                        className={
+                          offline || !d.policy.canBook
+                            ? undefined
+                            : "availability"
+                        }
+                      >
+                        {offline || d.sample === "available"
+                          ? available
+                          : d.policy.label}
                       </span>
                       {!offline &&
+                        d.policy.canBook &&
                         " · " +
                           t(
                             "Est. wait ",
                             "अनुमानित प्रतीक्षा ",
                             "अंदाजित प्रतीक्षा ",
                           ) +
-                          d.estimateWait}
+                          d.policy.wait}
                     </small>
                     <div className="bar">
                       <small>
@@ -238,7 +254,10 @@ export function Directory({
                         )}{" "}
                         {c.fee}
                       </small>
-                      <ActionLink disabled={offline} href={d.link("book")}>
+                      <ActionLink
+                        disabled={offline || !d.policy.canBook}
+                        href={d.link("book")}
+                      >
                         {t("Book Now", "अभी बुक करें", "आता नोंदणी करा")}
                       </ActionLink>
                     </div>
@@ -288,16 +307,22 @@ export function Profile({ c, offline }: { c: SampleDoctor; offline: boolean }) {
           <dd>
             {offline
               ? c.ui.offline
-              : t(
-                  `Queue open · ${c.estimateWait} estimated wait`,
-                  `कतार खुली · अनुमानित प्रतीक्षा ${c.estimateWait}`,
-                  `रांग खुली · अंदाजित प्रतीक्षा ${c.estimateWait}`,
-                )}
+              : c.sample !== "available"
+                ? c.policy.label +
+                  (c.policy.canBook ? " · " + c.policy.wait : "")
+                : t(
+                    `Queue open · ${c.estimateWait} estimated wait`,
+                    `कतार खुली · अनुमानित प्रतीक्षा ${c.estimateWait}`,
+                    `रांग खुली · अंदाजित प्रतीक्षा ${c.estimateWait}`,
+                  )}
           </dd>
         </div>
       </dl>
       <div className="row">
-        <ActionLink disabled={offline} href={c.link("book")}>
+        <ActionLink
+          disabled={offline || !c.policy.canBook}
+          href={c.link("book")}
+        >
           {c.book}
           <Icon name="arrow" />
         </ActionLink>

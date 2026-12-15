@@ -1,5 +1,12 @@
 "use client";
 
+import {
+  cases,
+  availability as bookingPolicy,
+  scenario,
+  type Scenario,
+} from "./scenario";
+import { waitingRange } from "@ocaise/apps-shared/admission";
 import { useMemo, useState } from "react";
 import { ActionLink, Button, Queue, type Locale } from "@ocaise/ui";
 import { Icon } from "../icons";
@@ -72,9 +79,9 @@ function Booking({
   offline: boolean;
 }) {
   const { t, fee, free } = c;
-  const [state, setState] = useState<BookingState>("available");
-  const effectiveState: BookingState = offline ? "offline" : state;
-  const canBook = effectiveState === "available";
+  const [state, setState] = useState<Scenario>(c.sample);
+  const effectiveState = offline ? "offline" : state;
+  const { canBook, label, wait } = bookingPolicy(c, effectiveState);
   const availability: Record<BookingState, { title: string; text: string }> = {
     available: {
       title: t("Queue open for today", "आज कतार खुली है", "आज रांग खुली आहे"),
@@ -141,7 +148,9 @@ function Booking({
       ),
     },
   };
-  const current = availability[effectiveState];
+  const current = Object.hasOwn(availability, effectiveState)
+    ? availability[effectiveState as BookingState]
+    : { title: label, text: c.fairness };
   return (
     <>
       <div className="visit-summary">
@@ -179,7 +188,7 @@ function Booking({
           </div>
           <div>
             <span>{t("Est. wait", "अनुमानित प्रतीक्षा", "अंदाजित प्रतीक्षा")}</span>
-            <strong>{c.estimateWait}</strong>
+            <strong>{wait}</strong>
           </div>
         </div>
       )}
@@ -292,22 +301,14 @@ function Booking({
         </summary>
         <p>{availability.available.text}</p>
         <div className="row">
-          {(
-            [
-              ["available", "Queue open", "कतार खुली", "रांग खुली"],
-              ["full", "Queue full", "कतार भरी", "रांग भरली"],
-              ["closed", "Booking closed", "बुकिंग बंद", "नोंदणी बंद"],
-              ["absence", "Doctor absent", "डॉक्टर अनुपस्थित", "डॉक्टर गैरहजर"],
-              ["stale", "Stale data", "पुरानी जानकारी", "जुनी माहिती"],
-            ] as const
-          ).map(([value, en, hi, mr]) => (
+          {(Object.keys(cases) as Scenario[]).map((value) => (
             <Button
               key={value}
               kind="secondary"
               aria-pressed={state === value}
               onClick={() => setState(value)}
             >
-              {t(en, hi, mr)}
+              {t(cases[value][0], cases[value][1], cases[value][2])}
             </Button>
           ))}
         </div>
@@ -487,8 +488,49 @@ function WaitingRoom({
   const { t } = c;
   const [travel, setTravel] = useState(20);
   const [buffer, setBuffer] = useState(20);
+  const options = {
+    snapshot: t("Last snapshot", "पिछली स्थिति", "मागील स्थिती"),
+    progress: t("Queue progressing", "कतार आगे बढ़ी", "रांग पुढे सरकली"),
+    held: t(
+      "On Hold · return within 30 min",
+      "रोक · 30 मिनट में लौटें",
+      "थांबा · 30 मिनिटांत परत या",
+    ),
+    returned: t("Verified return", "वापसी सत्यापित", "परत येणे सत्यापित"),
+    timed: t("Timed break · 10 min", "विराम · 10 मिनट", "विश्रांती · 10 मिनिटे"),
+    indefinite: t(
+      "Break · return unknown",
+      "विराम · वापसी अनिश्चित",
+      "विश्रांती · परतण्याची वेळ अनिश्चित",
+    ),
+    arrived: t("Arrival verified", "आगमन पुष्ट", "हजेरी पुष्ट"),
+  };
+  const [mode, choose] = useState<keyof typeof options>(
+    c.sample === "timed" || c.sample === "indefinite" ? c.sample : "snapshot",
+  );
+  const progressed = mode === "progress";
+  const arrived = mode === "arrived" || mode === "returned";
+  const arrival = arrived ? options.arrived : c.arrivalUnrecorded;
+  // 043 is a valid call. A verified return precedes ordinary waiting tokens.
+  const next =
+    mode === "returned"
+      ? ["043", "046", "044", "045"]
+      : mode === "held"
+        ? ["043", "044", "045"]
+        : progressed
+          ? ["044", "045", "046"]
+          : ["043", "044", "045", "046"];
+  const ahead = next.indexOf("046");
+  const range = waitingRange(
+    ahead,
+    5,
+    progressed ? 2 : 0,
+    mode === "indefinite" || ahead < 0 ? null : mode === "timed" ? 10 : 0,
+  );
+  const time = (minutes: number) =>
+    new Date(Date.parse("2026-12-13T10:10:00+05:30") + minutes * 60000);
   const departure = c.format.time
-    .format(new Date(c.estimateStart.getTime() - (travel + buffer) * 60_000))
+    .format(time((range?.[0] ?? 0) - travel - buffer))
     .toUpperCase();
   return (
     <>
@@ -504,14 +546,14 @@ function WaitingRoom({
           <span>
             {c.date} · {c.cabin}
           </span>
-          <span>{c.arrivalUnrecorded}</span>
+          <span>{arrival}</span>
         </div>
       </div>
       <div>
         <Queue
           locale={locale}
-          current="042"
-          next={["043", "044", "045", "046"]}
+          current={progressed ? "043" : "042"}
+          next={next}
           location={c.cabin}
           connection={offline ? "offline" : "stale"}
           snapshot={{
@@ -539,63 +581,103 @@ function WaitingRoom({
       <div className="visit-live-facts">
         <div>
           <span>{c.peopleAhead}</span>
-          <strong>3</strong>
+          <strong>{ahead < 0 ? "—" : ahead}</strong>
           <small>{c.atLastUpdate}</small>
         </div>
         <div>
           <span>{c.previousWait}</span>
-          <strong>{c.estimateWait}</strong>
-          <small>{c.estimate}</small>
+          <strong>
+            {range
+              ? range.join("–") + " " + c.minutes
+              : t("Unknown", "अज्ञात", "माहीत नाही")}
+          </strong>
+          <small>
+            {range
+              ?.map((n) => c.format.time.format(time(n)).toUpperCase())
+              .join(" – ")}
+          </small>
         </div>
         <div>
           <span>{c.consultationStatus}</span>
-          <strong>{c.waiting}</strong>
+          <strong>{mode === "snapshot" ? c.waiting : options[mode]}</strong>
           <small>{c.updatesPaused}</small>
         </div>
         <div>
           <span>{c.arrivalStatus}</span>
-          <strong>{c.arrivalUnrecorded}</strong>
+          <strong>{arrival}</strong>
           <small>{c.cabin}</small>
         </div>
       </div>
-      <div className="visit-departure">
-        <div className="visit-departure-heading">
-          <Icon name="pin" size={20} />
-          <div>
-            <h2>{c.departureHeading}</h2>
-            <output aria-live="polite">{departure}</output>
+      <label>
+        {t("Queue sample", "कतार नमूना", "रांगेचा नमुना")}{" "}
+        <select
+          style={{ maxWidth: "100%" }}
+          value={mode}
+          onChange={(e) => choose(e.target.value as keyof typeof options)}
+        >
+          {Object.entries(options).map(([id, name]) => (
+            <option key={id} value={id}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {range && !arrived && !offline && (
+        <div className="visit-departure">
+          <div className="visit-departure-heading">
+            <Icon name="pin" size={20} />
+            <div>
+              <h2>{c.departureHeading}</h2>
+              <output aria-live="polite">{departure}</output>
+            </div>
           </div>
+          <div className="visit-departure-controls">
+            <label>
+              {c.travelTime}
+              <select
+                value={travel}
+                onChange={(event) =>
+                  setTravel(Number(event.currentTarget.value))
+                }
+              >
+                {[10, 20, 30, 45].map((value) => (
+                  <option key={value} value={value}>
+                    {value} {c.minutes}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {c.arrivalBuffer}
+              <select
+                value={buffer}
+                onChange={(event) =>
+                  setBuffer(Number(event.currentTarget.value))
+                }
+              >
+                {[10, 20, 30].map((value) => (
+                  <option key={value} value={value}>
+                    {value} {c.minutes}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p>{c.staleDeparture}</p>
+          <details>
+            <summary>
+              {t("Optional location", "वैकल्पिक स्थान", "ऐच्छिक स्थान")}
+            </summary>
+            <p>
+              {t(
+                "Use your own travel time or opt in to a one-time location estimate when available. This sample never reads your location.",
+                "यात्रा समय भरें या उपलब्ध होने पर एक बार स्थान की अनुमति दें। नमूना स्थान नहीं पढ़ता।",
+                "प्रवास वेळ द्या किंवा उपलब्ध झाल्यावर एकदा स्थान वापरू द्या. नमुना स्थान वाचत नाही.",
+              )}
+            </p>
+          </details>
         </div>
-        <div className="visit-departure-controls">
-          <label>
-            {c.travelTime}
-            <select
-              value={travel}
-              onChange={(event) => setTravel(Number(event.currentTarget.value))}
-            >
-              {[10, 20, 30, 45].map((value) => (
-                <option key={value} value={value}>
-                  {value} {c.minutes}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {c.arrivalBuffer}
-            <select
-              value={buffer}
-              onChange={(event) => setBuffer(Number(event.currentTarget.value))}
-            >
-              {[10, 20, 30].map((value) => (
-                <option key={value} value={value}>
-                  {value} {c.minutes}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <p>{c.staleDeparture}</p>
-      </div>
+      )}
       <div className="visit-status-note">
         <Icon name="bell" size={24} />
         <p>{c.quietSnapshot}</p>
@@ -604,9 +686,7 @@ function WaitingRoom({
         <summary>{c.missedTurn}</summary>
         <p>{c.missedTurnGuidance}</p>
       </details>
-      <div className="visit-intro">
-        <p>{c.checkIn}</p>
-      </div>
+      <div className="visit-intro">{!arrived && <p>{c.checkIn}</p>}</div>
       <div className="row">
         <ActionLink kind="secondary" href="#appointments">
           {c.appointments}
@@ -629,8 +709,12 @@ function WaitingRoom({
 
 export function Visit({ page, locale, offline, search }: VisitProps) {
   const [beneficiary, setBeneficiary] = useState<Beneficiary>("self");
-  const doctors = useMemo(() => samples(visitCopy(locale)), [locale]);
   const params = new URLSearchParams(search);
+  const sample = scenario(params.get("case"));
+  const doctors = useMemo(
+    () => samples(visitCopy(locale), sample),
+    [locale, sample],
+  );
   const c = doctors.find((d) => d.id === (params.get("id") ?? "a"));
   if (!c)
     return (
@@ -676,6 +760,7 @@ export function Visit({ page, locale, offline, search }: VisitProps) {
         page === "cancel") && <h1>{c[page]}</h1>}
       {page === "book" && (
         <Booking
+          key={c.id + sample}
           c={c}
           beneficiary={beneficiary}
           setBeneficiary={setBeneficiary}
