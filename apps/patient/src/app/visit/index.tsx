@@ -503,6 +503,11 @@ function WaitingRoom({
       "विराम · वापसी अनिश्चित",
       "विश्रांती · परतण्याची वेळ अनिश्चित",
     ),
+    overlap: t(
+      "Overlapping breaks · return unknown",
+      "एक साथ विराम · वापसी अनिश्चित",
+      "एकत्र विश्रांती · परतण्याची वेळ अनिश्चित",
+    ),
     arrived: t("Arrival verified", "आगमन पुष्ट", "हजेरी पुष्ट"),
   };
   const [mode, choose] = useState<keyof typeof options>(
@@ -525,7 +530,11 @@ function WaitingRoom({
     ahead,
     5,
     progressed ? 2 : 0,
-    mode === "indefinite" || ahead < 0 ? null : mode === "timed" ? 10 : 0,
+    mode === "indefinite" || mode === "overlap" || ahead < 0
+      ? null
+      : mode === "timed"
+        ? 10
+        : 0,
   );
   const time = (minutes: number) =>
     new Date(Date.parse("2026-12-13T10:10:00+05:30") + minutes * 60000);

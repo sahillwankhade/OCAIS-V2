@@ -109,7 +109,7 @@ export function doctorShift(
       base.waiting,
       average,
       base.current ? base.minutes : null,
-      restriction || (active && !breakLeft) || queued ? null : delay,
+      restriction || indefinite || queued ? null : delay,
     )?.[0] ?? null;
   const online = projected.queue.filter(
     (v) => v.channel === "online" && v.state !== "cancelled",

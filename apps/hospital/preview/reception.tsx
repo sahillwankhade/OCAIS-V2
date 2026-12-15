@@ -627,7 +627,11 @@ export function Reception({
       )}
       {page === "queue" && (
         <OperationControls
-          doctors={doctors.map(({ id, name }) => ({ id, name }))}
+          doctors={doctors.map(({ id, name, booking }) => ({
+            id,
+            name,
+            booking,
+          }))}
           now={now}
           disabled={offline || locked || foreign}
           onChange={() => setVisits((list) => list.slice())}

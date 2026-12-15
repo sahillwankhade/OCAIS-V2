@@ -163,13 +163,14 @@ export function OperationControls({
   onChange,
   protectHeld,
 }: {
-  doctors: { id: string; name: string }[];
+  doctors: { id: string; name: string; booking: string }[];
   now: number;
   disabled: boolean;
   onChange: () => void;
   protectHeld?: (assignments: string[]) => void;
 }) {
   const { t } = useLabels();
+  const reasons = useShiftLabels();
   const day = useContext(Clinic);
   const [scope, chooseScope] = useState<"doctor" | "hospital">("doctor");
   const [doctorId, chooseDoctor] = useState(doctors[0]?.id ?? "");
@@ -177,6 +178,8 @@ export function OperationControls({
   const hospital = scope === "hospital";
   const pause = hospital ? day.hospitalPause : work?.pause;
   const stopped = hospital ? day.hospitalStopped : work?.stopped;
+  const effective = doctors.find((doctor) => doctor.id === doctorId)?.booking;
+  const eligible = doctors.filter((doctor) => doctor.booking === "open").length;
   const heading = hospital
     ? t("Hospital break", "अस्पताल विराम", "रुग्णालय विरांती")
     : t("Doctor break", "डॉक्टर विराम", "डॉक्टर विश्रांती");
@@ -196,6 +199,40 @@ export function OperationControls({
       ? t("Bookings stopped", "बुकिंग रोकी गई", "नोंदणी थांबवली")
       : t("Open", "खुला", "सुरू");
   };
+  const availability = disabled
+    ? t("Unavailable · read-only", "अनुपलब्ध · केवळ देखें", "उपलब्ध नाही · फक्त पाहा")
+    : hospital
+      ? eligible + " / " + doctors.length + " " + t("eligible", "पात्र", "पात्र")
+      : (reasons[effective ?? "inactive"] ?? reasons.inactive);
+  const availabilityNote = disabled
+    ? t(
+        "The authoritative state cannot be changed in this context.",
+        "इस संदर्भ में आधिकारिक स्थिति बदली नहीं जा सकती।",
+        "या संदर्भात अधिकृत स्थिती बदलता येत नाही.",
+      )
+    : hospital
+      ? !eligible
+        ? t(
+            "No assignments can accept bookings.",
+            "कोई नियुक्ति बुकिंग नहीं ले सकती।",
+            "कोणतीही नेमणूक नोंदणी घेऊ शकत नाही.",
+          )
+        : eligible === doctors.length
+          ? t(
+              "All applicable assignments can accept bookings.",
+              "सभी लागू नियुक्तियाँ बुकिंग ले सकती हैं।",
+              "सर्व लागू नेमणुका नोंदणी घेऊ शकतात.",
+            )
+          : t(
+              "Some assignments can accept bookings.",
+              "कुछ नियुक्तियाँ बुकिंग ले सकती हैं।",
+              "काही नेमणुका नोंदणी घेऊ शकतात.",
+            )
+      : t(
+          "Uses the shared capacity, schedule, attendance, leave, break and cutoff projection.",
+          "साझा क्षमता, समय, उपस्थिति, छुट्टी, विराम और सीमा प्रक्षेपण का उपयोग करता है।",
+          "सामायिक क्षमता, वेळ, हजेरी, रजा, विश्रांती व मर्यादा प्रक्षेपण वापरते.",
+        );
   function updatePause(next?: Pause) {
     if (disabled) return;
     const normalized =
@@ -266,14 +303,15 @@ export function OperationControls({
       </div>
       <div className="doctor-line">
         <div>
-          <strong>Bookings · {status(pause, stopped)}</strong>
-          <small>
-            {t(
-              "A break stops new bookings and new consultation admissions. Ongoing visits stay unchanged.",
-              "विराम नई बुकिंग और नए प्रवेश रोकता है। चालू मुलाकातें वैसी रहती हैं।",
-              "विश्रांती नवीन नोंदणी व नवे प्रवेश थांबवते. सुरू असलेल्या भेटी बदलत नाहीत.",
-            )}
-          </small>
+          <strong>
+            {hospital
+              ? t("Hospital restriction", "अस्पताल प्रतिबंध", "रुग्णालय निर्बंध")
+              : t("Individual restriction", "व्यक्तिगत प्रतिबंध", "वैयक्तिक निर्बंध")}
+            {" · "}
+            {status(pause, stopped)}
+          </strong>
+          <strong>Effective booking availability · {availability}</strong>
+          <small>{availabilityNote}</small>
         </div>
         <BreakControl
           pause={pause}

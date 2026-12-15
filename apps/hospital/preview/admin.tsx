@@ -269,6 +269,18 @@ export function Administrator({
   const current = t("Current / next", "वर्तमान / अगला", "सध्याचा / पुढील");
   const coverage = t("Capacity used", "क्षमता उपयोग", "वापरलेली क्षमता");
   const availability = t("Bookings", "बुकिंग", "नोंदणी");
+  const operationalDoctors = rows.flatMap(({ m, shift }) => {
+    const doctor = f.doctors[m.assignment ?? -1];
+    return doctor
+      ? [
+          {
+            id: doctor.id,
+            name: doctor.name,
+            booking: shift.booking,
+          },
+        ]
+      : [];
+  });
   const stats = (items: typeof metrics) => (
     <dl className="metrics">
       {items.map(([k, v]) => (
@@ -439,7 +451,7 @@ export function Administrator({
         {page === "operations" && (
           <>
             <OperationControls
-              doctors={f.doctors.map(({ id, name }) => ({ id, name }))}
+              doctors={operationalDoctors}
               now={dayStore.now}
               disabled={readonly}
               onChange={() => setOperationVersion((value) => value + 1)}

@@ -43,6 +43,7 @@ test("wait, return behind valid call, disruption and departure are independent o
     ["progress", "13–28 min", "9:43 AM"],
     ["timed", "30–45 min", "10:00 AM"],
     ["indefinite", "Unknown", ""],
+    ["overlap", "Unknown", ""],
     ["held", "Unknown", ""],
     ["returned", "10–25 min", ""],
     ["arrived", "20–35 min", ""],

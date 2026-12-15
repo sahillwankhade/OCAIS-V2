@@ -305,7 +305,7 @@ test("Receptionist and Administrator manage the same selected-doctor break state
   await p.getByLabel("Break doctor").selectOption("A");
   await button(p, "End break").click();
   await expect(p.locator(".operation-controls")).toContainText(
-    "Bookings · Open",
+    "Effective booking availability · Open",
   );
   await p.getByLabel("Break doctor").selectOption("G");
   await button(p, "Start break").click();
@@ -320,7 +320,7 @@ test("Receptionist and Administrator manage the same selected-doctor break state
   await p.getByLabel("Break doctor").selectOption("G");
   await button(p, "End break").click();
   await expect(p.locator(".operation-controls")).toContainText(
-    "Bookings · Open",
+    "Effective booking availability · Open",
   );
 });
 
@@ -357,7 +357,7 @@ test("hospital break and hospital booking stop survive independently", async ({
   );
   await button(p, "Resume bookings").click();
   await expect(p.locator(".operation-controls")).toContainText(
-    "Bookings · Open",
+    "Effective booking availability · 2 / 3 eligible",
   );
 });
 
@@ -402,9 +402,81 @@ test("overlapping breaks, offline controls and hospital boundaries stay independ
   await p.getByLabel("Sample facility").selectOption("b");
   await route(p, "operations");
   await expect(p.locator(".operation-controls")).toContainText(
-    "Bookings · Open",
+    "Effective booking availability · Calls paused",
   );
   await p.getByLabel("Sample facility").selectOption("a");
   await actor(p, "D01");
   await expect(p.getByLabel("Break scope")).toHaveCount(0);
+});
+
+test("operation controls show effective availability and hospital eligibility", async ({
+  page: p,
+}) => {
+  await p.goto(base + "admin#operations");
+  const controls = p.locator(".operation-controls");
+  await p.getByLabel("Break scope").selectOption("hospital");
+  await expect(controls).toContainText(
+    "Effective booking availability · 2 / 3 eligible",
+  );
+  await expect(controls).toContainText("Some assignments can accept bookings.");
+  await p.getByLabel("Break scope").selectOption("doctor");
+  await p.getByLabel("Break doctor").selectOption("E");
+  await expect(controls).toContainText(
+    "Effective booking availability · Calls paused",
+  );
+
+  await p.getByLabel("Break scope").selectOption("hospital");
+  await button(p, "Stop bookings").click();
+  await expect(controls).toContainText(
+    "Effective booking availability · 0 / 3 eligible",
+  );
+  await expect(controls).toContainText("No assignments can accept bookings.");
+  await button(p, "Resume bookings").click();
+  await expect(controls).toContainText(
+    "Effective booking availability · 2 / 3 eligible",
+  );
+  await expect(controls).toContainText("Some assignments can accept bookings.");
+
+  await p.getByLabel("Stale snapshot").check();
+  await expect(controls).toContainText(
+    "Effective booking availability · Unavailable · read-only",
+  );
+  await p.getByLabel("Stale snapshot").uncheck();
+
+  await p.goto("/preview?site=solo&role=admin#operations");
+  await p.getByLabel("Break scope").selectOption("hospital");
+  await expect(p.locator(".operation-controls")).toContainText(
+    "Effective booking availability · 1 / 1 eligible",
+  );
+  await expect(p.locator(".operation-controls")).toContainText(
+    "All applicable assignments can accept bookings.",
+  );
+});
+
+test("overlapping indefinite breaks keep every role estimate unknown until cleared", async ({
+  page: p,
+}) => {
+  await p.goto(base + "admin#operations");
+  await p.getByLabel("Break scope").selectOption("hospital");
+  await button(p, "Start break").click();
+  await button(p, "Confirm break").click();
+  await p.getByLabel("Break scope").selectOption("doctor");
+  await p.getByLabel("Break doctor").selectOption("A");
+  await button(p, "Start break").click();
+  await p.getByLabel("Break duration").selectOption("10");
+  await button(p, "Confirm break").click();
+  await expect(p.locator("article").first()).toContainText("Clearance —");
+
+  await actor(p, "D01");
+  await expect(p.locator("main")).toContainText(
+    "Estimated queue clearance · —",
+  );
+  await actor(p, "R01");
+  await route(p, "booking");
+  await expect(p.locator("main")).toContainText("Sample estimate · —");
+  await actor(p, "ADM01");
+  await route(p, "operations");
+  await p.getByLabel("Break scope").selectOption("hospital");
+  await button(p, "End break").click();
+  await expect(p.locator("article").first()).not.toContainText("Clearance —");
 });

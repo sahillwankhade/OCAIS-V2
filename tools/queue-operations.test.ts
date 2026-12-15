@@ -324,6 +324,35 @@ describe("Doctor assignment and clock", () => {
       ),
     ).toMatchObject({ booking: "cutoff", blocked: false });
   });
+  it("makes estimates unknown whenever an indefinite break overlaps a timed break", () => {
+    const timedDoctor = { start: 0, duration: 10 };
+    const timedHospital = { start: 0, duration: 20 };
+    const indefinite = { start: 0 };
+    const shift = (
+      pause: typeof timedDoctor | typeof indefinite | undefined,
+      hospitalPause: typeof timedHospital | typeof indefinite | undefined,
+      now = 5,
+    ) =>
+      doctorShift(
+        doctor,
+        assigned(),
+        now,
+        "open",
+        false,
+        pause,
+        undefined,
+        false,
+        false,
+        { pause: hospitalPause },
+      );
+
+    expect(shift(timedDoctor, indefinite).estimate).toBeNull();
+    expect(shift(indefinite, timedHospital).estimate).toBeNull();
+    expect(shift(timedDoctor, timedHospital).estimate).not.toBeNull();
+    expect(shift(indefinite, indefinite).estimate).toBeNull();
+    expect(shift(timedDoctor, undefined).estimate).not.toBeNull();
+    expect(shift(undefined, indefinite).estimate).toBeNull();
+  });
   it("rejects stale current, offline and wrong assignment actions", () => {
     const visits = initial();
     const d = doctorShift(doctor, visits, 0, "open", false);
