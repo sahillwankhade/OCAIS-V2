@@ -285,6 +285,7 @@ test("Receptionist and Administrator manage the same selected-doctor break state
   await p.goto(base + "receptionist#queue");
   await p.getByLabel("Break scope").selectOption("doctor");
   await p.getByLabel("Break doctor").selectOption("A");
+  await button(p, "+30 min").click();
   await button(p, "Start break").click();
   await p.getByLabel("Break duration").selectOption("15");
   await button(p, "Confirm break").click();

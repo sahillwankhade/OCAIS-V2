@@ -198,9 +198,11 @@ export function OperationControls({
   };
   function updatePause(next?: Pause) {
     if (disabled) return;
-    if (hospital) day.hospitalPause = next;
-    else if (work) work.pause = next;
-    if (next?.start !== undefined)
+    const normalized =
+      next?.start === undefined ? next : { ...next, start: now };
+    if (hospital) day.hospitalPause = normalized;
+    else if (work) work.pause = normalized;
+    if (normalized?.start !== undefined)
       protectHeld?.(
         doctors
           .filter((doctor) => hospital || doctor.id === doctorId)
