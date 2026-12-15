@@ -88,7 +88,14 @@ export function Payment({
   return (
     <div className="stack payment">
       <div className="methods">
-        <button className="primary" disabled={offline} onClick={open}>
+        {/* Keep the interrupted trigger focusable for native dialog restoration.
+            open() also rejects activation while offline. */}
+        <button
+          className="primary"
+          disabled={offline && !busy}
+          aria-disabled={offline}
+          onClick={open}
+        >
           <Icon name="card" />
           {busy
             ? t("Resume online", "ऑनलाइन स्थिति", "ऑनलाइन स्थिती")

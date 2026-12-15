@@ -33,6 +33,10 @@ Impeccable used two independent assessments. Initial design score 23/40. Source 
 
 Local unit suite passed 76 tests including 18 queue and configuration cases. Hospital browser coverage grew from 32 to 43 with two Doctor and nine Administrator cases. The expanded run passed 42 and timed out on an exact label lookup. The remaining case passed using the scoped role combobox. Hospital typecheck and targeted lint passed. The final CI run must independently cover the full suite, Patient, authentication, UI, smoke, migrations, database, generated types, builds and workspace checks.
 
+## CI follow-up
+
+[Run 49368981460](https://github.com/sahillwankhade/OCAIS-V2/actions/runs/49368981460) passed five gates. The portal job passed all Administrator cases but exposed intermittent loss of focus after interrupting Receptionist checkout. Escape could dismiss the dialog before the network event re-enabled its trigger. Reproduced locally while offline. The interrupted trigger now retains native focus eligibility with disabled semantics and the existing offline activation guard. Cash stays locked. The original test and a stronger offline-dismissal regression passed eight repetitions each, including offline keyboard activation denial. This brings the Hospital suite to 44 cases. See draft #4 for the follow-up commit and its CI result.
+
 ## QUALITY-001 recovery register
 
 Each row lists five failure conditions and the required outcomes. Server outcomes are requirements for [future integration](PHASE_6D_4_CONFIGURATION_CONTRACT.md).

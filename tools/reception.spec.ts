@@ -824,3 +824,23 @@ test("only missed patients remain eligible for verified recovery when all waitin
     0,
   );
 });
+test("dismissed interrupted payment keeps resume focus across reconnection", async ({
+  page: p,
+  context,
+}) => {
+  await p.goto(url + "#booking");
+  await paid(p);
+  await button(p, "Pay Online").click();
+  await context.setOffline(true);
+  await expect(p.getByRole("dialog")).toContainText("Connection interrupted");
+  await p.keyboard.press("Escape");
+  await expect(p.getByRole("dialog")).not.toBeVisible();
+  const resume = button(p, "Resume online");
+  await expect(resume).toBeDisabled();
+  await expect(resume).toBeFocused();
+  await p.keyboard.press("Enter");
+  await expect(p.getByRole("dialog")).not.toBeVisible();
+  await context.setOffline(false);
+  await expect(resume).toBeFocused();
+  await expect(button(p, "Collect Cash")).toBeDisabled();
+});
