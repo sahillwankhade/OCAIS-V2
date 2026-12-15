@@ -15,32 +15,6 @@ import { BreakControl, Schedule, examples, useShiftLabels } from "./schedule";
 import { Cabin, DoctorQueue } from "./doctor-queue";
 import { Editor, PatientContext, VisitList, type Chart } from "./care";
 
-function history(visits: Visit[]) {
-  let end = visits.find((v) => v.state === "consulting")?.started ?? 0;
-  return visits.map((v) => {
-    if (v.state !== "completed") return v;
-    const elapsed = 4 + (Number(v.token) % 3);
-    end -= elapsed;
-    return { ...v, started: end, elapsed };
-  });
-}
-function initialChart(visits: Visit[]) {
-  const chart: Chart = {};
-  visits
-    .filter((v) => v.state === "completed")
-    .forEach((v, i) => {
-      chart[v.id] = {
-        text: "Sample visit reviewed.",
-        final: true,
-        ...(i === 0
-          ? { date: "2026-12-20", reminder: true }
-          : i === 1
-            ? { date: "2026-12-13", done: true }
-            : {}),
-      };
-    });
-  return chart;
-}
 export function DoctorWorkspace({
   facility,
   page,
@@ -52,30 +26,51 @@ export function DoctorWorkspace({
 }) {
   const doctor = facility.doctors[0];
   const day = useContext(Clinic);
-  const config = day ? effective(day.settings, day.schedule) : undefined;
-  const restriction = config?.closed
+  const work = day.work[doctor.id];
+  const config = effective(
+    day.settings,
+    day.members.find(
+      (m) => day.facility.doctors[m.assignment ?? -1]?.id === doctor.id,
+    )!.schedule,
+  );
+  const restriction = config.closed
     ? "closed"
-    : config?.outside
+    : config.outside
       ? "schedule"
       : undefined;
-  const [visits, update] = useClinicRecord("visits", () =>
-    history(seed({ ...facility, doctors: [doctor] })),
-  );
-  const [chart, record] = useClinicRecord("chart", () => initialChart(visits));
+  const [all, setAll] = useClinicRecord("visits", () => day.visits);
+  const visits = all.filter((v) => v.assignment === doctor.id);
+  function update(change: React.SetStateAction<Visit[]>) {
+    setAll((prev) => [
+      ...prev.filter((v) => v.assignment !== doctor.id),
+      ...typeofChange(
+        change,
+        prev.filter((v) => v.assignment === doctor.id),
+      ),
+    ]);
+  }
+  function typeofChange(change: React.SetStateAction<Visit[]>, list: Visit[]) {
+    return typeof change === "function" ? change(list) : change;
+  }
+  const [chart, record] = useClinicRecord("chart", () => ({}), work);
   useEffect(
     () => () => {
-      if (day?.chart)
-        for (const entry of Object.values(day.chart)) delete entry.draft;
+      if (work.chart)
+        for (const entry of Object.values(work.chart)) delete entry.draft;
     },
-    [day],
+    [work],
   );
   const [selected, select] = useState("");
-  const [requests, leave] = useClinicRecord("leaveRequests", () => examples);
+  const [requests, leave] = useClinicRecord(
+    "leaveRequests",
+    () => examples,
+    work,
+  );
   const [scenario, simulate] = useState("open");
   const [now, tick] = useClinicRecord("now", () => 0);
-  const [stopped, stop] = useClinicRecord("stopped", () => false);
-  const [pause, setPause] = useClinicRecord("pause", () => undefined);
-  const [breakMinutes, count] = useClinicRecord("breakMinutes", () => 0);
+  const [stopped, stop] = useClinicRecord("stopped", () => false, work);
+  const [pause, setPause] = useClinicRecord("pause", () => undefined, work);
+  const [breakMinutes, count] = useClinicRecord("breakMinutes", () => 0, work);
   const [feedback, notify] = useState<{ token: string; action: Action }>();
   const { t, states, cabin, offline: offlineText } = useLabels();
   const reasons = useShiftLabels();
@@ -88,7 +83,7 @@ export function DoctorWorkspace({
     pause,
     config,
   );
-  const { current, counts, called } = queueProjection(visits, doctor.name);
+  const { current, counts, called } = queueProjection(visits, doctor.id);
   const disabled = offline || shift.unavailable;
   const lastKnown = t(
     "Last known · read only",

@@ -188,16 +188,19 @@ export function Schedule({
     rejected: t("Rejected", "अस्वीकृत", "नामंजूर"),
   };
   const day = useContext(Clinic);
-  const config = day && effective(day.settings, day.schedule);
+  const schedule = day.members.find(
+    (m) => day.facility.doctors[m.assignment ?? -1]?.id === shift.id,
+  )!.schedule;
+  const config = effective(day.settings, schedule, day.now);
   const hours = day
-    ? clock(minutes(day.schedule.open)) +
+    ? clock(minutes(schedule.open)) +
       " – " +
-      clock(minutes(day.schedule.close)) +
-      (day.schedule.second
+      clock(minutes(schedule.close)) +
+      (schedule.second
         ? " / " +
-          clock(minutes(day.schedule.second)) +
+          clock(minutes(schedule.second)) +
           " – " +
-          clock(minutes(day.schedule.end))
+          clock(minutes(schedule.end))
         : "")
     : "9 AM – " + clock(sessionClose);
   const whole = t("Whole day", "पूरा दिन", "पूर्ण दिवस");

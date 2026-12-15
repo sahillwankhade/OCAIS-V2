@@ -47,7 +47,10 @@ function Preview() {
   }, []);
   return (
     <Branch
-      key={selectionState.site}
+      key={
+        selectionState.site +
+        String(new URLSearchParams(location.search).get("sample") === "setup")
+      }
       selectionState={selectionState}
       offline={offline}
       onChange={() => setContext(selection())}
@@ -69,13 +72,20 @@ function Branch({
   const { site, role: requested, staff } = selectionState;
   const base = facilities[site];
   const [members, setMembers] = useState(() => roster(base));
-  const [day] = useState(() => (site === "solo" ? newDay() : null));
+  const [day] = useState(() =>
+    newDay(
+      base,
+      members,
+      new URLSearchParams(location.search).get("sample") === "setup",
+    ),
+  );
+  day.members = members;
   const identities = members.filter((m) => allowedRoles(m).length > 0);
   const defaultId = { admin: "ADM01", doctor: "D01", receptionist: "R01" }[
     requested
   ];
   const viewer = identities.find(
-    (m) => m.id === (staff ?? (day ? "C01" : defaultId)),
+    (m) => m.id === (staff ?? (site === "solo" ? "C01" : defaultId)),
   );
   const sample = new URLSearchParams(location.search);
   if (!viewer)
@@ -206,7 +216,12 @@ function Branch({
         >
           {role === "receptionist"
             ? (page: string) => (
-                <Reception page={page} facility={facility} offline={offline} />
+                <Reception
+                  actor={viewer.id}
+                  page={page}
+                  facility={facility}
+                  offline={offline}
+                />
               )
             : role === "doctor"
               ? (page: string) => (

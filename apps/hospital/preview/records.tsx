@@ -36,7 +36,7 @@ export function Ticket({ visit: v, facility }: Detail) {
           </strong>
           <p>
             {facility.name} · {cabin}{" "}
-            {facility.doctors.find((d) => d.name === v.doctor)?.cabin}
+            {facility.doctors.find((d) => d.id === v.assignment)?.cabin}
           </p>
           <p>
             {v.state === "cancelled"
@@ -209,7 +209,7 @@ export function Documents({
           </b>
           <p>
             {v.doctor} · {cabin}{" "}
-            {facility.doctors.find((d) => d.name === v.doctor)?.cabin}
+            {facility.doctors.find((d) => d.id === v.assignment)?.cabin}
           </p>
           {receipt && (
             <>
@@ -310,7 +310,7 @@ export function Records({
     activity = page === "activity",
     own = collections || activity;
   const [query, setQuery] = useState(""),
-    [name, choose] = useState(queue ? facility.doctors[0].name : ""),
+    [name, choose] = useState(queue ? facility.doctors[0].id : ""),
     [kind, type] = useState(""),
     [arrived, status] = useState(""),
     [stage, filter] = useState(""),
@@ -320,7 +320,7 @@ export function Records({
     visit: Visit;
   }>();
   const [presenceVerified, verifyPresence] = useState(false);
-  const d = doctors.find((doc) => doc.name === name);
+  const d = doctors.find((doc) => doc.id === name);
   const min = t("min", "मिनट", "मिनिटे");
   const dialog = useRef<HTMLDialogElement>(null);
   const absence = t("Verified absence", "अनुपस्थिति की पुष्टि", "गैरहजेरीची खात्री");
@@ -334,7 +334,7 @@ export function Records({
     ? visits
         .filter(
           (v) =>
-            v.doctor === name &&
+            v.assignment === name &&
             (v.state === "held" ||
               (v.state === "cancelled" && v.hold !== undefined)),
         )
@@ -345,7 +345,7 @@ export function Records({
         )
     : [];
   function confirmHold(action: "hold" | "defer") {
-    if (pending?.visit.doctor === name) act(pending.visit.id, action);
+    if (pending?.visit.assignment === name) act(pending.visit.id, action);
     dialog.current?.close();
   }
   function openAction(kind: "hold" | "recall" | "unhold", visit: Visit) {
@@ -354,14 +354,15 @@ export function Records({
     dialog.current?.showModal();
   }
   function confirmPresence() {
-    if (!pending || pending.visit.doctor !== name || !presenceVerified) return;
+    if (!pending || pending.visit.assignment !== name || !presenceVerified)
+      return;
     const action: Action = pending.kind === "unhold" ? "return" : "recall";
     act(pending.visit.id, action);
     dialog.current?.close();
   }
   const rows = visits.filter(
     (v) =>
-      (!name || name === v.doctor) &&
+      (!name || name === v.assignment) &&
       (!own || date === "2026-12-13") &&
       (!activity || v.own || v.checkedHere) &&
       (!collections || (v.own && v.method !== "regular")) &&
@@ -475,7 +476,9 @@ export function Records({
             >
               {!queue && <option value="">{all}</option>}
               {facility.doctors.map((doc) => (
-                <option key={doc.name}>{doc.name}</option>
+                <option key={doc.id} value={doc.id}>
+                  {doc.name}
+                </option>
               ))}
             </select>
           </label>
@@ -717,7 +720,7 @@ export function Records({
               <select
                 disabled={offline || d.paused}
                 value={d.scenario}
-                onChange={(e) => simulate(d.name, e.target.value)}
+                onChange={(e) => simulate(d.id, e.target.value)}
               >
                 {Object.entries(reasons).map(([k, label]) => (
                   <option key={k} value={k} disabled={k === "paused"}>
@@ -775,7 +778,7 @@ export function Records({
             ))}
           </div>
           {rows.map((v, index) => {
-            const doc = facility.doctors.find((d) => d.name === v.doctor)!;
+            const doc = facility.doctors.find((d) => d.id === v.assignment)!;
             const group = groupName(v);
             const previousGroup =
               index > 0 ? groupName(rows[index - 1]) : undefined;
@@ -783,10 +786,10 @@ export function Records({
               (row) => groupName(row) === group,
             ).length;
             const rowQueue = visits.filter(
-              (visit) => visit.doctor === v.doctor,
+              (visit) => visit.assignment === v.assignment,
             );
             const rowDoctor = doctors.find(
-              (doctor) => doctor.name === v.doctor,
+              (doctor) => doctor.id === v.assignment,
             );
             const enterReason = actionReason(
               rowQueue,

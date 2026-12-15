@@ -14,6 +14,10 @@ export type Visit = {
   token: string;
   person: Person;
   doctor: string;
+  assignment: string;
+  grace?: number;
+  creator?: string;
+  checkedBy?: string;
   state:
     | "waiting"
     | "called"
@@ -52,13 +56,7 @@ export const people: Person[] = [
 ];
 export const tokenText = (value: number) => String(value).padStart(3, "0");
 export const reference = (doctor: string, token: string) =>
-  "WI-2026-1213-" +
-  (doctor === "Dr A"
-    ? ""
-    : doctor === solo.admin
-      ? "C01-"
-      : doctor.slice(-1) + "-") +
-  token;
+  "WI-2026-1213-" + (doctor === "A" ? "" : doctor + "-") + token;
 export const waiting = (v: Visit) => v.state === "waiting";
 export const active = (v: Visit) =>
   v.state !== "completed" && v.state !== "cancelled";
@@ -84,10 +82,12 @@ export function seed(f: Facility) {
         link: method === "upi" ? "verified" : "unlinked",
       };
       list.push({
-        id: reference(d.name, token),
+        id: reference(d.id, token),
         person,
         token,
         doctor: d.name,
+        assignment: d.id,
+        creator: index === 0 && number >= next - 3 ? "R01" : undefined,
         state,
         started: state === "consulting" ? -d.minutes : undefined,
         called: state === "called" ? 0 : state === "missed" ? -6 : undefined,

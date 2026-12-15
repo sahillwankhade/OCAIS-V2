@@ -19,7 +19,7 @@ export type QueueProps = {
 
 export function Cabin(props: QueueProps) {
   const { visits, shift, now, disabled, act } = props;
-  const { current, next } = queueProjection(visits, shift.name);
+  const { current, next } = queueProjection(visits, shift.id);
   const { t, cabin } = useLabels();
   return (
     <section className="consult">
@@ -133,7 +133,7 @@ export function DoctorQueue({
   shortcut,
 }: QueueProps & { shortcut?: Visit }) {
   const { t, states, token } = useLabels();
-  const { ready, called, held, missed } = queueProjection(visits, shift.name);
+  const { ready, called, held, missed } = queueProjection(visits, shift.id);
   const [pending, set] = useState<{
     visit: Visit;
     action: "hold" | "return" | "recall";

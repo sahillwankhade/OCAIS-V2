@@ -7,6 +7,7 @@ export default defineConfig({
     "reception.spec.ts",
     "doctor.spec.ts",
     "admin.spec.ts",
+    "integrated.spec.ts",
   ],
   workers: 1,
   use: { baseURL, locale: "en-IN", reducedMotion: "reduce" },

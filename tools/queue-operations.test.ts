@@ -91,7 +91,7 @@ describe("queue lifecycle", () => {
     let visits = initial();
     visits = apply(visits, "043", "hold", 0);
 
-    const projection = queueProjection(visits, "Dr A");
+    const projection = queueProjection(visits, "A");
 
     expect(projection.counts).toEqual({
       current: 1,
@@ -114,7 +114,7 @@ describe("queue lifecycle", () => {
       checkedHere: true,
     });
     expect(byToken(arrived, "042").state).toBe("consulting");
-    expect(queueProjection(arrived, "Dr A").next?.token).toBe("043");
+    expect(queueProjection(arrived, "A").next?.token).toBe("043");
     expect(apply(arrived, "046", "arrive", 1)).toBe(arrived);
   });
 
@@ -295,7 +295,7 @@ describe("Doctor assignment and clock", () => {
       for (const action of ["call", "enter", "finish"] as const) {
         const d = doctorShift(doctor, visits, 5, "open", false);
         const id = byToken(visits, token).id;
-        const current = queueProjection(visits, d.name).current?.id ?? null;
+        const current = queueProjection(visits, d.id).current?.id ?? null;
         visits = doctorAction(visits, d, id, action, 5, current, false);
         expect(byToken(visits, token).state).toBe(
           { call: "called", enter: "consulting", finish: "completed" }[action],
@@ -310,7 +310,7 @@ describe("Doctor assignment and clock", () => {
           ).toBeLessThanOrEqual(1);
       }
     }
-    expect(queueProjection(visits, doctor.name).next).toBeUndefined();
+    expect(queueProjection(visits, doctor.id).next).toBeUndefined();
   });
 });
 import {

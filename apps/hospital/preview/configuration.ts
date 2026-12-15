@@ -37,9 +37,9 @@ export function minutes(time: string) {
   const [hour, minute] = time.split(":").map(Number);
   return hour * 60 + minute - 610;
 }
-export function effective(settings: typeof defaults, s: Schedule) {
-  const first = minutes(s.open) <= 0 && minutes(s.close) > 0;
-  const second = s.second && minutes(s.second) <= 0 && minutes(s.end) > 0;
+export function effective(settings: typeof defaults, s: Schedule, now = 0) {
+  const first = minutes(s.open) <= now && minutes(s.close) > now;
+  const second = s.second && minutes(s.second) <= now && minutes(s.end) > now;
   const close = minutes(second ? s.end : s.close);
   const hospitalClose = minutes(settings.close);
   return {
@@ -52,8 +52,8 @@ export function effective(settings: typeof defaults, s: Schedule) {
       settings.closed ||
       settings.holiday === today ||
       !settings.days.includes("0") ||
-      minutes(settings.open) > 0 ||
-      hospitalClose <= 0,
+      minutes(settings.open) > now ||
+      hospitalClose <= now,
     outside:
       !s.days.includes("0") ||
       s.start > today ||

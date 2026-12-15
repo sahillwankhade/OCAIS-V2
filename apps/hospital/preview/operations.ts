@@ -53,9 +53,9 @@ export function status(
   configuredLimit = 30,
 ) {
   const list = visits.filter(
-    (v) => v.doctor === d.name && v.state !== "cancelled",
+    (v) => v.assignment === d.id && v.state !== "cancelled",
   );
-  const projection = queueProjection(visits, d.name);
+  const projection = queueProjection(visits, d.id);
   const current = projection.current;
   const waiting = [...projection.ready, ...projection.called];
   const held = projection.counts.held;
@@ -136,7 +136,7 @@ export function nextVisit(list: Visit[]) {
   return list.filter(inQueue).sort(order)[0];
 }
 export function queueProjection(list: Visit[], doctor: string) {
-  const queue = list.filter((v) => v.doctor === doctor);
+  const queue = list.filter((v) => v.assignment === doctor);
   const current = queue.find((v) => v.state === "consulting");
   const ready = queue.filter((v) => v.state === "waiting").sort(order);
   const called = queue.filter((v) => v.state === "called");
@@ -191,7 +191,7 @@ export function actionReason(
 ): ActionReason {
   const row = list.find((v) => v.id === id);
   if (!row) return "not-found";
-  const queue = list.filter((v) => v.doctor === row.doctor);
+  const queue = list.filter((v) => v.assignment === row.assignment);
   const next = nextVisit(queue);
   if (action === "arrive") {
     return inQueue(row) && !row.arrived ? "allowed" : "invalid-state";
@@ -243,7 +243,7 @@ export function transition(
 ): Visit[] {
   const row = list.find((v) => v.id === id);
   if (!row) return list;
-  const queue = list.filter((v) => v.doctor === row.doctor);
+  const queue = list.filter((v) => v.assignment === row.assignment);
   const isNext = nextVisit(queue)?.id === id;
   const reason = actionReason(list, id, action, now, blocked);
   if (reason !== "allowed") return list;
@@ -286,7 +286,7 @@ export function transition(
             state: "consulting",
             started: now,
           }
-        : v.doctor === row.doctor && v.state === "consulting"
+        : v.assignment === row.assignment && v.state === "consulting"
           ? complete(v)
           : v,
     );
@@ -358,7 +358,7 @@ export function advanceQueue(
   return expire(
     list.map((v) => {
       if (v.state !== "called") return v;
-      const duration = Math.min(minutes, Math.max(0, paused(v.doctor)));
+      const duration = Math.min(minutes, Math.max(0, paused(v.assignment)));
       return duration
         ? { ...v, gracePaused: (v.gracePaused ?? 0) + duration }
         : v;

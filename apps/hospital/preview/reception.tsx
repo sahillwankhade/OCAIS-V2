@@ -28,10 +28,12 @@ import {
 } from "./visits";
 
 export function Reception({
+  actor,
   page,
   facility,
   offline,
 }: {
+  actor: string;
   page: string;
   facility: Facility;
   offline: boolean;
@@ -45,15 +47,12 @@ export function Reception({
     offline: offlineText,
   } = useLabels();
   const day = useContext(Clinic);
-  const config = day ? effective(day.settings, day.schedule) : undefined;
-  const restriction = config?.closed
-    ? "closed"
-    : config?.outside
-      ? "schedule"
-      : day?.pause?.start !== undefined && !day.pause.duration
-        ? "indefinite"
-        : undefined;
-  const [visits, setVisits] = useClinicRecord("visits", () => seed(facility));
+  const [raw, setVisits] = useClinicRecord("visits", () => day.visits);
+  const visits = raw.map((v) => ({
+    ...v,
+    own: v.creator === actor,
+    checkedHere: v.checkedBy === actor,
+  }));
   useEffect(() => {
     function outage() {
       setVisits((list) =>
@@ -63,10 +62,11 @@ export function Reception({
     window.addEventListener("offline", outage);
     return () => window.removeEventListener("offline", outage);
   }, []);
-  const pending = day?.checkout;
+  const pending = day.checkout?.actor === actor ? day.checkout : undefined;
+  const foreign = !!day.checkout && !pending;
   const [person, select] = useState<Person | undefined>(pending?.person);
   const [assignment, setAssignment] = useState(
-    facility.doctors.find((d) => !d.paused)!.name,
+    pending?.assignment ?? facility.doctors.find((d) => !d.paused)!.id,
   );
   const [verified, verify] = useState(!!pending),
     [paid, setPaid] = useState(!!pending),
@@ -89,12 +89,14 @@ export function Reception({
     if (day) {
       if (value && person)
         day.checkout = {
+          actor,
+          assignment,
           person,
           target,
           deadline: deadline ?? now + 5,
           response,
         };
-      else delete day.checkout;
+      else if (!foreign) delete day.checkout;
     }
     lock(value);
     setDeadline(value ? (deadline ?? now + 5) : undefined);
@@ -110,27 +112,28 @@ export function Reception({
     status(
       doc,
       visits,
-      restriction
-        ? { reason: restriction }
-        : config && now >= config.cutoff
-          ? { reason: "cutoff" }
-          : conditions[doc.name],
+      conditions[doc.id],
       now,
       closed,
-      stopped[doc.name] || day?.stopped || false,
+      stopped[doc.id] || day.work[doc.id].stopped || false,
       !current &&
-        doc.name === assignment &&
+        doc.id === assignment &&
         deadline !== undefined &&
         now < deadline,
-      config?.limit,
+      effective(
+        day.settings,
+        day.members.find(
+          (m) => facility.doctors[m.assignment ?? -1]?.id === doc.id,
+        )!.schedule,
+      ).limit,
     ),
   );
-  const d = doctors.find((doc) => doc.name === assignment)!;
+  const d = doctors.find((doc) => doc.id === assignment)!;
   const condition = d.scenario;
   function simulate(name: string, reason: string) {
     if (offline) return;
     const affected =
-      reason === "closed" ? facility.doctors.map((x) => x.name) : [name];
+      reason === "closed" ? facility.doctors.map((x) => x.id) : [name];
     if (reason === "closed") setClosed(true);
     else if (reason === "stopped")
       setStopped((prev) => ({ ...prev, [name]: true }));
@@ -145,7 +148,7 @@ export function Reception({
     if (!["open", "stopped", "full", "reduced", "cutoff"].includes(reason))
       setVisits((list) =>
         list.map((v) =>
-          affected.includes(v.doctor) && v.state === "held"
+          affected.includes(v.assignment) && v.state === "held"
             ? { ...v, review: true }
             : v,
         ),
@@ -155,7 +158,7 @@ export function Reception({
     if (offline) return;
     setVisits((list) =>
       advanceQueue(list, now, minutes, (name) => {
-        const doc = doctors.find((x) => x.name === name);
+        const doc = doctors.find((x) => x.id === name);
         return doc?.blocked
           ? doc.reason === "timed"
             ? doc.breakLeft
@@ -168,7 +171,7 @@ export function Reception({
   function act(id: string, action: Action) {
     if (offline || (locked && target === id)) return;
     const row = visits.find((v) => v.id === id);
-    const doc = doctors.find((x) => x.name === row?.doctor);
+    const doc = doctors.find((x) => x.id === row?.assignment);
     if (!row || !doc) return;
     if (actionReason(visits, id, action, now, doc.blocked) !== "allowed") {
       setFeedback(
@@ -227,20 +230,20 @@ export function Reception({
     setFeedback(row.token + " · " + messages[action]);
   }
   const duplicate = visits.some(
-    (v) => active(v) && v.person.id === person?.id && v.doctor === assignment,
+    (v) =>
+      active(v) && v.person.id === person?.id && v.assignment === assignment,
   );
 
   const ok =
     !!person &&
     verified &&
     !offline &&
-    (current
-      ? eligible(current)
-      : !duplicate && d.booking === "open" && (!config || now < config.cutoff));
+    !foreign &&
+    (current ? eligible(current) : !duplicate && d.booking === "open" && true);
   const summary =
     (person?.name ?? "—") + " · " + d.name + " · " + cabin + " " + d.cabin;
   function start(p?: Person, visit?: Visit) {
-    if (locked || (visit && !eligible(visit))) return;
+    if (locked || foreign || (visit && !eligible(visit))) return;
     setAttempt((a) => a + 1);
     fulfilled.current = false;
     select(p);
@@ -250,7 +253,7 @@ export function Reception({
     setLost(false);
     setTarget(visit?.id ?? "");
 
-    if (visit) setAssignment(visit.doctor);
+    if (visit) setAssignment(visit.assignment);
     location.hash = "booking";
   }
   function commit(method: Visit["method"], lostResponse = false) {
@@ -272,7 +275,7 @@ export function Reception({
           Math.max(
             0,
             ...visits
-              .filter((v) => v.doctor === assignment)
+              .filter((v) => v.assignment === assignment)
               .map((v) => Number(v.token)),
           ),
       );
@@ -280,7 +283,8 @@ export function Reception({
       id: reference(assignment, token),
       token,
       person,
-      doctor: assignment,
+      doctor: d.name,
+      assignment,
       arrived: false,
       state: "waiting",
       method: "regular",
@@ -288,6 +292,7 @@ export function Reception({
     };
     const next = {
       ...base,
+      creator: actor,
       method,
       own: true,
       upgrade: !!current,
@@ -448,9 +453,9 @@ export function Reception({
                       <input
                         type="radio"
                         name="assignment"
-                        checked={assignment === item.name}
+                        checked={assignment === item.id}
                         disabled={locked || item.paused}
-                        onChange={() => setAssignment(item.name)}
+                        onChange={() => setAssignment(item.id)}
                       />
                       <span>
                         <strong>

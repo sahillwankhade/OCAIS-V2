@@ -57,7 +57,7 @@ export function doctorShift(
     restriction || active || (pause && pause.start === undefined),
   );
   const unavailable = ["inactive", "unverified", "stale"].includes(scenario);
-  const projected = queueProjection(visits, doctor.name);
+  const projected = queueProjection(visits, doctor.id);
   const durations = projected.queue.flatMap((v) =>
     v.state === "completed" && v.elapsed !== undefined ? [v.elapsed] : [],
   );
@@ -100,10 +100,10 @@ export function doctorAction(
   if (
     offline ||
     shift.unavailable ||
-    !list.some((v) => v.id === id && v.doctor === shift.name)
+    !list.some((v) => v.id === id && v.assignment === shift.id)
   )
     return list;
-  if ((queueProjection(list, shift.name).current?.id ?? null) !== expected)
+  if ((queueProjection(list, shift.id).current?.id ?? null) !== expected)
     return list;
   return transition(list, id, action, now, shift.blocked);
 }

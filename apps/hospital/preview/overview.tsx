@@ -11,6 +11,7 @@ export const solo = {
   collector: true,
   doctors: [
     {
+      id: "C01",
       name: owner,
       specialty: 0,
       cabin: 1,
@@ -33,6 +34,7 @@ export const facilities = {
     collector: true,
     doctors: [
       {
+        id: "A",
         name: "Dr A",
         specialty: 0,
         cabin: 3,
@@ -45,6 +47,7 @@ export const facilities = {
         paused: false,
       },
       {
+        id: "E",
         name: "Dr E",
         specialty: 1,
         cabin: 7,
@@ -57,6 +60,7 @@ export const facilities = {
         paused: true,
       },
       {
+        id: "G",
         name: "Dr G",
         specialty: 2,
         cabin: 9,
@@ -77,6 +81,7 @@ export const facilities = {
     collector: false,
     doctors: [
       {
+        id: "D",
         name: "Dr D",
         specialty: 3,
         cabin: 6,
@@ -89,6 +94,7 @@ export const facilities = {
         paused: true,
       },
       {
+        id: "B",
         name: "Dr B",
         specialty: 4,
         cabin: 4,

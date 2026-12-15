@@ -98,7 +98,12 @@ export function Administrator({
   );
   const first = doctors.find((m) => m.assignment === 0)!;
   const busy = (m: Member) =>
-    visits.some((v) => v.doctor === m.name && active(v) && m.verified);
+    visits.some(
+      (v) =>
+        v.assignment === f.doctors[m.assignment ?? -1]?.id &&
+        active(v) &&
+        m.verified,
+    );
   const record = (text: string) => {
     if (readonly) return;
     notify(text);
@@ -152,7 +157,7 @@ export function Administrator({
             : presence !== "open"
               ? presence
               : "open";
-    const queue = queueProjection(doc ? visits : [], m.name);
+    const queue = queueProjection(doc ? visits : [], doc?.id ?? "");
     const shift = doctorShift(
       {
         ...f.doctors[0],
@@ -164,10 +169,10 @@ export function Administrator({
       queue.queue,
       dayStore?.now ?? 0,
       reason,
-      condition === "stopped" || !!dayStore?.stopped,
+      condition === "stopped" || !!dayStore.work[doc?.id ?? ""]?.stopped,
       ["timed", "indefinite"].includes(condition)
         ? { start: 0, duration: condition === "timed" ? 10 : undefined }
-        : dayStore?.pause,
+        : dayStore.work[doc?.id ?? ""]?.pause,
       config,
     );
     return {

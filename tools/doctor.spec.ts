@@ -173,6 +173,13 @@ test("offline, filtering, call expiry, protected holds and role isolation", asyn
   );
   await p.getByLabel("Sample identity").selectOption("R01");
   await p.getByLabel("Sample identity").selectOption("D01");
+  await expect(pair(p)).toHaveText(["042", "046"]);
+  await route(p, "assigned");
+  await expect(button(p, "Verify & recall · 043")).toBeEnabled();
+  await expect(p.locator('[data-token="045"]')).toContainText(
+    "review required",
+  );
+  await p.reload();
   await expect(pair(p)).toHaveText(["042", "043"]);
 });
 test("all Doctor destinations reflow in three languages and pass axe", async ({
