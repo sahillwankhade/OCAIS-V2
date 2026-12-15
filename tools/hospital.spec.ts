@@ -62,7 +62,7 @@ test("sample switches reset scope, history and separately granted fee presentati
 }) => {
   await page.goto("/preview?role=receptionist");
   const site = page.getByLabel("Sample facility"),
-    role = page.getByLabel("Sample role");
+    identity = page.getByLabel("Sample identity");
   await expect(page.locator(".metrics dd")).toHaveText([
     "42",
     "8",
@@ -83,7 +83,7 @@ test("sample switches reset scope, history and separately granted fee presentati
     "2",
     "1 / 2",
   ]);
-  await role.selectOption("doctor");
+  await identity.selectOption("D01");
   await expect(page.locator(".consult")).toContainText("Dr D");
   await expect(page.locator(".consult b")).toHaveText(["012", "013"]);
   await expect(page.locator(".exception")).toContainText("Calls paused");
@@ -92,7 +92,7 @@ test("sample switches reset scope, history and separately granted fee presentati
   await expect(page.locator("h1")).toHaveText("Reception dashboard");
   await page.goForward();
   await expect(page.locator("h1")).toHaveText("Doctor dashboard");
-  await role.selectOption("admin");
+  await identity.selectOption("ADM01");
   await expect(
     page.locator('a[href="#consultation"],.fees,.consult'),
   ).toHaveCount(0);

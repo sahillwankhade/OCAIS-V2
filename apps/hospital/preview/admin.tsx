@@ -6,7 +6,6 @@ import { doctorShift } from "./shift";
 import {
   minutes,
   defaults,
-  roster,
   effective,
   today,
   type Member,
@@ -14,7 +13,9 @@ import {
 import { Staff, Settings, ScheduleForm } from "./admin-forms";
 import "./admin.css";
 
-type Props = {
+import { Clinic, useClinicRecord, type StaffContext } from "./clinic";
+import { useContext } from "react";
+type Props = StaffContext & {
   facility: Facility;
   page: string;
   offline: boolean;
@@ -23,6 +24,9 @@ type Props = {
 };
 export function Administrator({
   facility: f,
+  members,
+  setMembers,
+  viewer,
   page,
   offline,
   finance,
@@ -30,9 +34,10 @@ export function Administrator({
 }: Props) {
   const { t, states, cabin } = useLabels();
   const reasons = useReasons();
-  const [members, setMembers] = useState(() => roster(f));
-  const [settings, configure] = useState(defaults);
-  const [rooms, setRooms] = useState(() => [
+  const dayStore = useContext(Clinic);
+  const own = viewer.assignment === 0;
+  const [settings, configure] = useClinicRecord("settings", () => defaults);
+  const [rooms, setRooms] = useClinicRecord("rooms", () => [
     ...f.doctors.map((d) => ({ number: d.cabin, active: true })),
     { number: 12, active: false },
   ]);
@@ -43,7 +48,7 @@ export function Administrator({
     t("Cardiology", "हृदय रोग", "हृदयरोग"),
     t("Pediatrics", "बाल रोग", "बालरोग"),
   ];
-  const [units, setDepartments] = useState(() =>
+  const [units, setDepartments] = useClinicRecord("units", () =>
     f.doctors.map((d) => ({
       id: String(d.specialty),
       name: labels[d.specialty],
@@ -54,16 +59,20 @@ export function Administrator({
     ...x,
     name: labels[Number(x.id)] ?? x.name,
   }));
-  const [log, audit] = useState<string[]>([]);
-  const [draft, submit] = useState<Record<string, string>>({});
-  const [display, setDisplay] = useState("expired");
-  const [station, setStation] = useState("online");
+  const [log, audit] = useClinicRecord("audit", () => []);
+  const [draft, submit] = useClinicRecord("profile", () => ({}));
+  const [display, setDisplay] = useClinicRecord("display", () =>
+    own ? "offline" : "expired",
+  );
+  const [station, setStation] = useClinicRecord("station", () =>
+    own ? "offline" : "online",
+  );
   const [example, sample] = useState("open");
   const [approved, approve] = useState(false);
   const [leave, decide] = useState("pending");
   const [periodLeave, reviewPeriod] = useState("pending");
   const [request, raise] = useState(false);
-  const [selected, select] = useState("D01");
+  const [selected, select] = useState(own ? viewer.id : "D01");
   const [stale, freeze] = useState(false);
   const [dirty, mark] = useState(false);
   const [message, notify] = useState("");
@@ -75,7 +84,7 @@ export function Administrator({
     notify("");
   }
   const readonly = offline || stale;
-  const [visits] = useState(() =>
+  const [visits] = useClinicRecord("visits", () =>
     setup
       ? []
       : seed(f).map((v) =>
@@ -84,8 +93,10 @@ export function Administrator({
             : v,
         ),
   );
-  const doctors = members.filter((m) => m.role === "doctor");
-  const first = doctors.find((m) => m.id === "D01")!;
+  const doctors = members.filter(
+    (m) => m.assignment !== undefined || m.grants.doctor === "pending",
+  );
+  const first = doctors.find((m) => m.assignment === 0)!;
   const busy = (m: Member) =>
     visits.some((v) => v.doctor === m.name && active(v) && m.verified);
   const record = (text: string) => {
@@ -95,6 +106,7 @@ export function Administrator({
   };
   function save(m: Member, event: string) {
     if (readonly) return;
+    if (dayStore && m.assignment === 0) dayStore.schedule = m.schedule;
     mark(false);
     setMembers((old) =>
       [...old.filter((x) => x.id !== m.id), m].sort((a, b) =>
@@ -114,18 +126,24 @@ export function Administrator({
 
   const dept = (m: Member) => departments.find((x) => x.id === m.department);
   const rows = doctors.map((m) => {
-    const doc = f.doctors.find((x, i) => "D0" + (i + 1) === m.id);
+    const doc =
+      m.assignment === undefined ? undefined : f.doctors[m.assignment];
     const config = effective(settings, m.schedule);
     const condition = m === first ? example : "open";
     const presence =
       m === first &&
       ["attendance", "delay", "absent", "leave"].includes(example)
         ? example
-        : !doc || (m.id === "D02" && !approved)
+        : !doc || (m.assignment === 1 && !approved)
           ? "attendance"
           : "open";
     const reason =
-      setup || !m.active || !m.verified || !dept(m)?.active
+      setup ||
+      !m.active ||
+      !m.verified ||
+      m.suspended ||
+      m.grants.doctor !== "approved" ||
+      !dept(m)?.active
         ? "inactive"
         : config.closed
           ? "closed"
@@ -144,12 +162,12 @@ export function Administrator({
         cabin: m.cabin,
       },
       queue.queue,
-      0,
+      dayStore?.now ?? 0,
       reason,
-      condition === "stopped",
+      condition === "stopped" || !!dayStore?.stopped,
       ["timed", "indefinite"].includes(condition)
         ? { start: 0, duration: condition === "timed" ? 10 : undefined }
-        : undefined,
+        : dayStore?.pause,
       config,
     );
     return {
@@ -169,7 +187,11 @@ export function Administrator({
   const sum = (get: (row: (typeof rows)[number]) => number) =>
     rows.reduce((n, r) => n + get(r), 0);
   const total = sum((r) => r.shift.today);
-  const capacity = sum((r) => (r.m.active ? r.shift.limit : 0));
+  const capacity = sum((r) =>
+    r.m.active && !r.m.suspended && r.m.grants.doctor === "approved"
+      ? r.shift.limit
+      : 0,
+  );
   const occupied = sum((r) => r.queue.counts.current);
   const metrics: [string, string | number][] = [
     [t("Confirmed today", "आज पुष्ट", "आज निश्चित"), total],
@@ -349,7 +371,7 @@ export function Administrator({
                   {rows.filter((r) => r.presence !== verified).length} ·{" "}
                   {t("Leave pending", "लंबित छुट्टी", "प्रलंबित रजा")}{" "}
                   {Number(leave === "pending") +
-                    Number(periodLeave === "pending") +
+                    Number(!own && periodLeave === "pending") +
                     1}
                 </a>
                 <a href="#operations">
@@ -360,7 +382,7 @@ export function Administrator({
                   {coverage} · {total}/{capacity}
                 </a>
                 <a href="#staff">
-                  {t("Staff", "कर्मचारी", "कर्मचारी")} · {members.length + 1} ·{" "}
+                  {t("Staff", "कर्मचारी", "कर्मचारी")} · {members.length} ·{" "}
                   {pending} {members.filter((m) => !m.verified).length}
                 </a>
                 <a href="#devices">
@@ -410,7 +432,7 @@ export function Administrator({
             {operations}
           </>
         )}
-        {page === "staff" && <Staff {...props} admin={f.admin} />}
+        {page === "staff" && <Staff {...props} viewer={viewer} />}
         {page === "settings" && (
           <Settings
             setup={setup}
@@ -506,7 +528,7 @@ export function Administrator({
                     )}
               </small>
             )}
-            {member.id === "D02" && (
+            {member.assignment === 1 && (
               <small>
                 2026-12-16 · 9:00 AM–12:00 PM ·{" "}
                 {periodLeave === "pending"
@@ -647,7 +669,7 @@ export function Administrator({
                   <strong>
                     {r.m.name} · {r.presence}
                   </strong>
-                  {r.m.id === "D02" && (
+                  {r.m.assignment === 1 && (
                     <div>
                       {approved
                         ? ok
@@ -726,9 +748,12 @@ export function Administrator({
               </small>
               {leave === "pending" && (
                 <div className="row">
+                  {own && <small>{locked}</small>}
                   <button
+                    disabled={own}
                     className="primary"
                     onClick={() => {
+                      if (own) return;
                       decide("approved");
                       record(first.id + " · " + ok);
                     }}
@@ -736,7 +761,9 @@ export function Administrator({
                     {t("Approve leave", "छुट्टी स्वीकारें", "रजा मंजूर करा")}
                   </button>
                   <button
+                    disabled={own}
                     onClick={() => {
+                      if (own) return;
                       decide("rejected");
                       record(first.id + " · " + rejected);
                     }}
@@ -745,11 +772,11 @@ export function Administrator({
                   </button>
                 </div>
               )}
-              {doctors.some((m) => m.id === "D02") && (
+              {doctors.some((m) => m.assignment === 1) && (
                 <div className="stack">
                   <strong>
-                    {doctors.find((m) => m.id === "D02")?.name} · 2026-12-16 ·
-                    9:00 AM–12:00 PM
+                    {doctors.find((m) => m.assignment === 1)?.name} · 2026-12-16
+                    · 9:00 AM–12:00 PM
                   </strong>
                   <small>
                     {periodLeave === "pending"

@@ -160,6 +160,19 @@ Staff:   clinic_queue:doctor_id={id}
 
 ### 5.1 Role Permissions Matrix
 
+### Multi-role clinic scope in 6D.4.1
+
+[Clinic verification](../phase-6/PHASE_6D_4_1_MULTI_ROLE_CLINIC_VERIFICATION.md) applies the existing staff identity, membership, grant and active session model. One staff ID can hold independent memberships. Within a branch, one employee ID belongs to the membership and survives role changes. Association requires explicit verified identity selection. No contact or name matching. A Doctor grant additionally requires a verified professional assignment in that branch.
+
+| Operation | Effective authority |
+| --- | --- |
+| Request a role | Preserve other approved grants. A request never authorizes access. Require independent review, including platform approval for every additional Administrator. No self-grants. |
+| Switch active context | Select an approved role only. Rotate the session context and invalidate old cookies, streams and scoped caches without extending expiry. Keep only the active role’s authority. |
+| Revoke a role | Remove that grant alone, protect active work and retain history. Administrator revocation requires platform review and last-operator protection. |
+| Deactivate membership or end employment | Stop all access through that membership. Retain grant and employment history. Reactivation cannot restore expired or revoked grants. |
+| Suspend identity | Identity-wide restriction requires separate authority. The sample simulates its effect. A branch Administrator cannot suspend other hospitals’ memberships or reset shared credentials. |
+| Review own work | Match the person across roles and branches. Changing context never enables own formal leave, attendance correction, cash authorization or financial exception approval. |
+
 ### Administrator scope in Phase 6D.4
 
 The [configuration contract](../phase-6/PHASE_6D_4_CONFIGURATION_CONTRACT.md) narrows any broader historical permission below. Revalidate active tenant, identity, role, grants, session, revocation and MFA on each request.

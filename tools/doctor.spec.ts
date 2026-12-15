@@ -171,8 +171,8 @@ test("offline, filtering, call expiry, protected holds and role isolation", asyn
   await expect(p.locator('[data-token="045"]')).toContainText(
     "review required",
   );
-  await p.getByLabel("Sample role").selectOption("receptionist");
-  await p.getByLabel("Sample role").selectOption("doctor");
+  await p.getByLabel("Sample identity").selectOption("R01");
+  await p.getByLabel("Sample identity").selectOption("D01");
   await expect(pair(p)).toHaveText(["042", "043"]);
 });
 test("all Doctor destinations reflow in three languages and pass axe", async ({

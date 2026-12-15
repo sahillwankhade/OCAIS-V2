@@ -117,3 +117,51 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.staff-record .grant {
+  padding-block: 8px;
+  border-top: 1px solid var(--line);
+}
+.staff-record .grant form {
+  max-width: 100%;
+}
+.staff-record .grant button {
+  justify-self: end;
+}
+.staff-record h2 {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.staff-record [aria-expanded="true"] {
+  background: #e5f2ea;
+  color: #174936;
+}
+.staff-record .admin-line > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.staff-summary {
+  flex: 1 1 22rem;
+}
+.grant-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+}
+.grant-list span {
+  font-size: 0.875rem;
+  font-weight: 500;
+  background: #f0f2f4;
+  color: #344552;
+  padding: 3px 7px;
+  border-radius: 5px;
+}
+.grant-list [data-grant="approved"] {
+  background: #e5f2ea;
+  color: #174936;
+}
+.grant-list [data-grant="pending"] {
+  background: #fff1d6;
+  color: #744100;
+}

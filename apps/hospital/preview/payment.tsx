@@ -5,6 +5,7 @@ import { useLabels } from "./visits";
 
 export function Payment({
   intent,
+  pending,
   collector,
   summary,
   upgrade,
@@ -16,6 +17,7 @@ export function Payment({
   lock,
 }: {
   intent: string;
+  pending?: string;
   collector: boolean;
   summary: string;
   upgrade: boolean;
@@ -24,7 +26,7 @@ export function Payment({
   visible: boolean;
   unavailable: boolean;
   expiry: number;
-  lock: (value: boolean) => void;
+  lock: (value: boolean, response: string) => void;
 }) {
   const { t } = useLabels();
   const responses = {
@@ -53,7 +55,9 @@ export function Payment({
     ),
   };
   type State = keyof typeof responses;
-  const [state, setState] = useState<State | null>(null),
+  const [state, setState] = useState<State | null>(() =>
+      pending && Object.hasOwn(responses, pending) ? (pending as State) : null,
+    ),
     [cash, setCash] = useState(false),
     [received, setReceived] = useState(false),
     [lost, setLost] = useState(false);
@@ -76,7 +80,7 @@ export function Payment({
     setLost(false);
     if (!busy) {
       setState("waiting");
-      lock(true);
+      lock(true, "waiting");
     }
     dialog.current?.showModal();
   }
@@ -220,7 +224,7 @@ export function Payment({
               onChange={(e) => {
                 const next = e.target.value as State;
                 setState(next);
-                lock(next !== "clear");
+                lock(next !== "clear", next);
               }}
             >
               {Object.entries(responses).map(([key, value]) => (

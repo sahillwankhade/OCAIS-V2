@@ -2,6 +2,8 @@
 
 The owner delegated supervisory acceptance of the [Doctor baseline](PHASE_6D_3_DOCTOR_IMPLEMENTATION.md) at `da4cbd2` with targeted corrections. This phase extends the Hospital Workspace in the existing preview. [Configuration contract](PHASE_6D_4_CONFIGURATION_CONTRACT.md) · [Evidence and limitations](PHASE_6D_4_VERIFICATION.md). Supervisory and owner review of 6D.4 is pending.
 
+The [6D.4.1 amendment](PHASE_6D_4_1_MULTI_ROLE_CLINIC_VERIFICATION.md) supersedes the original single-role registration and role-reset description below. Selecting another fictional identity differs from changing an approved role. Neel Clinic keeps committed records within the mounted clinic.
+
 ## Running the preview
 
 In PowerShell set `$env:OCAIS_HOSPITAL_PREVIEW="1"` and run `pnpm run preview:hospital`. Open [Hospital A](http://127.0.0.1:4318/preview?role=admin#overview). The fixed sample clock is 13 December 2026 at 10:10 AM IST. Use fictional values only. Reload, change hospital or change role to clear in-memory changes. Saved changes survive navigation inside the current context. Unsubmitted forms can be lost on navigation. A dirty assignment switch asks before discarding schedule edits.

@@ -3,7 +3,29 @@ import { Icon } from "@ocaise/ui/src/icons";
 import { words, type Role } from "../src/app/workspace";
 
 // Each row represents one assigned queue in a frozen shift. No patient identities.
+const owner = "Dr Neel";
+export const solo = {
+  name: "Neel Clinic",
+  admin: owner,
+  receptionist: owner,
+  collector: true,
+  doctors: [
+    {
+      name: owner,
+      specialty: 0,
+      cabin: 1,
+      current: null,
+      next: "001",
+      waiting: 0,
+      arrived: 0,
+      completed: 0,
+      minutes: 0,
+      paused: false,
+    },
+  ],
+};
 export const facilities = {
+  solo,
   a: {
     name: "Hospital A",
     admin: "Admin A",

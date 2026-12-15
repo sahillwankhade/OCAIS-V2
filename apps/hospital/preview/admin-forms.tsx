@@ -1,3 +1,5 @@
+import type { Role } from "../src/app/workspace";
+import { roles as allRoles, type Grant } from "./configuration";
 import { useState } from "react";
 import { clock } from "./operations";
 import { useLabels } from "./visits";
@@ -69,7 +71,7 @@ export function ScheduleForm({
           limit: Number(get("limit")) || undefined,
           duration: Number(get("duration")) || undefined,
         };
-        const reason = conflict(schedule, m.id === "D01");
+        const reason = conflict(schedule, m.assignment === 0);
         if (reason)
           return warn(
             reason === "external"
@@ -474,22 +476,49 @@ export function Staff({
   save,
   departments,
   busy,
-  admin,
-}: { admin: string } & AdminProps) {
+  viewer,
+}: { viewer: Member } & AdminProps) {
   const { t } = useLabels();
   const [error, warn] = useState("");
-  const [doctor, choose] = useState(true);
+  const [requested, choose] = useState<Role[]>(["doctor"]);
+  const doctor = requested.includes("doctor");
+  const [search, filter] = useState("");
+  const [managed, manage] = useState("");
+  const status: Record<Grant, string> = {
+    approved: t("Approved", "स्वीकृत", "मंजूर"),
+    pending: t("Pending", "लंबित", "प्रलंबित"),
+    rejected: t("Rejected", "अस्वीकृत", "नामंजूर"),
+    suspended: t("Suspended", "निलंबित", "निलंबित"),
+    revoked: t("Revoked", "रद्द", "रद्द"),
+  };
+  const matching = members.filter((m) =>
+    (m.name + " " + m.id).toLowerCase().includes(search.trim().toLowerCase()),
+  );
+  const manageLabel = t("Manage roles", "भूमिकाएँ प्रबंधित करें", "भूमिका व्यवस्थापन");
   const [linked, link] = useState(false);
   const [adding, show] = useState(false);
   const roles = {
     doctor: t("Doctor", "डॉक्टर", "डॉक्टर"),
-    desk: t("Receptionist", "रिसेप्शनिस्ट", "स्वागत कर्मचारी"),
+    admin: t("Administrator", "प्रशासक", "प्रशासक"),
+    receptionist: t("Receptionist", "रिसेप्शनिस्ट", "स्वागत कर्मचारी"),
   };
   const invited = t(
     "Invitation pending · first login and TOTP required",
     "निमंत्रण लंबित · पहला लॉगिन व TOTP आवश्यक",
     "आमंत्रण बाकी · प्रथम प्रवेश व TOTP आवश्यक",
   );
+  const professional = [
+    ["title", t("Professional title", "पेशेवर पद", "व्यावसायिक पद")],
+    ["specialty", t("Specialty", "विशेषता", "विशेषता")],
+    ["qualifications", t("Qualifications", "योग्यता", "पात्रता")],
+    ["registration", t("Registration number", "पंजीकरण क्रमांक", "नोंदणी क्रमांक")],
+    [
+      "authority",
+      t("Registering authority", "पंजीकरण प्राधिकरण", "नोंदणी प्राधिकरण"),
+    ],
+    ["experience", t("Experience (years)", "अनुभव (वर्ष)", "अनुभव (वर्षे)")],
+    ["languages", t("Consultation languages", "परामर्श भाषाएँ", "तपासणी भाषा")],
+  ];
   const fields = [
     ["name", t("Full name", "पूरा नाम", "पूर्ण नाव")],
     ["email", t("Official email", "आधिकारिक ईमेल", "अधिकृत ईमेल")],
@@ -497,32 +526,20 @@ export function Staff({
     ["designation", t("Designation", "पद", "पद")],
     ["employment", t("Employment type", "रोजगार प्रकार", "नोकरी प्रकार")],
     ["joining", t("Joining date", "नियुक्ति तिथि", "रुजू दिनांक")],
-    ...(doctor
-      ? [
-          ["title", t("Professional title", "पेशेवर पद", "व्यावसायिक पद")],
-          ["specialty", t("Specialty", "विशेषता", "विशेषता")],
-          ["qualifications", t("Qualifications", "योग्यता", "पात्रता")],
-          [
-            "registration",
-            t("Registration number", "पंजीकरण क्रमांक", "नोंदणी क्रमांक"),
-          ],
-          [
-            "authority",
-            t("Registering authority", "पंजीकरण प्राधिकरण", "नोंदणी प्राधिकरण"),
-          ],
-          ["experience", t("Experience (years)", "अनुभव (वर्ष)", "अनुभव (वर्षे)")],
-          [
-            "languages",
-            t("Consultation languages", "परामर्श भाषाएँ", "तपासणी भाषा"),
-          ],
-        ]
-      : []),
+    ...(doctor ? professional : []),
   ];
   return (
     <>
       <section className="panel stack">
         <div className="row">
-          <strong>{admin} · ADM01</strong>
+          <label>
+            {t("Find staff", "कर्मचारी खोजें", "कर्मचारी शोधा")}
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => filter(e.target.value)}
+            />
+          </label>
           <button onClick={() => show(!adding)}>
             {adding
               ? t("Cancel", "रद्द करें", "रद्द करा")
@@ -559,7 +576,7 @@ export function Staff({
               const id = data.id.trim().toUpperCase();
               if (
                 !id ||
-                id === "ADM01" ||
+                !requested.length ||
                 members.some((m) => m.id === id || (linked && m.linked))
               )
                 return warn(
@@ -589,7 +606,10 @@ export function Staff({
                   name: data.name,
                   id,
                   department: data.department,
-                  role: doctor ? "doctor" : "desk",
+                  identity: linked ? "V101" : "invitation-" + id,
+                  grants: Object.fromEntries(
+                    requested.map((role) => [role, "pending"]),
+                  ),
                   linked,
                   verified: false,
                   active: false,
@@ -599,21 +619,45 @@ export function Staff({
                 invited,
               );
               show(false);
+              filter("");
+              manage(id);
+              choose(["doctor"]);
               warn("");
               link(false);
             }}
           >
             <div className="row">
-              <label>
-                {t("Role", "भूमिका", "भूमिका")}
-                <select
-                  value={doctor ? "doctor" : "desk"}
-                  onChange={(e) => choose(e.target.value === "doctor")}
-                >
-                  <option value="doctor">{roles.doctor}</option>
-                  <option value="desk">{roles.desk}</option>
-                </select>
-              </label>
+              <fieldset className="days">
+                <legend>
+                  {t("Requested roles", "अनुरोधित भूमिकाएँ", "विनंती केलेल्या भूमिका")}
+                </legend>
+                {allRoles.map((role) => (
+                  <label key={role} className="row">
+                    <input
+                      type="checkbox"
+                      checked={requested.includes(role)}
+                      onChange={(e) =>
+                        choose(
+                          e.target.checked
+                            ? [...requested, role]
+                            : requested.filter((r) => r !== role),
+                        )
+                      }
+                    />
+                    {roles[role]}
+                  </label>
+                ))}
+              </fieldset>
+              {requested.includes("admin") && (
+                <label className="row">
+                  <input type="checkbox" required />
+                  {t(
+                    "Representative confirmation for platform review",
+                    "मंच समीक्षा हेतु प्रतिनिधि की पुष्टि",
+                    "मंच पुनरावलोकनासाठी प्रतिनिधीची पुष्टी",
+                  )}
+                </label>
+              )}
               <label className="row">
                 <input
                   type="checkbox"
@@ -671,7 +715,7 @@ export function Staff({
               </label>
             </div>
             {error && <p role="alert">{error}</p>}
-            <button className="primary">
+            <button disabled={!requested.length} className="primary">
               {t(
                 "Create sample invitation",
                 "नमूना निमंत्रण बनाएँ",
@@ -681,182 +725,351 @@ export function Staff({
           </form>
         )}
       </section>
-      {members.map((m) => (
-        <section className="panel stack" key={m.id}>
-          <div className="admin-line">
-            <h2>
-              {m.name} · {m.id} · {roles[m.role]}
-            </h2>
-            <span>
-              {m.verified
-                ? m.active
-                  ? t("Active", "सक्रिय", "सक्रिय")
-                  : t("Inactive", "निष्क्रिय", "निष्क्रिय")
-                : invited}
-            </span>
-          </div>
-          {m.role === "doctor" && (
-            <>
-              <p>
-                {m.qualifications} · {m.authority} · {m.registration}
-                <br />
-                {m.specialty ??
-                  departments.find((x) => x.id === m.department)?.name}
-              </p>
-              <small>
-                {m.verified
-                  ? t(
-                      "Professional evidence verified",
-                      "पेशेवर प्रमाण सत्यापित",
-                      "व्यावसायिक पुरावा पडताळला",
-                    )
-                  : t(
-                      "Submitted · verification pending",
-                      "प्रस्तुत · सत्यापन बाकी",
-                      "सादर · पडताळणी बाकी",
-                    )}{" "}
-                ·{" "}
-                {m.experience && m.languages?.trim()
-                  ? m.verified && m.active
-                    ? t(
-                        "Publication ready",
-                        "प्रकाशन के लिए तैयार",
-                        "प्रकाशनासाठी तयार",
-                      )
-                    : t(
-                        "Publication restricted",
-                        "प्रकाशन प्रतिबंधित",
-                        "प्रकाशन मर्यादित",
-                      )
-                  : t(
-                      "Experience and languages required",
-                      "अनुभव और भाषाएँ आवश्यक",
-                      "अनुभव व भाषा आवश्यक",
-                    )}
-              </small>
-              <details>
-                <summary>
-                  {t("Professional profile", "पेशेवर विवरण", "व्यावसायिक माहिती")}
-                </summary>
-                {m.verified ? (
-                  <p>
-                    {m.experience} {t("years", "वर्ष", "वर्षे")} · {m.languages} ·{" "}
-                    {t("Approved evidence", "स्वीकृत प्रमाण", "मंजूर पुरावा")}
-                  </p>
-                ) : (
-                  <form
-                    className="stack"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const d = new FormData(e.currentTarget);
-                      save(
-                        {
-                          ...m,
-                          experience: String(d.get("experience")),
-                          languages: String(d.get("languages")).trim(),
-                        },
-                        t("Profile submitted", "विवरण जमा", "माहिती सादर"),
-                      );
-                    }}
-                  >
-                    <label>
-                      {t("Experience (years)", "अनुभव (वर्ष)", "अनुभव (वर्षे)")}
-                      <input
-                        type="number"
-                        min="0"
-                        name="experience"
-                        defaultValue={m.experience}
-                        required
-                      />
-                    </label>
-                    <label>
-                      {t(
-                        "Consultation languages",
-                        "परामर्श की भाषाएँ",
-                        "तपासणीच्या भाषा",
-                      )}
-                      <input
-                        name="languages"
-                        defaultValue={m.languages}
-                        required
-                        pattern=".*\S.*"
-                      />
-                    </label>
-                    <button>
-                      {t("Submit profile", "विवरण जमा करें", "माहिती सादर करा")}
-                    </button>
-                  </form>
-                )}
-              </details>
-            </>
-          )}
-          <div className="row">
-            {m.verified && (
-              <button
-                disabled={
-                  busy(m) ||
-                  (!m.active &&
-                    m.role === "doctor" &&
-                    !departments.some((x) => x.id === m.department && x.active))
-                }
-                onClick={() =>
-                  save(
-                    { ...m, active: !m.active },
-                    m.active
-                      ? t("Deactivated", "निष्क्रिय", "निष्क्रिय")
-                      : t("Reactivated", "पुनः सक्रिय", "पुन्हा सक्रिय"),
-                  )
-                }
-              >
-                {m.active
-                  ? t("Deactivate", "निष्क्रिय करें", "निष्क्रिय करा")
-                  : t("Reactivate", "सक्रिय करें", "सक्रिय करा")}
-              </button>
-            )}
-            {busy(m) && (
-              <small>
-                {t(
-                  "Resolve active visits first",
-                  "पहले सक्रिय मुलाकातें संभालें",
-                  "आधी सक्रिय भेटी हाताळा",
-                )}
-              </small>
-            )}
-            <button
-              aria-label={
-                (m.requested
-                  ? t("Review pending", "समीक्षा लंबित", "पुनरावलोकन प्रलंबित")
-                  : t(
-                      "Request role review",
-                      "भूमिका समीक्षा माँगें",
-                      "भूमिका पुनरावलोकन मागा",
-                    )) +
-                " · " +
-                m.id
-              }
-              disabled={m.requested}
-              onClick={() =>
-                save(
-                  { ...m, requested: true },
-                  t(
-                    "Role review requested",
-                    "भूमिका समीक्षा अनुरोध",
-                    "भूमिका पुनरावलोकन विनंती",
-                  ),
-                )
-              }
-            >
-              {m.requested
-                ? t("Review pending", "समीक्षा लंबित", "पुनरावलोकन बाकी")
-                : t(
-                    "Request role review",
-                    "भूमिका समीक्षा माँगें",
-                    "भूमिका पुनरावलोकन मागा",
+      {!matching.length && (
+        <p>
+          {t("No staff found", "कोई कर्मचारी नहीं मिला", "कर्मचारी आढळले नाहीत")}
+        </p>
+      )}
+      {matching.map((m) => {
+        const professionalVerified = m.assignment !== undefined;
+        const self = m.identity === viewer.identity;
+        const protectedMember =
+          self || m.grants.admin === "approved" || busy(m);
+        const expanded = managed === m.id;
+        return (
+          <section className="panel stack staff-record" key={m.id}>
+            <div className="admin-line">
+              <div className="staff-summary">
+                <h2>
+                  {m.name} · {m.id}
+                </h2>
+                <div className="grant-list">
+                  {allRoles.map(
+                    (r) =>
+                      m.grants[r] && (
+                        <span key={r} data-grant={m.grants[r]}>
+                          {roles[r]} · {status[m.grants[r]!]}
+                        </span>
+                      ),
                   )}
-            </button>
-          </div>
-        </section>
-      ))}
+                </div>
+              </div>
+              <span>
+                {m.ended
+                  ? t("Employment ended", "सेवा समाप्त", "सेवा संपली")
+                  : m.suspended
+                    ? status.suspended
+                    : m.verified
+                      ? m.active
+                        ? t("Active", "सक्रिय", "सक्रिय")
+                        : t("Inactive", "निष्क्रिय", "निष्क्रिय")
+                      : invited}
+              </span>
+              <button
+                type="button"
+                aria-expanded={expanded}
+                aria-label={manageLabel + " · " + m.id}
+                onClick={() => manage(expanded ? "" : m.id)}
+              >
+                {manageLabel}
+              </button>
+            </div>
+            {expanded && (
+              <div className="stack">
+                <small>
+                  {m.identity} ·{" "}
+                  {m.verified || m.linked
+                    ? t("Verified identity", "सत्यापित पहचान", "पडताळलेली ओळख")
+                    : t("Identity pending", "पहचान लंबित", "ओळख प्रलंबित")}{" "}
+                  · {m.id}
+                </small>
+                {self && (
+                  <small>
+                    {t(
+                      "Independent approval required. You cannot change your own access or remove the last administrator.",
+                      "स्वतंत्र स्वीकृति आवश्यक। अपनी पहुँच या अंतिम प्रशासक नहीं बदल सकते।",
+                      "स्वतंत्र मंजुरी आवश्यक. स्वतःचा प्रवेश किंवा शेवटचा प्रशासक बदलता येत नाही.",
+                    )}
+                  </small>
+                )}
+                {allRoles.map((role) => {
+                  const grant = m.grants[role];
+                  const revoke = grant === "approved";
+                  const locked =
+                    self ||
+                    (m.verified && !m.active) ||
+                    m.suspended ||
+                    m.ended ||
+                    grant === "pending" ||
+                    grant === "suspended" ||
+                    (revoke &&
+                      (role === "admin" || (role === "doctor" && busy(m))));
+                  const action = revoke
+                    ? t("Revoke", "रद्द करें", "रद्द करा")
+                    : grant === "pending"
+                      ? status.pending
+                      : t("Request", "अनुरोध", "विनंती");
+                  return (
+                    <div className="admin-line grant" key={role}>
+                      <div>
+                        <strong>
+                          {roles[role]} · {grant ? status[grant] : "—"}
+                        </strong>
+                        <small>
+                          {role === "admin"
+                            ? t(
+                                "Platform approval required",
+                                "मंच स्वीकृति आवश्यक",
+                                "मंच मंजुरी आवश्यक",
+                              )
+                            : role === "doctor"
+                              ? t(
+                                  "Professional verification and assignment required",
+                                  "पेशेवर सत्यापन और नियुक्ति आवश्यक",
+                                  "व्यावसायिक पडताळणी व नेमणूक आवश्यक",
+                                )
+                              : t(
+                                  "Cash requires separate authorization",
+                                  "नकद हेतु अलग अनुमति",
+                                  "रोख रकमेसाठी स्वतंत्र परवानगी",
+                                )}
+                        </small>
+                      </div>
+                      <form
+                        className="stack"
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          if (locked) return;
+                          const next = revoke ? "revoked" : "pending";
+                          const evidence = Object.fromEntries(
+                            new FormData(event.currentTarget),
+                          );
+                          save(
+                            {
+                              ...m,
+                              ...evidence,
+                              grants: { ...m.grants, [role]: next },
+                            },
+                            roles[role] + " · " + status[next],
+                          );
+                        }}
+                      >
+                        {!locked &&
+                          !revoke &&
+                          role === "doctor" &&
+                          !professionalVerified && (
+                            <div className="admin-grid">
+                              {professional.slice(0, 5).map(([key, label]) => (
+                                <label key={key}>
+                                  {label}
+                                  <input required pattern=".*\S.*" name={key} />
+                                </label>
+                              ))}
+                              <label>
+                                {t("Department", "विभाग", "विभाग")}
+                                <select name="department" required>
+                                  {departments
+                                    .filter((x) => x.active)
+                                    .map((x) => (
+                                      <option key={x.id} value={x.id}>
+                                        {x.name}
+                                      </option>
+                                    ))}
+                                </select>
+                              </label>
+                            </div>
+                          )}
+                        <button disabled={locked}>
+                          {action + " " + roles[role]}
+                        </button>
+                      </form>
+                    </div>
+                  );
+                })}
+                {m.grants.doctor && (
+                  <>
+                    <p>
+                      {m.qualifications} · {m.authority} · {m.registration}
+                      <br />
+                      {m.specialty ??
+                        departments.find((x) => x.id === m.department)?.name}
+                    </p>
+                    <small>
+                      {professionalVerified
+                        ? t(
+                            "Professional evidence verified",
+                            "पेशेवर प्रमाण सत्यापित",
+                            "व्यावसायिक पुरावा पडताळला",
+                          )
+                        : t(
+                            "Submitted · verification pending",
+                            "प्रस्तुत · सत्यापन बाकी",
+                            "सादर · पडताळणी बाकी",
+                          )}{" "}
+                      ·{" "}
+                      {m.experience && m.languages?.trim()
+                        ? professionalVerified &&
+                          m.grants.doctor === "approved" &&
+                          m.active &&
+                          !m.suspended
+                          ? t(
+                              "Publication ready",
+                              "प्रकाशन के लिए तैयार",
+                              "प्रकाशनासाठी तयार",
+                            )
+                          : t(
+                              "Publication restricted",
+                              "प्रकाशन प्रतिबंधित",
+                              "प्रकाशन मर्यादित",
+                            )
+                        : t(
+                            "Experience and languages required",
+                            "अनुभव और भाषाएँ आवश्यक",
+                            "अनुभव व भाषा आवश्यक",
+                          )}
+                    </small>
+                    <details>
+                      <summary>
+                        {t(
+                          "Professional profile",
+                          "पेशेवर विवरण",
+                          "व्यावसायिक माहिती",
+                        )}
+                      </summary>
+                      {professionalVerified ? (
+                        <p>
+                          {m.experience} {t("years", "वर्ष", "वर्षे")} ·{" "}
+                          {m.languages} ·{" "}
+                          {t("Approved evidence", "स्वीकृत प्रमाण", "मंजूर पुरावा")}
+                        </p>
+                      ) : (
+                        <form
+                          className="stack"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            const d = new FormData(e.currentTarget);
+                            save(
+                              {
+                                ...m,
+                                experience: String(d.get("experience")),
+                                languages: String(d.get("languages")).trim(),
+                              },
+                              t(
+                                "Profile submitted",
+                                "विवरण जमा",
+                                "माहिती सादर",
+                              ),
+                            );
+                          }}
+                        >
+                          <label>
+                            {t(
+                              "Experience (years)",
+                              "अनुभव (वर्ष)",
+                              "अनुभव (वर्षे)",
+                            )}
+                            <input
+                              type="number"
+                              min="0"
+                              name="experience"
+                              defaultValue={m.experience}
+                              required
+                            />
+                          </label>
+                          <label>
+                            {t(
+                              "Consultation languages",
+                              "परामर्श की भाषाएँ",
+                              "तपासणीच्या भाषा",
+                            )}
+                            <input
+                              name="languages"
+                              defaultValue={m.languages}
+                              required
+                              pattern=".*\S.*"
+                            />
+                          </label>
+                          <button>
+                            {t(
+                              "Submit profile",
+                              "विवरण जमा करें",
+                              "माहिती सादर करा",
+                            )}
+                          </button>
+                        </form>
+                      )}
+                    </details>
+                  </>
+                )}
+                <div className="row">
+                  {m.verified && (
+                    <button
+                      disabled={
+                        protectedMember ||
+                        m.ended ||
+                        m.suspended ||
+                        (!m.active &&
+                          m.grants.doctor === "approved" &&
+                          !departments.some(
+                            (x) => x.id === m.department && x.active,
+                          ))
+                      }
+                      onClick={() =>
+                        save(
+                          { ...m, active: !m.active },
+                          m.active
+                            ? t("Deactivated", "निष्क्रिय", "निष्क्रिय")
+                            : t("Reactivated", "पुनः सक्रिय", "पुन्हा सक्रिय"),
+                        )
+                      }
+                    >
+                      {m.active
+                        ? t("Deactivate", "निष्क्रिय करें", "निष्क्रिय करा")
+                        : t("Reactivate", "सक्रिय करें", "सक्रिय करा")}
+                    </button>
+                  )}
+                  {busy(m) && (
+                    <small>
+                      {t(
+                        "Resolve active visits first",
+                        "पहले सक्रिय मुलाकातें संभालें",
+                        "आधी सक्रिय भेटी हाताळा",
+                      )}
+                    </small>
+                  )}
+                  {m.verified && (
+                    <>
+                      <button
+                        disabled={protectedMember || m.ended || m.suspended}
+                        onClick={() =>
+                          save({ ...m, suspended: true }, status.suspended)
+                        }
+                      >
+                        {t(
+                          "Simulate identity suspension",
+                          "पहचान निलंबन का नमूना",
+                          "ओळख निलंबनाचा नमुना",
+                        )}
+                      </button>
+                      <button
+                        disabled={protectedMember || m.ended || m.suspended}
+                        onClick={() =>
+                          save(
+                            { ...m, active: false, ended: true },
+                            t("Employment ended", "सेवा समाप्त", "सेवा संपली"),
+                          )
+                        }
+                      >
+                        {t("End employment", "सेवा समाप्त करें", "सेवा समाप्त करा")}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
+          </section>
+        );
+      })}
     </>
   );
 }

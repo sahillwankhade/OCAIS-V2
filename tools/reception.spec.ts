@@ -212,7 +212,7 @@ test("late payment, site change and role change clear the previous desk", async 
   await expect(button(p, "Collect Cash")).toBeDisabled();
   await expect(button(p, "Pay Online")).toBeEnabled();
   await expect(p.locator('[href="#collections"]')).toHaveCount(0);
-  await p.getByLabel("Sample role").selectOption("doctor");
+  await p.getByLabel("Sample identity").selectOption("D01");
   await expect(p.locator(".desk")).toHaveCount(0);
   await p.goBack();
   await expect(p.locator("main")).not.toContainText("Mira");
@@ -739,7 +739,7 @@ test("regular deferral, modal cancellation, deadline protection, review and cont
   await p.getByLabel("Sample facility").selectOption("b");
   await route(p, "queue");
   await expect(p.locator(".desk")).not.toContainText("046");
-  await p.getByLabel("Sample role").selectOption("admin");
+  await p.getByLabel("Sample identity").selectOption("ADM01");
   await expect(p.locator(".holds")).toHaveCount(0);
 });
 test("disruption protects held visits and localized controls reflow at double text", async ({

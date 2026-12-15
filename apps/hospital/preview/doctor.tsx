@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { Clinic, useClinicRecord } from "./clinic";
+import { effective } from "./configuration";
+import { useContext, useEffect, useState } from "react";
 import type { Facility } from "./overview";
 import { seed, useLabels, type Visit } from "./visits";
 import {
@@ -8,13 +10,7 @@ import {
   queueProjection,
   type Action,
 } from "./operations";
-import {
-  doctorShift,
-  doctorAction,
-  cutoff,
-  hospitalClose,
-  type Pause,
-} from "./shift";
+import { doctorShift, doctorAction, cutoff, hospitalClose } from "./shift";
 import { BreakControl, Schedule, examples, useShiftLabels } from "./schedule";
 import { Cabin, DoctorQueue } from "./doctor-queue";
 import { Editor, PatientContext, VisitList, type Chart } from "./care";
@@ -55,21 +51,43 @@ export function DoctorWorkspace({
   offline: boolean;
 }) {
   const doctor = facility.doctors[0];
-  const [visits, update] = useState(() =>
+  const day = useContext(Clinic);
+  const config = day ? effective(day.settings, day.schedule) : undefined;
+  const restriction = config?.closed
+    ? "closed"
+    : config?.outside
+      ? "schedule"
+      : undefined;
+  const [visits, update] = useClinicRecord("visits", () =>
     history(seed({ ...facility, doctors: [doctor] })),
   );
-  const [chart, record] = useState(() => initialChart(visits));
+  const [chart, record] = useClinicRecord("chart", () => initialChart(visits));
+  useEffect(
+    () => () => {
+      if (day?.chart)
+        for (const entry of Object.values(day.chart)) delete entry.draft;
+    },
+    [day],
+  );
   const [selected, select] = useState("");
-  const [requests, leave] = useState(examples);
+  const [requests, leave] = useClinicRecord("leaveRequests", () => examples);
   const [scenario, simulate] = useState("open");
-  const [now, tick] = useState(0);
-  const [stopped, stop] = useState(false);
-  const [pause, setPause] = useState<Pause>();
-  const [breakMinutes, count] = useState(0);
+  const [now, tick] = useClinicRecord("now", () => 0);
+  const [stopped, stop] = useClinicRecord("stopped", () => false);
+  const [pause, setPause] = useClinicRecord("pause", () => undefined);
+  const [breakMinutes, count] = useClinicRecord("breakMinutes", () => 0);
   const [feedback, notify] = useState<{ token: string; action: Action }>();
   const { t, states, cabin, offline: offlineText } = useLabels();
   const reasons = useShiftLabels();
-  const shift = doctorShift(doctor, visits, now, scenario, stopped, pause);
+  const shift = doctorShift(
+    doctor,
+    visits,
+    now,
+    restriction ?? scenario,
+    stopped,
+    pause,
+    config,
+  );
   const { current, counts, called } = queueProjection(visits, doctor.name);
   const disabled = offline || shift.unavailable;
   const lastKnown = t(
@@ -79,9 +97,15 @@ export function DoctorWorkspace({
   );
   const inaccessible = ["inactive", "unverified"].includes(scenario);
   const specialty =
-    doctor.specialty === 0
-      ? t("General medicine", "सामान्य चिकित्सा", "सामान्य वैद्यक")
-      : t("Cardiology", "हृदय रोग", "हृदयरोग");
+    doctor.specialty === 1
+      ? t("Dermatology", "त्वचा रोग", "त्वचारोग")
+      : doctor.specialty === 2
+        ? t("Ophthalmology", "नेत्र रोग", "नेत्र रोग")
+        : doctor.specialty === 4
+          ? t("Pediatrics", "बाल रोग", "बालरोग")
+          : doctor.specialty === 0
+            ? t("General medicine", "सामान्य चिकित्सा", "सामान्य वैद्यक")
+            : t("Cardiology", "हृदय रोग", "हृदयरोग");
   const pending = visits.filter(
     (v) => v.state === "completed" && !chart[v.id]?.final,
   );
@@ -184,9 +208,10 @@ export function DoctorWorkspace({
     doctor,
     visits,
     now,
-    scenario,
+    restriction ?? scenario,
     false,
     pause,
+    config,
   ).booking;
   const canResume = stoppedReason === "open";
   const queued = pause && pause.start === undefined;
@@ -290,7 +315,8 @@ export function DoctorWorkspace({
                 <small>
                   {limit} · {Math.max(shift.today, shift.limit - shift.left)}/
                   {shift.limit} · {shift.left} {t("left", "शेष", "बाकी")} ·{" "}
-                  {t("Cutoff", "सीमा", "मर्यादा")} {clock(cutoff)}
+                  {t("Cutoff", "सीमा", "मर्यादा")}{" "}
+                  {clock(config?.cutoff ?? cutoff)}
                 </small>
                 {scenario === "full" && (
                   <small>
@@ -517,7 +543,15 @@ export function DoctorWorkspace({
               </h2>
               <strong>
                 {doctor.name} · {specialty} ·{" "}
-                {doctor.specialty === 0 ? "MBBS, MD" : "MBBS, DM"}
+                {doctor.specialty === 1
+                  ? t("Dermatology", "त्वचा रोग", "त्वचारोग")
+                  : doctor.specialty === 2
+                    ? t("Ophthalmology", "नेत्र रोग", "नेत्र रोग")
+                    : doctor.specialty === 4
+                      ? t("Pediatrics", "बाल रोग", "बालरोग")
+                      : doctor.specialty === 0
+                        ? "MBBS, MD"
+                        : "MBBS, DM"}
               </strong>
               <p>
                 {t(

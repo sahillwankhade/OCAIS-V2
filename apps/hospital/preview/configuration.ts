@@ -1,4 +1,5 @@
-import type { Facility } from "./overview";
+import type { Role } from "../src/app/workspace";
+import { solo, type Facility } from "./overview";
 export const today = "2026-12-13";
 export const defaults = {
   open: "08:00",
@@ -79,14 +80,33 @@ export function conflict(s: Schedule, external: boolean) {
   )
     return "external";
 }
+export const roles: Role[] = ["admin", "doctor", "receptionist"];
+export type Grant =
+  "approved" | "pending" | "suspended" | "rejected" | "revoked";
+export function allowedRoles(m: Member) {
+  return m.active && m.verified && !m.suspended && !m.ended
+    ? roles.filter(
+        (r) =>
+          m.grants[r] === "approved" &&
+          (r !== "doctor" || m.assignment !== undefined),
+      )
+    : [];
+}
 export type Member = {
+  identity: string;
+  grants: Partial<Record<Role, Grant>>;
+  assignment?: number;
+  collector?: boolean;
+  suspended?: boolean;
+  ended?: boolean;
+
   id: string;
   name: string;
   department: string;
-  role: "doctor" | "desk";
+
   active: boolean;
   verified: boolean;
-  requested?: boolean;
+
   experience?: string;
   languages?: string;
   qualifications?: string;
@@ -103,11 +123,16 @@ export type Member = {
   schedule: Schedule;
 };
 export function roster(f: Facility): Member[] {
-  const doctors = f.doctors.map((d, i) => ({
+  const doctors = f.doctors.map((d, i): Member => ({
     id: "D0" + (i + 1),
     name: d.name,
     department: String(d.specialty),
-    role: "doctor" as const,
+    identity: f.name + "-doctor-" + i,
+    assignment: i,
+    grants:
+      i === 1
+        ? { doctor: "approved", receptionist: "approved", admin: "rejected" }
+        : { doctor: "approved" },
     active: true,
     verified: true,
     cabin: d.cabin,
@@ -118,13 +143,40 @@ export function roster(f: Facility): Member[] {
     registration: "SAMPLE-" + i,
     authority: "Sample Council",
   }));
+  if (f === solo)
+    return [
+      {
+        ...doctors[0],
+        identity: "NEEL",
+        id: "C01",
+        collector: true,
+        grants: {
+          admin: "approved",
+          doctor: "approved",
+          receptionist: "approved",
+        },
+      },
+    ];
   return [
     ...doctors,
+    {
+      id: "ADM01",
+      identity: f.name + "-administrator",
+      name: f.admin,
+      department: "",
+      grants: { admin: "approved" },
+      active: true,
+      verified: true,
+      cabin: 0,
+      schedule: initialSchedule,
+    },
     {
       id: "R01",
       name: f.receptionist,
       department: "",
-      role: "desk",
+      identity: f.name + "-desk",
+      grants: { receptionist: "approved", admin: "suspended" },
+      collector: f.collector,
       active: true,
       verified: true,
       cabin: 0,

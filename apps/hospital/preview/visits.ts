@@ -1,6 +1,6 @@
 import { useAuthLanguage } from "@ocaise/apps-shared/auth-localization";
 import { words } from "../src/app/workspace";
-import type { Facility } from "./overview";
+import { solo, type Facility } from "./overview";
 
 export type Doctor = Facility["doctors"][number];
 export type Person = {
@@ -52,7 +52,13 @@ export const people: Person[] = [
 ];
 export const tokenText = (value: number) => String(value).padStart(3, "0");
 export const reference = (doctor: string, token: string) =>
-  "WI-2026-1213-" + (doctor === "Dr A" ? "" : doctor.slice(-1) + "-") + token;
+  "WI-2026-1213-" +
+  (doctor === "Dr A"
+    ? ""
+    : doctor === solo.admin
+      ? "C01-"
+      : doctor.slice(-1) + "-") +
+  token;
 export const waiting = (v: Visit) => v.state === "waiting";
 export const active = (v: Visit) =>
   v.state !== "completed" && v.state !== "cancelled";
@@ -62,6 +68,7 @@ export const eligible = (v: Visit) => waiting(v) && v.method === "regular";
 export const fee = 2000;
 export function seed(f: Facility) {
   const list: Visit[] = [];
+  if (f.name === solo.name) return list;
   for (const [index, d] of f.doctors.entries()) {
     const next = Number(d.next);
     function add(

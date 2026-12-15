@@ -314,6 +314,9 @@ describe("Doctor assignment and clock", () => {
   });
 });
 import {
+  allowedRoles,
+  roles,
+  roster,
   defaults,
   effective,
   initialSchedule,
@@ -343,5 +346,44 @@ describe("Administrator configuration", () => {
     expect(conflict({ ...initialSchedule, close: "08:00" }, false)).toBe(
       "range",
     );
+  });
+});
+describe("verified memberships", () => {
+  it("projects every combination independently without duplicating employees", () => {
+    const members = roster(facilities.solo);
+    expect(members).toHaveLength(1);
+    expect(seed(facilities.solo)).toEqual([]);
+    const owner = members[0];
+    expect(allowedRoles(owner)).toEqual(["admin", "doctor", "receptionist"]);
+    for (let mask = 1; mask < 8; mask++) {
+      const subset = roles.filter((_, i) => mask & (1 << i));
+      const grants = Object.fromEntries(
+        subset.map((role) => [role, "approved"]),
+      );
+      expect(allowedRoles({ ...owner, grants })).toEqual(subset);
+    }
+  });
+  it("requires effective grants, employment, identity, membership and Doctor assignment", () => {
+    const m = roster(facilities.solo)[0];
+    for (const patch of [
+      { active: false },
+      { verified: false },
+      { ended: true },
+      { suspended: true },
+    ])
+      expect(allowedRoles({ ...m, ...patch })).toEqual([]);
+    for (const grant of [
+      "revoked",
+      "pending",
+      "rejected",
+      "suspended",
+    ] as const)
+      expect(
+        allowedRoles({ ...m, grants: { ...m.grants, receptionist: grant } }),
+      ).toEqual(["admin", "doctor"]);
+    expect(allowedRoles({ ...m, assignment: undefined })).toEqual([
+      "admin",
+      "receptionist",
+    ]);
   });
 });

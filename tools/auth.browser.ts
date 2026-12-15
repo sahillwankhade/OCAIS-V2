@@ -589,6 +589,8 @@ test('switches the approved hospital context across browser tabs without restori
   const patientId = randomUUID();
   const appointment = randomUUID();
   let foreignGrant: string | undefined;
+  const assignment = randomUUID();
+  const doctorGrant = randomUUID();
   async function evidence(action: string, entityId: string, branch: string) {
     const auditId = randomUUID();
     await ok(database.from('audit_logs').insert({ id: auditId, user_id: adminId, role: 'superadmin',
@@ -611,6 +613,10 @@ test('switches the approved hospital context across browser tabs without restori
       encryptTotp(secret, factorId, 'v1', Buffer.from(process.env.OCAIS_AUTH_TOTP_KEY!, 'base64url')));
     await ok(database.from('staff_identities').insert({ staff_id: id,
       verified_audit_id: await evidence('staff_identity_verified', id, hospitalId) }));
+    await ok(database.from('doctors').insert({
+      id: assignment, hospital_id: hospitalId, full_name: 'Synthetic shared staff',
+      specialization: 'Fixture', qualifications: 'Fixture', cabin_number: 'B-02',
+    }));
     for (const [branch, role] of [[hospitalId, 'receptionist'], [foreignHospitalId, 'admin']]) {
       const membership = randomUUID();
       const grant = randomUUID();
@@ -619,6 +625,16 @@ test('switches the approved hospital context across browser tabs without restori
         employee_id: 'SYN-' + id, approval_audit_id: await evidence('staff_membership_approved', membership, branch!) }));
       await ok(database.from('staff_role_grants').insert({ id: grant, membership_id: membership, hospital_id: branch,
         role, approval_audit_id: await evidence('staff_role_approved', grant, branch!) }));
+      if (branch === hospitalId) {
+        for (const extra of ['doctor', 'admin'] as const) {
+          const grantId = extra === 'doctor' ? doctorGrant : randomUUID();
+          await ok(database.from('staff_role_grants').insert({
+            id: grantId, membership_id: membership, hospital_id: hospitalId, role: extra,
+            doctor_id: extra === 'doctor' ? assignment : null,
+            approval_audit_id: await evidence('staff_role_approved', grantId, hospitalId),
+          }));
+        }
+      }
     }
     await page.goto(hospital + '/login');
     await page.getByRole('combobox', { name: 'Hospital', exact: true }).selectOption(hospitalId);
@@ -633,6 +649,43 @@ test('switches the approved hospital context across browser tabs without restori
     await expect(page.locator('nav a[aria-current]')).toHaveAttribute('href', '#overview');
     await expect(page.locator('nav a[href="#staff"], nav a[href="#collections"]')).toHaveCount(0);
     await expect(page.locator('.staff-context')).toContainText('Batch B synthetic hospital');
+    const session = async () => (await (await page.request.get(hospital + '/api/auth')).json()).session;
+    const initial = await session();
+    const deniedSwitch = async (branch: string) => {
+      const response = await page.request.post(hospital + '/api/auth', {
+        headers: { Origin: hospital, 'X-OCAIS-Request': '1' },
+        data: { action: 'switch-context', hospital: branch, role: 'doctor' },
+      });
+      expect(response.status()).toBe(401);
+    };
+    await deniedSwitch(foreignHospitalId);
+    for (const [role, heading, destination] of [
+      ['doctor', 'Doctor dashboard', 'consultation'],
+      ['admin', 'Hospital administration', 'staff'],
+      ['receptionist', 'Reception dashboard', 'booking'],
+    ] as const) {
+      const prior = (await context.cookies(hospital)).find(item => item.name === 'ocais-local-hospital')!;
+      await page.getByRole('combobox', { name: 'Hospital and role', exact: true }).selectOption(hospitalId + ':' + role);
+      await page.getByRole('button', { name: 'Switch context' }).click();
+      await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+      const current = await session();
+      expect(current.identity).toMatchObject({ hospitalId, role, staffId: id });
+      if (role === 'doctor') expect(current.identity.doctorId).toBe(assignment);
+      else expect(current.identity.doctorId).toBeFalsy();
+      expect(current.authenticatedAt).toBe(initial.authenticatedAt);
+      expect(current.expiresAt).toBe(initial.expiresAt);
+      expect((await request.get(hospital + '/api/auth', { headers: { Cookie: prior.name + '=' + prior.value } })).status()).toBe(401);
+      for (const path of ['consultation', 'staff', 'booking', 'collections'])
+        await expect(page.locator('nav a[href="#' + path + '"]')).toHaveCount(path === destination ? 1 : 0);
+      if (role === 'admin') {
+        await ok(database.from('staff_role_grants').update({
+          revoked_at: new Date().toISOString(),
+          revocation_audit_id: await evidence('staff_role_revoked', doctorGrant, hospitalId),
+        }).eq('id', doctorGrant));
+        await deniedSwitch(hospitalId);
+        expect((await session()).identity.role).toBe('admin');
+      }
+    }
     const oldCookie = (await context.cookies(hospital)).find((item) => item.httpOnly);
     expect(oldCookie).toBeTruthy();
     const otherTab = await context.newPage();

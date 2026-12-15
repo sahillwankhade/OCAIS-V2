@@ -1,3 +1,6 @@
+import { Clinic, useClinicRecord } from "./clinic";
+import { effective } from "./configuration";
+
 import {
   status,
   transition,
@@ -7,7 +10,7 @@ import {
   type Conditions,
   type Action,
 } from "./operations";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Icon } from "@ocaise/ui/src/icons";
 import { Overview, type Facility } from "./overview";
 import { Identify } from "./identify";
@@ -41,7 +44,16 @@ export function Reception({
     upgrade,
     offline: offlineText,
   } = useLabels();
-  const [visits, setVisits] = useState(() => seed(facility));
+  const day = useContext(Clinic);
+  const config = day ? effective(day.settings, day.schedule) : undefined;
+  const restriction = config?.closed
+    ? "closed"
+    : config?.outside
+      ? "schedule"
+      : day?.pause?.start !== undefined && !day.pause.duration
+        ? "indefinite"
+        : undefined;
+  const [visits, setVisits] = useClinicRecord("visits", () => seed(facility));
   useEffect(() => {
     function outage() {
       setVisits((list) =>
@@ -51,26 +63,39 @@ export function Reception({
     window.addEventListener("offline", outage);
     return () => window.removeEventListener("offline", outage);
   }, []);
-  const [person, select] = useState<Person>();
+  const pending = day?.checkout;
+  const [person, select] = useState<Person | undefined>(pending?.person);
   const [assignment, setAssignment] = useState(
     facility.doctors.find((d) => !d.paused)!.name,
   );
-  const [verified, verify] = useState(false),
-    [paid, setPaid] = useState(false),
-    [locked, lock] = useState(false);
-  const [target, setTarget] = useState(""),
+  const [verified, verify] = useState(!!pending),
+    [paid, setPaid] = useState(!!pending),
+    [locked, lock] = useState(!!pending);
+  const [target, setTarget] = useState(pending?.target ?? ""),
     [selected, setSelected] = useState(""),
     [confirmed, setConfirmed] = useState("");
   const [lost, setLost] = useState(false),
-    [attempt, setAttempt] = useState(1);
+    [attempt, setAttempt] = useClinicRecord("attempt", () => 1);
   const [conditions, setConditions] = useState<Record<string, Conditions>>({});
   const [closed, setClosed] = useState(false);
   const [stopped, setStopped] = useState<Record<string, boolean>>({});
-  const [now, setNow] = useState(0);
+  const [now, setNow] = useClinicRecord("now", () => 0);
   const [feedback, setFeedback] = useState("");
   const reasons = useReasons();
-  const [deadline, setDeadline] = useState<number>();
-  function checkout(value: boolean) {
+  const [deadline, setDeadline] = useState<number | undefined>(
+    pending?.deadline,
+  );
+  function checkout(value: boolean, response = "") {
+    if (day) {
+      if (value && person)
+        day.checkout = {
+          person,
+          target,
+          deadline: deadline ?? now + 5,
+          response,
+        };
+      else delete day.checkout;
+    }
     lock(value);
     setDeadline(value ? (deadline ?? now + 5) : undefined);
   }
@@ -85,14 +110,19 @@ export function Reception({
     status(
       doc,
       visits,
-      conditions[doc.name],
+      restriction
+        ? { reason: restriction }
+        : config && now >= config.cutoff
+          ? { reason: "cutoff" }
+          : conditions[doc.name],
       now,
       closed,
-      stopped[doc.name],
+      stopped[doc.name] || day?.stopped || false,
       !current &&
         doc.name === assignment &&
         deadline !== undefined &&
         now < deadline,
+      config?.limit,
     ),
   );
   const d = doctors.find((doc) => doc.name === assignment)!;
@@ -204,7 +234,9 @@ export function Reception({
     !!person &&
     verified &&
     !offline &&
-    (current ? eligible(current) : !duplicate && d.booking === "open");
+    (current
+      ? eligible(current)
+      : !duplicate && d.booking === "open" && (!config || now < config.cutoff));
   const summary =
     (person?.name ?? "—") + " · " + d.name + " · " + cabin + " " + d.cabin;
   function start(p?: Person, visit?: Visit) {
@@ -238,6 +270,7 @@ export function Reception({
       tokenText(
         1 +
           Math.max(
+            0,
             ...visits
               .filter((v) => v.doctor === assignment)
               .map((v) => Number(v.token)),
@@ -558,6 +591,7 @@ export function Reception({
               ) : paid ? (
                 <Payment
                   key={intent + assignment}
+                  pending={pending?.response}
                   {...{ intent, summary, commit, offline, lock: checkout }}
                   collector={facility.collector}
                   upgrade={!!current}

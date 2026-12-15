@@ -1,4 +1,6 @@
-import { useRef, useState } from "react";
+import { Clinic } from "./clinic";
+import { minutes, effective } from "./configuration";
+import { useContext, useRef, useState } from "react";
 import { clock, useReasons } from "./operations";
 import { useLabels } from "./visits";
 import {
@@ -185,6 +187,19 @@ export function Schedule({
     cancelled: t("Cancelled", "रद्द", "रद्द"),
     rejected: t("Rejected", "अस्वीकृत", "नामंजूर"),
   };
+  const day = useContext(Clinic);
+  const config = day && effective(day.settings, day.schedule);
+  const hours = day
+    ? clock(minutes(day.schedule.open)) +
+      " – " +
+      clock(minutes(day.schedule.close)) +
+      (day.schedule.second
+        ? " / " +
+          clock(minutes(day.schedule.second)) +
+          " – " +
+          clock(minutes(day.schedule.end))
+        : "")
+    : "9 AM – " + clock(sessionClose);
   const whole = t("Whole day", "पूरा दिन", "पूर्ण दिवस");
   const session =
     t("Scheduled period", "निर्धारित अवधि", "नियोजित सत्र") +
@@ -196,22 +211,26 @@ export function Schedule({
       <section className="panel stack">
         <h2>{t("Approved hours", "स्वीकृत समय", "मंजूर वेळ")}</h2>
         <strong>
-          {t("Daily", "प्रतिदिन", "दररोज")} · 9 AM – {clock(sessionClose)}
+          {day ? t("Sessions", "सत्र", "सत्रे") : t("Daily", "प्रतिदिन", "दररोज")} ·{" "}
+          {hours}
         </strong>
         <p>
-          {t("Hospital hours", "अस्पताल समय", "रुग्णालय वेळ")} · 8 AM –{" "}
-          {clock(hospitalClose)}
+          {t("Hospital hours", "अस्पताल समय", "रुग्णालय वेळ")} ·{" "}
+          {day ? clock(minutes(day.settings.open)) : "8 AM"} –{" "}
+          {clock(config?.hospitalClose ?? hospitalClose)}
         </p>
         <p>
-          {t("Booking cutoff", "बुकिंग सीमा", "नोंदणी मर्यादा")} · {clock(cutoff)}
+          {t("Booking cutoff", "बुकिंग सीमा", "नोंदणी मर्यादा")} ·{" "}
+          {clock(config?.cutoff ?? cutoff)}
         </p>
         <p>
           {t("Daily limit", "दैनिक सीमा", "दैनिक मर्यादा")} · {shift.limit} ·{" "}
-          {t("Walk-in reserve", "वॉक-इन आरक्षण", "प्रत्यक्ष नोंदणी राखीव")} 30%
+          {t("Walk-in reserve", "वॉक-इन आरक्षण", "प्रत्यक्ष नोंदणी राखीव")}{" "}
+          {day?.settings.reserve ?? 30}%
         </p>
         <p>
-          {t("Duration fallback", "मानक अवधि", "मानक कालावधी")} · 5{" "}
-          {t("min", "मिनट", "मिनिटे")}
+          {t("Duration fallback", "मानक अवधि", "मानक कालावधी")} ·{" "}
+          {config?.duration ?? 5} {t("min", "मिनट", "मिनिटे")}
         </p>
         <small>
           {t(
