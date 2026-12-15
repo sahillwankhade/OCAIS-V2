@@ -1,16 +1,15 @@
 import { Clinic, useClinicRecord } from "./clinic";
-import { effective } from "./configuration";
+import { project, advanceDay } from "./projection";
 import { useContext, useEffect, useState } from "react";
 import type { Facility } from "./overview";
-import { seed, useLabels, type Visit } from "./visits";
+import { useLabels, type Visit } from "./visits";
 import {
   clock,
-  advanceQueue,
   callDeadline,
   queueProjection,
   type Action,
 } from "./operations";
-import { doctorShift, doctorAction, cutoff, hospitalClose } from "./shift";
+import { type doctorShift, doctorAction, cutoff, hospitalClose } from "./shift";
 import { BreakControl, Schedule, examples, useShiftLabels } from "./schedule";
 import { Cabin, DoctorQueue } from "./doctor-queue";
 import { Editor, PatientContext, VisitList, type Chart } from "./care";
@@ -27,30 +26,14 @@ export function DoctorWorkspace({
   const doctor = facility.doctors[0];
   const day = useContext(Clinic);
   const work = day.work[doctor.id];
-  const config = effective(
-    day.settings,
-    day.members.find(
-      (m) => day.facility.doctors[m.assignment ?? -1]?.id === doctor.id,
-    )!.schedule,
-  );
-  const restriction = config.closed
-    ? "closed"
-    : config.outside
-      ? "schedule"
-      : undefined;
   const [all, setAll] = useClinicRecord("visits", () => day.visits);
   const visits = all.filter((v) => v.assignment === doctor.id);
   function update(change: React.SetStateAction<Visit[]>) {
-    setAll((prev) => [
-      ...prev.filter((v) => v.assignment !== doctor.id),
-      ...typeofChange(
-        change,
-        prev.filter((v) => v.assignment === doctor.id),
-      ),
-    ]);
-  }
-  function typeofChange(change: React.SetStateAction<Visit[]>, list: Visit[]) {
-    return typeof change === "function" ? change(list) : change;
+    setAll((prev) => {
+      const assigned = prev.filter((v) => v.assignment === doctor.id);
+      const next = typeof change === "function" ? change(assigned) : change;
+      return [...prev.filter((v) => v.assignment !== doctor.id), ...next];
+    });
   }
   const [chart, record] = useClinicRecord("chart", () => ({}), work);
   useEffect(
@@ -66,22 +49,23 @@ export function DoctorWorkspace({
     () => examples,
     work,
   );
-  const [scenario, simulate] = useState("open");
+  const [scenario, simulate] = useClinicRecord("scenario", () => "open", work);
   const [now, tick] = useClinicRecord("now", () => 0);
   const [stopped, stop] = useClinicRecord("stopped", () => false, work);
   const [pause, setPause] = useClinicRecord("pause", () => undefined, work);
-  const [breakMinutes, count] = useClinicRecord("breakMinutes", () => 0, work);
+  const breakMinutes = work.breakMinutes ?? 0;
   const [feedback, notify] = useState<{ token: string; action: Action }>();
   const { t, states, cabin, offline: offlineText } = useLabels();
   const reasons = useShiftLabels();
-  const shift = doctorShift(
+  const { shift, config, presence } = project(
+    {
+      ...day,
+      now,
+      work: { ...day.work, [doctor.id]: { ...work, pause, stopped, scenario } },
+    },
     doctor,
     visits,
     now,
-    restriction ?? scenario,
-    stopped,
-    pause,
-    config,
   );
   const { current, counts, called } = queueProjection(visits, doctor.id);
   const disabled = offline || shift.unavailable;
@@ -111,8 +95,8 @@ export function DoctorWorkspace({
     "leave",
     "delay",
     "stale",
-  ].includes(scenario)
-    ? reasons[scenario]
+  ].includes(presence)
+    ? reasons[presence]
     : t("Verified present", "उपस्थिति सत्यापित", "हजेरी पडताळली");
   const protect = () =>
     update((list) =>
@@ -126,17 +110,12 @@ export function DoctorWorkspace({
   }, [page]);
   function advance(n: number) {
     if (disabled) return;
-    if (pause?.start !== undefined) {
-      count((x) => x + (pause.duration ? Math.min(n, shift.breakLeft) : n));
-      if (pause.duration && now + n >= pause.start + pause.duration)
-        setPause(undefined);
-    }
-    const paused =
-      shift.reason === "timed" ? shift.breakLeft : shift.blocked ? n : 0;
-    update((list) => advanceQueue(list, now, n, () => paused));
+    const next = advanceDay(day, n);
+    setAll(next);
+    setPause(work.pause);
     tick(now + n);
-    const missed = called.find(
-      (v) => v.called !== undefined && callDeadline(v) + paused <= now + n,
+    const missed = called.find((v) =>
+      next.some((x) => x.id === v.id && x.state === "missed"),
     );
     notify(missed ? { token: missed.token, action: "miss" } : undefined);
   }
@@ -199,15 +178,18 @@ export function DoctorWorkspace({
   ];
   const operating = ["overview", "assigned", "consultation"].includes(page);
   const limit = t("Capacity", "क्षमता", "क्षमता");
-  const stoppedReason = doctorShift(
+  const stoppedReason = project(
+    {
+      ...day,
+      work: {
+        ...day.work,
+        [doctor.id]: { ...work, pause, stopped: false, scenario },
+      },
+    },
     doctor,
     visits,
     now,
-    restriction ?? scenario,
-    false,
-    pause,
-    config,
-  ).booking;
+  ).shift.booking;
   const canResume = stoppedReason === "open";
   const queued = pause && pause.start === undefined;
   const noForecast = offline || shift.estimate === null || !shift.waiting;

@@ -387,3 +387,102 @@ describe("verified memberships", () => {
     ]);
   });
 });
+
+import { admission, waitingRange } from "../apps/shared/src/admission";
+import { newDay } from "../apps/hospital/preview/clinic";
+import { project, advanceDay } from "../apps/hospital/preview/projection";
+describe("shared operational day", () => {
+  const f = facilities.a,
+    [a, e, g] = f.doctors;
+  const fresh = () => newDay(f, roster(f));
+  it("separates protected places, confirmed demand and the final reservation", () => {
+    expect(admission(30, 30, 21, 21)).toMatchObject({
+      left: 9,
+      onlineBooking: "protected",
+      booking: "open",
+    });
+    expect(admission(30, 30, 29, 20).onlineLeft).toBe(1);
+    expect(admission(30, 40, 18, 18).onlineLeft).toBe(0);
+    const day = fresh();
+    day.settings = { ...defaults, limit: 18 };
+    day.checkout = {
+      actor: "R01",
+      assignment: a.id,
+      target: "",
+      deadline: 5,
+      response: "waiting",
+      person: day.visits[0].person,
+    };
+    expect(project(day, a).shift).toMatchObject({
+      left: 0,
+      booking: "full",
+      today: 17,
+    });
+    expect(project(day, a, day.visits, 0, "R01").shift.booking).toBe("open");
+    expect(project(day, a, day.visits, 5).shift.left).toBe(1);
+    day.checkout.target = day.visits[0].id;
+    expect(project(day, a).shift.left).toBe(1);
+  });
+  it("protects configured call grace through mixed pauses independently", () => {
+    const day = fresh();
+    day.settings = { ...defaults, grace: 8 };
+    for (const d of [a, g]) {
+      const next = queueProjection(day.visits, d.id).next!;
+      day.visits = doctorAction(
+        day.visits,
+        project(day, d).shift,
+        next.id,
+        "call",
+        0,
+        queueProjection(day.visits, d.id).current!.id,
+        false,
+      );
+    }
+    const advance = (n: number) => {
+      day.visits = advanceDay(day, n);
+      day.now += n;
+    };
+    day.work[a.id].pause = { start: 0, duration: 10 };
+    advance(12);
+    expect(queueProjection(day.visits, g.id).missed).toHaveLength(1);
+    day.work[a.id].pause = { start: 12 };
+    advance(30);
+    day.work[a.id].pause = undefined;
+    day.work[a.id].scenario = "absent";
+    advance(10);
+    day.work[a.id].scenario = "open";
+    advance(5);
+    expect(queueProjection(day.visits, a.id).called).toHaveLength(1);
+    advance(1);
+    expect(queueProjection(day.visits, a.id).called).toHaveLength(0);
+    expect(day.work[a.id].breakMinutes).toBe(40);
+  });
+  it("checks assignment, attendance, session gap, second cutoff and holiday", () => {
+    const day = fresh();
+    expect(project(day, e).shift.blocked).toBe(true);
+    day.work[e.id].approved = true;
+    expect(project(day, e).shift.booking).toBe("open");
+    const m = day.members.find((m) => m.assignment === 0)!;
+    m.schedule = {
+      ...initialSchedule,
+      close: "11:00",
+      second: "12:00",
+      end: "14:00",
+      limit: 19,
+    };
+    expect(project(day, a).shift.booking).toBe("cutoff");
+    expect(project(day, a, day.visits, 60).shift.booking).toBe("schedule");
+    expect(project(day, a, day.visits, 110).shift.booking).toBe("open");
+    expect(project(day, a, day.visits, 170).shift.booking).toBe("cutoff");
+    expect(project(day, g).shift.limit).toBe(30);
+    day.settings = { ...defaults, holiday: "2026-12-13" };
+    expect(project(day, g).shift.booking).toBe("closed");
+  });
+  it("uses duration fallback, remaining consultation, queue position and uncertainty", () => {
+    expect(waitingRange(3, 7, 2, 10)).toEqual([36, 51]);
+    expect(waitingRange(2, 5, 8, null)).toBeNull();
+    const day = newDay(facilities.solo, roster(facilities.solo));
+    day.settings = { ...defaults, duration: 9 };
+    expect(project(day, facilities.solo.doctors[0]).shift.average).toBe(9);
+  });
+});

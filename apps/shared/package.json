@@ -23,6 +23,7 @@
     "typescript": "^5.5.0"
   },
   "exports": {
+    "./admission":"./src/admission.ts",
     "./portal-auth": "./src/portal-auth.ts",
     "./auth-screen": "./src/auth-screen.tsx",
     "./auth-localization": "./src/auth-localization.tsx",

@@ -1,13 +1,10 @@
 import { Clinic, useClinicRecord } from "./clinic";
-import { effective } from "./configuration";
+import { project, advanceDay } from "./projection";
 
 import {
-  status,
   transition,
   actionReason,
-  advanceQueue,
   useReasons,
-  type Conditions,
   type Action,
 } from "./operations";
 import { useContext, useEffect, useRef, useState } from "react";
@@ -20,7 +17,6 @@ import {
   active,
   eligible,
   reference,
-  seed,
   tokenText,
   useLabels,
   type Person,
@@ -51,6 +47,7 @@ export function Reception({
   const visits = raw.map((v) => ({
     ...v,
     own: v.creator === actor,
+    documented: !!day.work[v.assignment].chart?.[v.id]?.final,
     checkedHere: v.checkedBy === actor,
   }));
   useEffect(() => {
@@ -76,9 +73,6 @@ export function Reception({
     [confirmed, setConfirmed] = useState("");
   const [lost, setLost] = useState(false),
     [attempt, setAttempt] = useClinicRecord("attempt", () => 1);
-  const [conditions, setConditions] = useState<Record<string, Conditions>>({});
-  const [closed, setClosed] = useState(false);
-  const [stopped, setStopped] = useState<Record<string, boolean>>({});
   const [now, setNow] = useClinicRecord("now", () => 0);
   const [feedback, setFeedback] = useState("");
   const reasons = useReasons();
@@ -108,25 +102,8 @@ export function Reception({
   const current = visits.find((v) => v.id === target);
   const result = visits.find((v) => v.id === confirmed);
   const cash = visits.filter((v) => v.own && v.method === "cash");
-  const doctors = facility.doctors.map((doc) =>
-    status(
-      doc,
-      visits,
-      conditions[doc.id],
-      now,
-      closed,
-      stopped[doc.id] || day.work[doc.id].stopped || false,
-      !current &&
-        doc.id === assignment &&
-        deadline !== undefined &&
-        now < deadline,
-      effective(
-        day.settings,
-        day.members.find(
-          (m) => facility.doctors[m.assignment ?? -1]?.id === doc.id,
-        )!.schedule,
-      ).limit,
-    ),
+  const doctors = facility.doctors.map(
+    (doc) => project(day, doc, visits, now, actor).shift,
   );
   const d = doctors.find((doc) => doc.id === assignment)!;
   const condition = d.scenario;
@@ -134,17 +111,19 @@ export function Reception({
     if (offline) return;
     const affected =
       reason === "closed" ? facility.doctors.map((x) => x.id) : [name];
-    if (reason === "closed") setClosed(true);
-    else if (reason === "stopped")
-      setStopped((prev) => ({ ...prev, [name]: true }));
-    else if (reason === "open" && closed) setClosed(false);
-    else if (reason === "open" && stopped[name])
-      setStopped((prev) => ({ ...prev, [name]: false }));
-    else
-      setConditions((prev) => ({
-        ...prev,
-        [name]: { reason, until: reason === "timed" ? now + 10 : undefined },
-      }));
+    const w = day.work[name];
+    if (reason === "closed") day.closed = true;
+    else if (reason === "stopped") w.stopped = true;
+    else if (reason === "open" && day.closed) day.closed = false;
+    else if (reason === "open" && w.stopped) w.stopped = false;
+    else {
+      w.scenario = ["timed", "indefinite"].includes(reason) ? "open" : reason;
+      if (reason === "timed" || reason === "indefinite")
+        w.pause = { start: now, duration: reason === "timed" ? 10 : undefined };
+      else if (reason === "open") w.pause = undefined;
+    }
+    setFeedback("");
+    setVisits((list) => list.slice());
     if (!["open", "stopped", "full", "reduced", "cutoff"].includes(reason))
       setVisits((list) =>
         list.map((v) =>
@@ -156,23 +135,14 @@ export function Reception({
   }
   function advance(minutes: number) {
     if (offline) return;
-    setVisits((list) =>
-      advanceQueue(list, now, minutes, (name) => {
-        const doc = doctors.find((x) => x.id === name);
-        return doc?.blocked
-          ? doc.reason === "timed"
-            ? doc.breakLeft
-            : minutes
-          : 0;
-      }),
-    );
+    setVisits(advanceDay(day, minutes));
     setNow(now + minutes);
   }
   function act(id: string, action: Action) {
     if (offline || (locked && target === id)) return;
     const row = visits.find((v) => v.id === id);
     const doc = doctors.find((x) => x.id === row?.assignment);
-    if (!row || !doc) return;
+    if (!row || !doc || doc.unavailable || day.checkout?.target === id) return;
     if (actionReason(visits, id, action, now, doc.blocked) !== "allowed") {
       setFeedback(
         t(
@@ -183,7 +153,17 @@ export function Reception({
       );
       return;
     }
-    setVisits((list) => transition(list, id, action, now, doc.blocked));
+    const w = day.work[doc.id];
+    if (action === "finish" && w.pause && w.pause.start === undefined)
+      w.pause = { ...w.pause, start: now };
+    setVisits((list) =>
+      transition(list, id, action, now, doc.blocked, doc.grace, actor).map(
+        (v) =>
+          v.assignment === doc.id && doc.blocked && v.state === "held"
+            ? { ...v, review: true }
+            : v,
+      ),
+    );
     const messages: Record<Action, string> = {
       arrive: t(
         "Arrival recorded. The visit keeps its original token and payment.",
@@ -239,7 +219,7 @@ export function Reception({
     verified &&
     !offline &&
     !foreign &&
-    (current ? eligible(current) : !duplicate && d.booking === "open" && true);
+    (current ? eligible(current) : !duplicate && d.booking === "open");
   const summary =
     (person?.name ?? "—") + " · " + d.name + " · " + cabin + " " + d.cabin;
   function start(p?: Person, visit?: Visit) {
@@ -321,7 +301,7 @@ export function Reception({
   const identify = (
     <Identify
       visits={visits}
-      offline={offline || locked}
+      offline={offline || locked || foreign}
       choose={(p) => start(p)}
     />
   );
@@ -334,6 +314,15 @@ export function Reception({
   ];
   return (
     <div className="desk stack">
+      {foreign && (
+        <p role="status">
+          {t(
+            "Another desk has an unresolved checkout. Resume with the original identity.",
+            "दूसरे काउंटर पर भुगतान लंबित है।",
+            "दुसऱ्या काउंटरवर पेमेंट प्रलंबित आहे.",
+          )}
+        </p>
+      )}
       {offline && <p role="alert">{offlineText}</p>}
       {locked && !booking && (
         <a className="action secondary" href="#booking">
@@ -354,8 +343,10 @@ export function Reception({
           cashCount={cash.length}
           held={doctors.reduce((n, x) => n + x.held, 0)}
           availability={doctors.map((x) => ({
-            open: x.booking === "open",
-            label: reasons[x.booking] + " · " + x.left + "/" + x.limit,
+            open: !offline && x.booking === "open",
+            label: offline
+              ? reasons.stale
+              : reasons[x.booking] + " · " + x.left + "/" + x.limit,
           }))}
           activity={visits.filter((v) => v.own || v.checkedHere).length}
         />
@@ -471,8 +462,8 @@ export function Reception({
                           item.booking !== "open" ? "paused" : "accepting"
                         }
                       >
-                        {reasons[item.booking]} · {item.left}/{item.limit}{" "}
-                        {t("left", "शेष", "बाकी")}
+                        {offline ? reasons.stale : reasons[item.booking]} ·{" "}
+                        {item.left}/{item.limit} {t("left", "शेष", "बाकी")}
                         {item.delay > 0 && (
                           <small>{reasons[item.reason]}</small>
                         )}
@@ -481,7 +472,7 @@ export function Reception({
                   ))}
                   <small>
                     {t("Sample estimate", "नमूना अनुमान", "नमुना अंदाज")} ·{" "}
-                    {d.blocked && d.reason !== "timed"
+                    {offline || d.estimate === null
                       ? "—"
                       : d.estimate + "–" + (15 + d.estimate)}{" "}
                     {t("min", "मिनट", "मिनिटे")}
@@ -497,7 +488,7 @@ export function Reception({
                       onChange={(e) => simulate(assignment, e.target.value)}
                     >
                       {Object.entries(reasons)
-                        .filter(([k]) => k !== "paused")
+                        .filter(([k]) => k !== "paused" && k !== "queued")
                         .map(([k, label]) => (
                           <option value={k} key={k}>
                             {label}

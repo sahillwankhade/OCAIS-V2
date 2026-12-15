@@ -156,6 +156,7 @@ export function BreakControl({
 export type Leave = {
   date: string;
   period: boolean;
+  submitted?: boolean;
   state: "pending" | "withdrawn" | "approved" | "cancelled" | "rejected";
 };
 export const examples: Leave[] = [
@@ -206,8 +207,10 @@ export function Schedule({
   const whole = t("Whole day", "पूरा दिन", "पूर्ण दिवस");
   const session =
     t("Scheduled period", "निर्धारित अवधि", "नियोजित सत्र") +
-    " · 9 AM – " +
-    clock(sessionClose);
+    " · " +
+    clock(minutes(schedule.open)) +
+    " – " +
+    clock(minutes(schedule.close));
   const paused = t("Bookings paused", "बुकिंग रुकी", "नोंदणी थांबली");
   return (
     <div className="doctor-columns">
@@ -250,7 +253,10 @@ export function Schedule({
           onSubmit={(e) => {
             e.preventDefault();
             if (!disabled && !blocked && date >= "2026-12-14")
-              update([{ date, period, state: "pending" }, ...requests]);
+              update([
+                { date, period, submitted: true, state: "pending" },
+                ...requests,
+              ]);
           }}
         >
           <label>

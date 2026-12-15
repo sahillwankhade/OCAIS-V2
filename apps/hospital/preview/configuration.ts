@@ -43,6 +43,8 @@ export function effective(settings: typeof defaults, s: Schedule, now = 0) {
   const close = minutes(second ? s.end : s.close);
   const hospitalClose = minutes(settings.close);
   return {
+    grace: settings.grace,
+    reserve: settings.reserve,
     limit: s.limit ?? settings.limit,
     duration: s.duration ?? settings.duration,
     sessionClose: close,

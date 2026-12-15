@@ -685,13 +685,16 @@ export function Records({
           <div className="bar shift-status">
             <div aria-live="polite">
               <strong>
-                {t("Bookings", "बुकिंग", "नोंदणी")} · {reasons[d.booking]} ·{" "}
-                {d.left}/{d.limit} {t("left", "शेष", "बाकी")}
+                {t("Bookings", "बुकिंग", "नोंदणी")} ·{" "}
+                {offline ? reasons.stale : reasons[d.booking]} · {d.left}/
+                {d.limit} {t("left", "शेष", "बाकी")}
               </strong>
               <p className={d.blocked ? "exception" : "accepting"}>
-                {d.blocked || d.reason === "delay"
-                  ? reasons[d.reason]
-                  : t("Admissions open", "प्रवेश खुला", "प्रवेश सुरू")}{" "}
+                {offline
+                  ? reasons.stale
+                  : d.blocked || d.reason === "delay"
+                    ? reasons[d.reason]
+                    : t("Admissions open", "प्रवेश खुला", "प्रवेश सुरू")}{" "}
                 {d.breakLeft > 0 &&
                   " · " +
                     d.breakLeft +
@@ -723,7 +726,11 @@ export function Records({
                 onChange={(e) => simulate(d.id, e.target.value)}
               >
                 {Object.entries(reasons).map(([k, label]) => (
-                  <option key={k} value={k} disabled={k === "paused"}>
+                  <option
+                    key={k}
+                    value={k}
+                    disabled={k === "paused" || k === "queued"}
+                  >
                     {label}
                   </option>
                 ))}
@@ -889,11 +896,13 @@ export function Records({
                     {v.elapsed !== undefined && (
                       <small>
                         {v.elapsed} {min} ·{" "}
-                        {t(
-                          "Documentation pending",
-                          "दस्तावेज़ लंबित",
-                          "नोंद प्रलंबित",
-                        )}
+                        {v.documented
+                          ? t("Documentation complete", "दस्तावेज़ पूर्ण", "नोंद पूर्ण")
+                          : t(
+                              "Documentation pending",
+                              "दस्तावेज़ लंबित",
+                              "नोंद प्रलंबित",
+                            )}
                       </small>
                     )}
                     {v.returned !== undefined && (

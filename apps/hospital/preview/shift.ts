@@ -1,3 +1,4 @@
+import { admission, waitingRange } from "@ocaise/apps-shared/admission";
 import { queueProjection, status, transition, type Action } from "./operations";
 import type { Doctor, Visit } from "./visits";
 
@@ -13,7 +14,17 @@ export function doctorShift(
   scenario: string,
   stopped: boolean,
   pause?: Pause,
-  config = { hospitalClose, sessionClose, cutoff, limit: 30, duration: 5 },
+  config = {
+    hospitalClose,
+    sessionClose,
+    cutoff,
+    limit: 30,
+    duration: 5,
+    grace: 5,
+    reserve: 30,
+  },
+  reserved = false,
+  owner = false,
 ) {
   const active =
     pause?.start !== undefined &&
@@ -35,7 +46,7 @@ export function doctorShift(
     now,
     false,
     stopped,
-    false,
+    reserved,
     config.limit,
   );
   const restriction = base.blocked
@@ -45,8 +56,14 @@ export function doctorShift(
       : undefined;
   const reason =
     restriction ??
-    (active ? (breakLeft ? "timed" : "indefinite") : base.reason);
-  const booking =
+    (active
+      ? breakLeft
+        ? "timed"
+        : "indefinite"
+      : pause && pause.start === undefined
+        ? "queued"
+        : base.reason);
+  const policy =
     restriction ??
     (boundary === "cutoff"
       ? boundary
@@ -68,18 +85,37 @@ export function doctorShift(
       )
     : config.duration;
   const delay = breakLeft + (scenario === "delay" ? 15 : 0);
-  const remaining = base.current ? Math.max(1, average - base.minutes) : 0;
   const estimate =
-    restriction ||
-    (active && !breakLeft) ||
-    (pause && pause.start === undefined)
-      ? null
-      : remaining + delay + base.waiting * average;
+    waitingRange(
+      base.waiting,
+      average,
+      base.current ? base.minutes : null,
+      restriction ||
+        (active && !breakLeft) ||
+        (pause && pause.start === undefined)
+        ? null
+        : delay,
+    )?.[0] ?? null;
+  const online = projected.queue.filter(
+    (v) => v.channel === "online" && v.state !== "cancelled",
+  ).length;
+  const capacity = admission(
+    base.limit,
+    config.reserve,
+    base.limit - base.left,
+    online,
+    policy,
+  );
   return {
     ...base,
+    ...capacity,
+    booking: owner && reserved ? policy : capacity.booking,
+    grace: config.grace,
+    delay,
     reason,
-    booking,
+
     blocked,
+    scenario: active ? reason : base.scenario,
     unavailable,
     breakLeft,
     average,
@@ -105,5 +141,5 @@ export function doctorAction(
     return list;
   if ((queueProjection(list, shift.id).current?.id ?? null) !== expected)
     return list;
-  return transition(list, id, action, now, shift.blocked);
+  return transition(list, id, action, now, shift.blocked, shift.grace);
 }

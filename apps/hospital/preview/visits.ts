@@ -15,9 +15,11 @@ export type Visit = {
   person: Person;
   doctor: string;
   assignment: string;
+  channel?: "online" | "desk";
   grace?: number;
   creator?: string;
   checkedBy?: string;
+  documented?: boolean;
   state:
     | "waiting"
     | "called"
@@ -87,6 +89,7 @@ export function seed(f: Facility) {
         token,
         doctor: d.name,
         assignment: d.id,
+        channel: method === "upi" ? "online" : "desk",
         creator: index === 0 && number >= next - 3 ? "R01" : undefined,
         state,
         started: state === "consulting" ? -d.minutes : undefined,

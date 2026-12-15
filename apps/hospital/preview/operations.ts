@@ -17,7 +17,8 @@ export function useReasons() {
     leave: t("On leave", "अवकाश पर", "रजेवर"),
     pending: t("Leave under review", "अवकाश लंबित", "रजा प्रलंबित"),
     delay: t("Delayed · 15 min", "देरी · 15 मिनट", "विलंब · 15 मिनिटे"),
-    timed: t("Timed break · 10 min", "विराम · 10 मिनट", "विश्रांती · 10 मिनिटे"),
+    timed: t("Timed break", "समयबद्ध विराम", "वेळेची विश्रांती"),
+    queued: t("Break scheduled", "विराम निर्धारित", "विश्रांती नियोजित"),
     indefinite: t(
       "Break · manual end",
       "विराम · मैनुअल समाप्ति",
@@ -94,7 +95,7 @@ export function status(
     held,
     waiting: waiting.length,
     today: list.filter((v) => v.state !== "cancelled").length,
-    estimate: waiting.length * 5 + (reason === "delay" ? 15 : breakLeft),
+
     arrived: waiting.filter((v) => v.arrived).length,
     completed: list.filter((v) => v.state === "completed").length,
     reason,
@@ -106,7 +107,7 @@ export function status(
     delay: reason === "delay" ? 15 : breakLeft,
   };
 }
-export type DeskDoctor = ReturnType<typeof status>;
+export type DeskDoctor = ReturnType<typeof import("./shift").doctorShift>;
 export const inQueue = (v: Visit) =>
   v.state === "waiting" || v.state === "called";
 export const holdDeadline = (v: Visit) =>
@@ -240,6 +241,8 @@ export function transition(
   action: Action,
   now: number,
   blocked: boolean,
+  grace = 5,
+  checkedBy?: string,
 ): Visit[] {
   const row = list.find((v) => v.id === id);
   if (!row) return list;
@@ -255,7 +258,7 @@ export function transition(
   if (action === "arrive")
     return list.map((v) =>
       v === row
-        ? { ...v, arrived: true, arrivedAt: now, checkedHere: true }
+        ? { ...v, arrived: true, arrivedAt: now, checkedHere: true, checkedBy }
         : v,
     );
   if (action === "recall")
@@ -268,6 +271,7 @@ export function transition(
             arrived: true,
             arrivedAt: now,
             checkedHere: true,
+            checkedBy,
             returned: 1 + Math.max(0, ...queue.map((x) => x.returned ?? 0)),
             returnHistory: [...(v.returnHistory ?? []), now],
           }
@@ -282,6 +286,7 @@ export function transition(
               arrived: true,
               arrivedAt: now,
               checkedHere: true,
+              checkedBy,
             }),
             state: "consulting",
             started: now,
@@ -304,6 +309,7 @@ export function transition(
             state: "called",
             called: now,
             gracePaused: 0,
+            grace,
             callHistory: [...(v.callHistory ?? []), now],
           }
         : v,
@@ -340,6 +346,7 @@ export function transition(
             arrived: true,
             arrivedAt: now,
             checkedHere: true,
+            checkedBy,
             state: "waiting",
           }
         : v,
@@ -347,7 +354,7 @@ export function transition(
   return list;
 }
 export const callDeadline = (v: Visit) =>
-  (v.called ?? 0) + 5 + (v.gracePaused ?? 0);
+  (v.called ?? 0) + (v.grace ?? 5) + (v.gracePaused ?? 0);
 
 export function advanceQueue(
   list: Visit[],

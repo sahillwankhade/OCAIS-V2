@@ -1,5 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useState } from "react";
-import { defaults, initialSchedule, type Member } from "./configuration";
+import { defaults, type Member } from "./configuration";
 import type { Facility } from "./overview";
 import { seed, type Visit, type Person } from "./visits";
 import type { Pause } from "./shift";
@@ -19,7 +19,10 @@ export type ClinicDay = {
   pause: Pause | undefined;
   stopped: boolean;
   breakMinutes: number;
-  schedule: typeof initialSchedule;
+  scenario: string;
+  approved: boolean;
+  leave: string;
+  periodLeave: string;
   visits: Visit[];
   settings: typeof defaults;
   chart: Chart;
@@ -62,7 +65,7 @@ function initialChart(visits: Visit[]) {
 }
 
 export type Work = Partial<ClinicDay> & { scenario: string; approved: boolean };
-type Snapshot = Partial<ClinicDay> &
+export type Snapshot = Partial<ClinicDay> &
   Pick<ClinicDay, "settings" | "now" | "visits"> & {
     members: Member[];
     facility: Facility;

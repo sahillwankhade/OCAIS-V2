@@ -209,7 +209,7 @@ function Branch({
                       "ऑफलाइन · फक्त नमुना",
                     )
                   : say("Snapshot", "नमूना", "नमुना")}{" "}
-                · 13 Dec 2026 · 10:10 AM IST
+                · 13 Dec 2026 · IST
               </span>
             </div>
           }

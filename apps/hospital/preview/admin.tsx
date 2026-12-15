@@ -2,6 +2,7 @@ import { useState } from "react";
 import { type Facility } from "./overview";
 import { seed, useLabels, active, type Visit } from "./visits";
 import { clock, queueProjection, useReasons } from "./operations";
+import { project } from "./projection";
 import { doctorShift } from "./shift";
 import {
   minutes,
@@ -68,9 +69,22 @@ export function Administrator({
     own ? "offline" : "online",
   );
   const [example, sample] = useState("open");
-  const [approved, approve] = useState(false);
-  const [leave, decide] = useState("pending");
-  const [periodLeave, reviewPeriod] = useState("pending");
+  const second = dayStore.work[f.doctors[1]?.id];
+  const [approved, approve] = useClinicRecord("approved", () => false, second);
+  const [fixtureLeave, decide] = useClinicRecord("leave", () => "pending");
+  const submissions = f.doctors.flatMap((d, i) =>
+    (dayStore.work[d.id].leaveRequests ?? [])
+      .filter((x) => x.submitted)
+      .map((x) => ({ x, d, m: members.find((m) => m.assignment === i)! })),
+  );
+  const linked = submissions.find(
+    ({ x, d }) => d.id === f.doctors[0].id && x.date === "2026-12-14",
+  );
+  const leave = linked?.x.state ?? fixtureLeave;
+  const [periodLeave, reviewPeriod] = useClinicRecord(
+    "periodLeave",
+    () => "pending",
+  );
   const [request, raise] = useState(false);
   const [selected, select] = useState(own ? viewer.id : "D01");
   const [stale, freeze] = useState(false);
@@ -111,7 +125,7 @@ export function Administrator({
   };
   function save(m: Member, event: string) {
     if (readonly) return;
-    if (dayStore && m.assignment === 0) dayStore.schedule = m.schedule;
+
     mark(false);
     setMembers((old) =>
       [...old.filter((x) => x.id !== m.id), m].sort((a, b) =>
@@ -133,48 +147,57 @@ export function Administrator({
   const rows = doctors.map((m) => {
     const doc =
       m.assignment === undefined ? undefined : f.doctors[m.assignment];
-    const config = effective(settings, m.schedule);
-    const condition = m === first ? example : "open";
-    const presence =
-      m === first &&
-      ["attendance", "delay", "absent", "leave"].includes(example)
-        ? example
-        : !doc || (m.assignment === 1 && !approved)
-          ? "attendance"
-          : "open";
-    const reason =
-      setup ||
-      !m.active ||
-      !m.verified ||
-      m.suspended ||
-      m.grants.doctor !== "approved" ||
-      !dept(m)?.active
-        ? "inactive"
-        : config.closed
-          ? "closed"
-          : config.outside
-            ? "schedule"
-            : presence !== "open"
-              ? presence
-              : "open";
-    const queue = queueProjection(doc ? visits : [], doc?.id ?? "");
-    const shift = doctorShift(
-      {
-        ...f.doctors[0],
-        ...doc,
-        name: m.name,
-        paused: !!doc?.paused && reason === "open",
-        cabin: m.cabin,
-      },
-      queue.queue,
-      dayStore?.now ?? 0,
-      reason,
-      condition === "stopped" || !!dayStore.work[doc?.id ?? ""]?.stopped,
-      ["timed", "indefinite"].includes(condition)
-        ? { start: 0, duration: condition === "timed" ? 10 : undefined }
-        : dayStore.work[doc?.id ?? ""]?.pause,
-      config,
-    );
+    const queue = queueProjection(visits, doc?.id ?? "");
+    const w = doc ? dayStore.work[doc.id] : undefined;
+    const override = m === first && example !== "open";
+    const view =
+      doc && w && !setup
+        ? project(
+            {
+              ...dayStore,
+              settings,
+              units: departments,
+              work: {
+                ...dayStore.work,
+                [doc.id]: {
+                  ...w,
+                  approved: m.assignment === 1 ? approved : w.approved,
+                  ...(override
+                    ? {
+                        scenario: ["timed", "indefinite", "stopped"].includes(
+                          example,
+                        )
+                          ? "open"
+                          : example,
+                        stopped: example === "stopped",
+                        pause: ["timed", "indefinite"].includes(example)
+                          ? {
+                              start: dayStore.now,
+                              duration: example === "timed" ? 10 : undefined,
+                            }
+                          : undefined,
+                      }
+                    : {}),
+                },
+              },
+            },
+            { ...doc, cabin: m.cabin },
+          )
+        : undefined;
+    const config =
+      view?.config ?? effective(settings, m.schedule, dayStore.now);
+    const presence = view?.presence ?? "attendance";
+    const shift =
+      view?.shift ??
+      doctorShift(
+        { ...f.doctors[0], name: m.name, paused: false },
+        [],
+        dayStore.now,
+        "inactive",
+        false,
+        undefined,
+        config,
+      );
     return {
       m,
       queue,
@@ -268,7 +291,7 @@ export function Administrator({
         <h2>{t("Doctor operations", "डॉक्टर संचालन", "डॉक्टर कामकाज")}</h2>
         <small>
           {readonly ? last : t("Sample snapshot", "नमूना स्थिति", "नमुना स्थिती")} ·
-          10:10 AM IST
+          {clock(dayStore.now)} IST
         </small>
       </div>
       {rows.map(({ m, queue, shift: s, presence }) => (
@@ -315,7 +338,12 @@ export function Administrator({
             </strong>
             <small>
               {s.left} {t("left", "शेष", "बाकी")} ·{" "}
-              {clock(effective(settings, m.schedule).cutoff)}
+              {clock(effective(settings, m.schedule, dayStore.now).cutoff)}
+              {s.breakLeft > 0 &&
+                " · " +
+                  s.breakLeft +
+                  " " +
+                  t("min remaining", "मिनट शेष", "मिनिटे शिल्लक")}
             </small>
           </div>
           {page === "operations" && (
@@ -520,7 +548,7 @@ export function Administrator({
                     ? ok
                     : rejected}{" "}
                 ·{" "}
-                {leave !== "rejected"
+                {["pending", "approved"].includes(leave)
                   ? t(
                       "Bookings suppressed for this date",
                       "इस तारीख पर बुकिंग बंद",
@@ -683,9 +711,10 @@ export function Administrator({
                             "मैनुअल प्रमाण · सुधार अनुरोध",
                             "प्रत्यक्ष पुरावा · दुरुस्ती विनंती",
                           )}{" "}
-                      {!approved && (
+                      {!approved && viewer.id !== r.m.id && (
                         <button
                           onClick={() => {
+                            if (viewer.id === r.m.id || readonly) return;
                             approve(true);
                             record(r.m.id + " · " + ok);
                           }}
@@ -714,68 +743,137 @@ export function Administrator({
             </section>
             <section className="panel stack">
               <h2>{t("Leave review", "छुट्टी समीक्षा", "रजा पुनरावलोकन")}</h2>
-              <strong>
-                {first.name} · 2026-12-14 ·{" "}
-                {t("Whole day", "पूरा दिन", "पूर्ण दिवस")} ·{" "}
-                {clock(minutes(first.schedule.open))}–
-                {clock(minutes(first.schedule.close))}
-                {first.schedule.second &&
-                  " · " +
-                    clock(minutes(first.schedule.second)) +
-                    "–" +
-                    clock(minutes(first.schedule.end))}
-              </strong>
-              <p>
-                {leave === "pending"
-                  ? pending
-                  : leave === "approved"
-                    ? ok
-                    : rejected}{" "}
-                ·{" "}
-                {leave === "rejected"
-                  ? t(
-                      "Recheck eligibility",
-                      "पात्रता फिर जाँचें",
-                      "पात्रता पुन्हा तपासा",
-                    )
-                  : t(
-                      "Bookings suppressed for this date",
-                      "इस तिथि की बुकिंग रुकी",
-                      "या दिवसाची नोंदणी थांबली",
-                    )}
-              </p>
-              <small>
-                {t(
-                  "Review affected patients with reception. Existing visits stay assigned.",
-                  "प्रभावित रोगियों की रिसेप्शन के साथ समीक्षा करें। मौजूदा नियुक्तियाँ बनी रहेंगी।",
-                  "प्रभावित रुग्णांचा स्वागत कक्षासह आढावा घ्या. भेटी कायम राहतील.",
-                )}
-              </small>
-              {leave === "pending" && (
-                <div className="row">
-                  {own && <small>{locked}</small>}
-                  <button
-                    disabled={own}
-                    className="primary"
-                    onClick={() => {
-                      if (own) return;
-                      decide("approved");
-                      record(first.id + " · " + ok);
-                    }}
-                  >
-                    {t("Approve leave", "छुट्टी स्वीकारें", "रजा मंजूर करा")}
-                  </button>
-                  <button
-                    disabled={own}
-                    onClick={() => {
-                      if (own) return;
-                      decide("rejected");
-                      record(first.id + " · " + rejected);
-                    }}
-                  >
-                    {t("Reject leave", "छुट्टी अस्वीकारें", "रजा नाकारा")}
-                  </button>
+              {submissions.map(({ x, d, m }, i) => (
+                <div className="stack" key={i}>
+                  <strong>
+                    {m.name} · {x.date} ·{" "}
+                    {x.period
+                      ? t("Scheduled period", "निर्धारित अवधि", "नियोजित सत्र")
+                      : t("Whole day", "पूरा दिन", "पूर्ण दिवस")}
+                  </strong>
+                  <small>
+                    {x.state === "withdrawn"
+                      ? t("Withdrawn", "वापस लिया", "मागे घेतले")
+                      : x.state === "approved"
+                        ? ok
+                        : x.state === "pending"
+                          ? pending
+                          : rejected}{" "}
+                    ·{" "}
+                    {["pending", "approved"].includes(x.state)
+                      ? t("Bookings suppressed", "बुकिंग बंद", "नोंदणी बंद")
+                      : t("Recheck eligibility", "पात्रता जाँचें", "पात्रता तपासा")}
+                  </small>
+                  {x.state === "pending" &&
+                    (m.id === viewer.id ? (
+                      <small>
+                        {locked} ·{" "}
+                        {t(
+                          "External review required",
+                          "बाहरी समीक्षा आवश्यक",
+                          "बाह्य पुनरावलोकन आवश्यक",
+                        )}
+                      </small>
+                    ) : (
+                      <div className="row">
+                        {(["approved", "rejected"] as const).map((decision) => (
+                          <button
+                            key={decision}
+                            onClick={() => {
+                              if (
+                                readonly ||
+                                m.id === viewer.id ||
+                                x.state !== "pending"
+                              )
+                                return;
+                              const w = dayStore.work[d.id];
+                              w.leaveRequests = w.leaveRequests?.map((l) =>
+                                l === x ? { ...x, state: decision } : l,
+                              );
+                              record(
+                                m.id +
+                                  " · " +
+                                  x.date +
+                                  " · " +
+                                  (decision === "approved" ? ok : rejected),
+                              );
+                            }}
+                          >
+                            {decision === "approved"
+                              ? t("Approve leave", "छुट्टी स्वीकारें", "रजा मंजूर करा")
+                              : t("Reject leave", "छुट्टी अस्वीकारें", "रजा नाकारा")}
+                          </button>
+                        ))}
+                      </div>
+                    ))}
                 </div>
+              ))}
+              {!linked && (
+                <>
+                  <strong>
+                    {first.name} · 2026-12-14 ·{" "}
+                    {t("Whole day", "पूरा दिन", "पूर्ण दिवस")} ·{" "}
+                    {clock(minutes(first.schedule.open))}–
+                    {clock(minutes(first.schedule.close))}
+                    {first.schedule.second &&
+                      " · " +
+                        clock(minutes(first.schedule.second)) +
+                        "–" +
+                        clock(minutes(first.schedule.end))}
+                  </strong>
+                  <p>
+                    {leave === "pending"
+                      ? pending
+                      : leave === "approved"
+                        ? ok
+                        : rejected}{" "}
+                    ·{" "}
+                    {leave === "rejected"
+                      ? t(
+                          "Recheck eligibility",
+                          "पात्रता फिर जाँचें",
+                          "पात्रता पुन्हा तपासा",
+                        )
+                      : t(
+                          "Bookings suppressed for this date",
+                          "इस तिथि की बुकिंग रुकी",
+                          "या दिवसाची नोंदणी थांबली",
+                        )}
+                  </p>
+                  <small>
+                    {t(
+                      "Review affected patients with reception. Existing visits stay assigned.",
+                      "प्रभावित रोगियों की रिसेप्शन के साथ समीक्षा करें। मौजूदा नियुक्तियाँ बनी रहेंगी।",
+                      "प्रभावित रुग्णांचा स्वागत कक्षासह आढावा घ्या. भेटी कायम राहतील.",
+                    )}
+                  </small>
+                  {leave === "pending" && (
+                    <div className="row">
+                      {own && <small>{locked}</small>}
+                      <button
+                        disabled={own}
+                        className="primary"
+                        onClick={() => {
+                          if (own) return;
+                          decide("approved");
+                          record(first.id + " · " + ok);
+                        }}
+                      >
+                        {t("Approve leave", "छुट्टी स्वीकारें", "रजा मंजूर करा")}
+                      </button>
+                      <button
+                        disabled={own}
+                        onClick={() => {
+                          if (own) return;
+                          decide("rejected");
+                          record(first.id + " · " + rejected);
+                        }}
+                      >
+                        {t("Reject leave", "छुट्टी अस्वीकारें", "रजा नाकारा")}
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
               {doctors.some((m) => m.assignment === 1) && (
                 <div className="stack">
@@ -807,7 +905,9 @@ export function Administrator({
                       {["approved", "rejected"].map((decision, i) => (
                         <button
                           key={decision}
+                          disabled={viewer.assignment === 1}
                           onClick={() => {
+                            if (readonly || viewer.assignment === 1) return;
                             reviewPeriod(decision);
                             record("D02 · 16 Dec · " + (i ? rejected : ok));
                           }}
@@ -974,7 +1074,10 @@ export function Administrator({
               request,
               occupied,
               capacity,
-              example,
+              breakMinutes: Object.values(dayStore.work).reduce(
+                (sum, w) => sum + (w.breakMinutes ?? 0),
+                0,
+              ),
               leave:
                 leave === "pending"
                   ? pending
@@ -1010,7 +1113,7 @@ function Reports({
   request,
   occupied,
   capacity,
-  example,
+  breakMinutes,
   leave,
   raise,
   rows,
@@ -1021,7 +1124,7 @@ function Reports({
   request: boolean;
   occupied: number;
   capacity: number;
-  example: string;
+  breakMinutes: number;
   leave: string;
   raise: (v: boolean) => void;
   rows: { presence: string; shift: ReturnType<typeof doctorShift> }[];
@@ -1096,10 +1199,7 @@ function Reports({
       rows.map((r) => r.presence).join(" · "),
     ],
     [t("Leave · 14 Dec", "छुट्टी · 14 दिसंबर", "रजा · १४ डिसेंबर"), leave],
-    [
-      t("Break (min)", "विराम (मिनट)", "विश्रांती (मिनिटे)"),
-      example === "timed" ? 10 : example === "indefinite" ? "—" : 0,
-    ],
+    [t("Break (min)", "विराम (मिनट)", "विश्रांती (मिनिटे)"), breakMinutes],
     [
       t("Tracking linked", "ट्रैकिंग जुड़ी", "ट्रॅकिंग जोडले"),
       visits.filter(
