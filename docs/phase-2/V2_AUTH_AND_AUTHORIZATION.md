@@ -164,26 +164,26 @@ Staff:   clinic_queue:doctor_id={id}
 
 [Clinic verification](../phase-6/PHASE_6D_4_1_MULTI_ROLE_CLINIC_VERIFICATION.md) applies the existing staff identity, membership, grant and active session model. One staff ID can hold independent memberships. Within a branch, one employee ID belongs to the membership and survives role changes. Association requires explicit verified identity selection. No contact or name matching. A Doctor grant additionally requires a verified professional assignment in that branch.
 
-| Operation | Effective authority |
-| --- | --- |
-| Request a role | Preserve other approved grants. A request never authorizes access. Require independent review, including platform approval for every additional Administrator. No self-grants. |
-| Switch active context | Select an approved role only. Rotate the session context and invalidate old cookies, streams and scoped caches without extending expiry. Keep only the active role’s authority. |
-| Revoke a role | Remove that grant alone, protect active work and retain history. Administrator revocation requires platform review and last-operator protection. |
-| Deactivate membership or end employment | Stop all access through that membership. Retain grant and employment history. Reactivation cannot restore expired or revoked grants. |
-| Suspend identity | Identity-wide restriction requires separate authority. The sample simulates its effect. A branch Administrator cannot suspend other hospitals’ memberships or reset shared credentials. |
-| Review own work | Match the person across roles and branches. Changing context never enables own formal leave, attendance correction, cash authorization or financial exception approval. |
+| Operation                               | Effective authority                                                                                                                                                                     |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Request a role                          | Preserve other approved grants. A request never authorizes access. Require independent review, including platform approval for every additional Administrator. No self-grants.          |
+| Switch active context                   | Select an approved role only. Rotate the session context and invalidate old cookies, streams and scoped caches without extending expiry. Keep only the active role’s authority.         |
+| Revoke a role                           | Remove that grant alone, protect active work and retain history. Administrator revocation requires platform review and last-operator protection.                                        |
+| Deactivate membership or end employment | Stop all access through that membership. Retain grant and employment history. Reactivation cannot restore expired or revoked grants.                                                    |
+| Suspend identity                        | Identity-wide restriction requires separate authority. The sample simulates its effect. A branch Administrator cannot suspend other hospitals’ memberships or reset shared credentials. |
+| Review own work                         | Match the person across roles and branches. Changing context never enables own formal leave, attendance correction, cash authorization or financial exception approval.                 |
 
 ### Administrator scope in Phase 6D.4
 
 The [configuration contract](../phase-6/PHASE_6D_4_CONFIGURATION_CONTRACT.md) narrows any broader historical permission below. Revalidate active tenant, identity, role, grants, session, revocation and MFA on each request.
 
-| Capability | Authorized scope | Excluded |
-| --- | --- | --- |
+| Capability                          | Authorized scope                                                                                                                                        | Excluded                                                                                                          |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | Branch configuration and membership | Authorized Administrator may configure schedules, defaults, cabin assignments and staff in this branch, submit material changes and request role review | Self-grants, additional Administrator approval, shared credential reset, professional verification by draft entry |
-| Attendance and leave | Independently authorized reviewer with evidence and restricted history | Own correction or formal leave across any membership. Permitted routine schedule approval grants neither |
-| Operational monitoring | Doctor assignments, token numbers, queue totals, exceptions and permitted operational reports | Patient details, notes, entry, Hold, Finish, doctor controls or station authority through Administrator status |
-| Finance | Separate tenant financial reporting grant and permitted reconciliation request | Cash collection without independent grants, exception approval, settlement, clinical billing |
-| Stations | Authorized configuration and status inspection | Implicit lease, token generation, scan or display access |
+| Attendance and leave                | Independently authorized reviewer with evidence and restricted history                                                                                  | Own correction or formal leave across any membership. Permitted routine schedule approval grants neither          |
+| Operational monitoring              | Doctor assignments, token numbers, queue totals, exceptions and permitted operational reports                                                           | Patient details, notes, entry, Hold, Finish, doctor controls or station authority through Administrator status    |
+| Finance                             | Separate tenant financial reporting grant and permitted reconciliation request                                                                          | Cash collection without independent grants, exception approval, settlement, clinical billing                      |
+| Stations                            | Authorized configuration and status inspection                                                                                                          | Implicit lease, token generation, scan or display access                                                          |
 
 ### Smart operations authority
 
@@ -201,6 +201,20 @@ The [6D.2.1 amendment](../phase-6/PHASE_6D_2_1_SMART_OPERATIONS.md) and [6D.2.3 
 | Clinical note completion                                                                                                                                                                    | Treating Doctor only under existing clinical policy                                                                                                                                                                                                                                           |
 | Deadline expiry, capacity and no-show transaction                                                                                                                                           | Authoritative service after safeguards. No implied refund, financial approval or cash grant                                                                                                                                                                                                   |
 | Entitled private guidance                                                                                                                                                                   | Verified owner or authorized beneficiary context under applicable consent                                                                                                                                                                                                                     |
+
+### BREAK-002 and OFFLINE-001 authority
+
+The [6D.5 cross-role contract](../phase-6/PHASE_6D_5_CROSS_ROLE_CONTRACT.md) narrows break authority:
+
+| Action                                                                     | Authorized actor and scope                                                                                        | Explicit exclusion                                                                 |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Start/end own break; stop/resume own bookings                              | Verified Doctor on the active assignment                                                                          | No selected-doctor or hospital-wide authority                                      |
+| Start/end selected doctor break; stop/resume selected doctor bookings      | Authorized Receptionist or Administrator in the active hospital, selecting an applicable same-hospital assignment | No other hospital, unrelated clinical record, payment approval or staff grant      |
+| Start/end hospital-wide break; stop/resume hospital-wide booking admission | Authorized Receptionist or Administrator in the active hospital                                                   | No cross-hospital effect; no clinical, financial or administrative privilege union |
+
+Hospital break, hospital stop, doctor break, doctor stop, attendance, leave, capacity, schedule, cutoff and disruption are independent authorization records. Ending one proves authority only for that record. Offline, stale, duplicate, revoked and cross-scope actions fail closed. Server actions validate active tenant, identity, role, grant, assignment, expected revision, idempotency key and authoritative state.
+
+OFFLINE-001 permits last-known queue display with truthful stale/offline status but no independent official token allocation and no assumption that a disconnected browser proves hospital failure. Reconnection requires session revalidation and current authoritative retrieval. Duplicate-safe reconciliation preserves centrally confirmed appointment/order identity. Authorized manual review is limited to unresolved conflicts or unverifiable offline activity; release requires the 7A/7E/7F–7J/7L/7M/8/9 evidence in MASTER-SPEC-001.
 
 ### Historical resource matrix
 
