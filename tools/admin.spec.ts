@@ -139,7 +139,10 @@ test("independent attendance, future leave and read-only operations", async ({
     await expect(p.locator("article").first()).toContainText(text);
     await expect(p.locator("article").first()).toContainText("042");
   }
-  await expect(body(p).locator("button")).toHaveCount(0);
+  await expect(button(p, "Start break")).toBeEnabled();
+  await expect(button(p, "Stop bookings")).toBeEnabled();
+  await p.getByLabel("Stale snapshot").check();
+  await expect(body(p).locator("button:not(:disabled)")).toHaveCount(0);
   await p.reload();
   await route(p, "attendance");
   await button(p, "Reject leave").click();

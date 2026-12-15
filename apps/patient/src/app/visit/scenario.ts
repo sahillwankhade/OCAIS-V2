@@ -20,6 +20,11 @@ export const cases = {
     "विराम · वापसी अनिश्चित",
     "विश्रांती · परतण्याची वेळ अनिश्चित",
   ],
+  hospitalBreak: [
+    "Hospital-wide break",
+    "पूरे अस्पताल में विराम",
+    "संपूर्ण रुग्णालयात विश्रांती",
+  ],
   hospital: ["Hospital closed", "अस्पताल बंद", "रुग्णालय बंद"],
   stale: ["Stale data", "पुरानी जानकारी", "जुनी माहिती"],
   offline: ["Offline", "ऑफ़लाइन", "ऑफलाइन"],
@@ -32,9 +37,7 @@ export function scenario(value: string | null): Scenario {
 }
 export function availability(c: VisitCopy, state: Scenario) {
   const demand = state === "full" ? 30 : state === "protected" ? 21 : 17;
-  const restriction = ["available", "timed", "full", "protected"].includes(
-    state,
-  )
+  const restriction = ["available", "full", "protected"].includes(state)
     ? "open"
     : state;
   const policy = admission(

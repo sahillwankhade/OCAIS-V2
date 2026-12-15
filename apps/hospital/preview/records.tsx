@@ -284,7 +284,7 @@ export function Records({
   facility,
   visits,
   feedback,
-  offline,
+  offline: disconnected,
   locked,
   arrive,
   openDocument,
@@ -321,6 +321,7 @@ export function Records({
   }>();
   const [presenceVerified, verifyPresence] = useState(false);
   const d = doctors.find((doc) => doc.id === name);
+  const offline = disconnected || !!d?.unavailable;
   const min = t("min", "मिनट", "मिनिटे");
   const dialog = useRef<HTMLDialogElement>(null);
   const absence = t("Verified absence", "अनुपस्थिति की पुष्टि", "गैरहजेरीची खात्री");
@@ -721,7 +722,7 @@ export function Records({
             <label>
               {t("Sample disruption", "नमूना बाधा", "नमुना अडथळा")}
               <select
-                disabled={offline || d.paused}
+                disabled={disconnected || d.paused}
                 value={d.scenario}
                 onChange={(e) => simulate(d.id, e.target.value)}
               >
@@ -798,6 +799,8 @@ export function Records({
             const rowDoctor = doctors.find(
               (doctor) => doctor.id === v.assignment,
             );
+            const offline =
+              disconnected || !!rowDoctor?.unavailable || pendingId === v.id;
             const enterReason = actionReason(
               rowQueue,
               v.id,

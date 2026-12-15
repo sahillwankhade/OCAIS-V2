@@ -250,6 +250,80 @@ describe("Doctor assignment and clock", () => {
     expect(shift(10, "absent").blocked).toBe(true);
     expect(shift(4, "absent").reason).toBe("absent");
   });
+  it("keeps hospital and assignment restrictions independent", () => {
+    const facilityPause = { start: 0, duration: 10 };
+    const restricted = (now: number, stop = false, pause = facilityPause) =>
+      doctorShift(
+        doctor,
+        assigned(),
+        now,
+        "open",
+        false,
+        undefined,
+        undefined,
+        false,
+        false,
+        { pause, stopped: stop },
+      );
+
+    expect(restricted(9)).toMatchObject({
+      blocked: true,
+      reason: "timed",
+      booking: "timed",
+      breakLeft: 1,
+    });
+    expect(restricted(10)).toMatchObject({
+      blocked: false,
+      booking: "open",
+      breakLeft: 0,
+    });
+    expect(restricted(10, true)).toMatchObject({
+      blocked: false,
+      booking: "stopped",
+    });
+    expect(restricted(10, false, { start: 0 })).toMatchObject({
+      blocked: true,
+      reason: "indefinite",
+      booking: "indefinite",
+    });
+    const config = {
+      hospitalClose: 290,
+      sessionClose: 230,
+      cutoff: 170,
+      limit: 17,
+      duration: 5,
+      grace: 5,
+      reserve: 30,
+    };
+    expect(
+      doctorShift(
+        doctor,
+        assigned(),
+        10,
+        "open",
+        false,
+        undefined,
+        config,
+        false,
+        false,
+        { pause: facilityPause },
+      ),
+    ).toMatchObject({ booking: "full", blocked: false });
+    expect(
+      doctorShift(
+        doctor,
+        assigned(),
+        175,
+        "open",
+        false,
+        undefined,
+        config,
+        false,
+        false,
+        { pause: facilityPause },
+      ),
+    ).toMatchObject({ booking: "cutoff", blocked: false });
+  });
   it("rejects stale current, offline and wrong assignment actions", () => {
     const visits = initial();
     const d = doctorShift(doctor, visits, 0, "open", false);
@@ -456,6 +530,38 @@ describe("shared operational day", () => {
     advance(1);
     expect(queueProjection(day.visits, a.id).called).toHaveLength(0);
     expect(day.work[a.id].breakMinutes).toBe(40);
+  });
+  it("expires timed hospital breaks without clearing independent stops or visits", () => {
+    const day = fresh();
+    const originalVisits = day.visits;
+    const hospitalDay = day as typeof day & {
+      hospitalPause?: { start?: number; duration?: number };
+      hospitalStopped?: boolean;
+    };
+    hospitalDay.hospitalPause = { start: 0, duration: 10 };
+    day.work[a.id].stopped = true;
+    day.work[g.id].pause = { start: 0 };
+
+    expect(project(day, a).shift).toMatchObject({
+      blocked: true,
+      reason: "timed",
+      breakLeft: 10,
+    });
+    expect(project(day, g).shift.blocked).toBe(true);
+
+    day.visits = advanceDay(day, 10);
+    day.now += 10;
+
+    expect(hospitalDay.hospitalPause).toBeUndefined();
+    expect(day.visits).toHaveLength(originalVisits.length);
+    expect(project(day, a).shift).toMatchObject({
+      blocked: false,
+      booking: "stopped",
+    });
+    expect(project(day, g).shift).toMatchObject({
+      blocked: true,
+      reason: "indefinite",
+    });
   });
   it("checks assignment, attendance, session gap, second cutoff and holiday", () => {
     const day = fresh();

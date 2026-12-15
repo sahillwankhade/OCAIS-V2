@@ -25,12 +25,29 @@ export function doctorShift(
   },
   reserved = false,
   owner = false,
+  hospital: { pause?: Pause; stopped?: boolean } = {},
 ) {
-  const active =
-    pause?.start !== undefined &&
-    (pause.duration === undefined || now < pause.start + pause.duration);
-  const breakLeft =
-    active && pause?.duration ? pause.start! + pause.duration - now : 0;
+  const hospitalPause = hospital.pause,
+    hospitalStopped = hospital.stopped;
+  const pauses = [pause, hospitalPause].filter(
+    (value): value is Pause => value !== undefined,
+  );
+  const activePauses = pauses.filter(
+    (value) =>
+      value.start !== undefined &&
+      (value.duration === undefined || now < value.start + value.duration),
+  );
+  const active = activePauses.length > 0;
+  const breakLeft = activePauses.reduce(
+    (latest, value) =>
+      value.duration
+        ? Math.max(latest, value.start! + value.duration - now)
+        : latest,
+    0,
+  );
+  const indefinite = activePauses.some((value) => value.duration === undefined);
+  const queued = pauses.some((value) => value.start === undefined);
+  const bookingStopped = stopped || !!hospitalStopped;
   const boundary =
     now >= config.hospitalClose
       ? "closed"
@@ -45,7 +62,7 @@ export function doctorShift(
     { reason: scenario },
     now,
     false,
-    stopped,
+    bookingStopped,
     reserved,
     config.limit,
   );
@@ -57,22 +74,24 @@ export function doctorShift(
   const reason =
     restriction ??
     (active
-      ? breakLeft
-        ? "timed"
-        : "indefinite"
-      : pause && pause.start === undefined
+      ? indefinite
+        ? "indefinite"
+        : "timed"
+      : queued
         ? "queued"
         : base.reason);
   const policy =
     restriction ??
     (boundary === "cutoff"
       ? boundary
-      : active && !breakLeft
-        ? "indefinite"
-        : base.booking);
-  const blocked = Boolean(
-    restriction || active || (pause && pause.start === undefined),
-  );
+      : active
+        ? indefinite
+          ? "indefinite"
+          : "timed"
+        : queued
+          ? "queued"
+          : base.booking);
+  const blocked = Boolean(restriction || active || queued);
   const unavailable = ["inactive", "unverified", "stale"].includes(scenario);
   const projected = queueProjection(visits, doctor.id);
   const durations = projected.queue.flatMap((v) =>
@@ -90,11 +109,7 @@ export function doctorShift(
       base.waiting,
       average,
       base.current ? base.minutes : null,
-      restriction ||
-        (active && !breakLeft) ||
-        (pause && pause.start === undefined)
-        ? null
-        : delay,
+      restriction || (active && !breakLeft) || queued ? null : delay,
     )?.[0] ?? null;
   const online = projected.queue.filter(
     (v) => v.channel === "online" && v.state !== "cancelled",

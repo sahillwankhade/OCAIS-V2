@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { type Facility } from "./overview";
-import { seed, useLabels, active, type Visit } from "./visits";
+import { useLabels, active, type Visit } from "./visits";
 import { clock, queueProjection, useReasons } from "./operations";
 import { project } from "./projection";
 import { doctorShift } from "./shift";
@@ -12,6 +12,7 @@ import {
   type Member,
 } from "./configuration";
 import { Staff, Settings, ScheduleForm } from "./admin-forms";
+import { OperationControls } from "./schedule";
 import "./admin.css";
 
 import { Clinic, useClinicRecord, type StaffContext } from "./clinic";
@@ -69,6 +70,7 @@ export function Administrator({
     own ? "offline" : "online",
   );
   const [example, sample] = useState("open");
+  const [, setOperationVersion] = useState(0);
   const second = dayStore.work[f.doctors[1]?.id];
   const [approved, approve] = useClinicRecord("approved", () => false, second);
   const [fixtureLeave, decide] = useClinicRecord("leave", () => "pending");
@@ -98,15 +100,7 @@ export function Administrator({
     notify("");
   }
   const readonly = offline || stale;
-  const [visits] = useClinicRecord("visits", () =>
-    setup
-      ? []
-      : seed(f).map((v) =>
-          v.state === "completed"
-            ? { ...v, elapsed: 4 + (Number(v.token) % 3) }
-            : v,
-        ),
-  );
+  const visits = dayStore.visits;
   const doctors = members.filter(
     (m) => m.assignment !== undefined || m.grants.doctor === "pending",
   );
@@ -403,7 +397,8 @@ export function Administrator({
                   {t("Attendance exceptions", "उपस्थिति अपवाद", "हजेरी अपवाद")} ·{" "}
                   {rows.filter((r) => r.presence !== verified).length} ·{" "}
                   {t("Leave pending", "लंबित छुट्टी", "प्रलंबित रजा")}{" "}
-                  {Number(leave === "pending") +
+                  {submissions.filter(({ x }) => x.state === "pending").length +
+                    Number(!linked && leave === "pending") +
                     Number(!own && periodLeave === "pending") +
                     1}
                 </a>
@@ -443,6 +438,20 @@ export function Administrator({
         )}
         {page === "operations" && (
           <>
+            <OperationControls
+              doctors={f.doctors.map(({ id, name }) => ({ id, name }))}
+              now={dayStore.now}
+              disabled={readonly}
+              onChange={() => setOperationVersion((value) => value + 1)}
+              protectHeld={(assignments) => {
+                dayStore.visits = visits.map((visit) =>
+                  assignments.includes(visit.assignment) &&
+                  visit.state === "held"
+                    ? { ...visit, review: true }
+                    : visit,
+                );
+              }}
+            />
             <label>
               {first.name} · {t("Sample condition", "नमूना स्थिति", "नमुना स्थिती")}
               <select value={example} onChange={(e) => sample(e.target.value)}>
@@ -584,6 +593,7 @@ export function Administrator({
               </small>
             )}
             <ScheduleForm
+              now={dayStore.now}
               demand={day.shift.today}
               changed={() => mark(true)}
               key={formKey + selected}
@@ -711,10 +721,11 @@ export function Administrator({
                             "मैनुअल प्रमाण · सुधार अनुरोध",
                             "प्रत्यक्ष पुरावा · दुरुस्ती विनंती",
                           )}{" "}
-                      {!approved && viewer.id !== r.m.id && (
+                      {!approved && viewer.identity !== r.m.identity && (
                         <button
                           onClick={() => {
-                            if (viewer.id === r.m.id || readonly) return;
+                            if (viewer.identity === r.m.identity || readonly)
+                              return;
                             approve(true);
                             record(r.m.id + " · " + ok);
                           }}
@@ -765,7 +776,7 @@ export function Administrator({
                       : t("Recheck eligibility", "पात्रता जाँचें", "पात्रता तपासा")}
                   </small>
                   {x.state === "pending" &&
-                    (m.id === viewer.id ? (
+                    (m.identity === viewer.identity ? (
                       <small>
                         {locked} ·{" "}
                         {t(
@@ -782,7 +793,7 @@ export function Administrator({
                             onClick={() => {
                               if (
                                 readonly ||
-                                m.id === viewer.id ||
+                                m.identity === viewer.identity ||
                                 x.state !== "pending"
                               )
                                 return;

@@ -38,12 +38,14 @@ export function BreakControl({
   disabled,
   current,
   remaining,
+  label,
 }: {
   pause?: Pause;
   change: (p?: Pause) => void;
   disabled: boolean;
   current: boolean;
   remaining: number;
+  label?: string;
 }) {
   const { t } = useLabels();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -54,6 +56,7 @@ export function BreakControl({
     return (
       <div className="row">
         <strong className="paused">
+          {label && label + " · "}
           {queued
             ? t("After consultation", "परामर्श के बाद", "तपासणीनंतर")
             : remaining
@@ -151,6 +154,166 @@ export function BreakControl({
         </form>
       </dialog>
     </>
+  );
+}
+export function OperationControls({
+  doctors,
+  now,
+  disabled,
+  onChange,
+  protectHeld,
+}: {
+  doctors: { id: string; name: string }[];
+  now: number;
+  disabled: boolean;
+  onChange: () => void;
+  protectHeld?: (assignments: string[]) => void;
+}) {
+  const { t } = useLabels();
+  const day = useContext(Clinic);
+  const [scope, chooseScope] = useState<"doctor" | "hospital">("doctor");
+  const [doctorId, chooseDoctor] = useState(doctors[0]?.id ?? "");
+  const work = day.work[doctorId];
+  const hospital = scope === "hospital";
+  const pause = hospital ? day.hospitalPause : work?.pause;
+  const stopped = hospital ? day.hospitalStopped : work?.stopped;
+  const heading = hospital
+    ? t("Hospital break", "अस्पताल विराम", "रुग्णालय विरांती")
+    : t("Doctor break", "डॉक्टर विराम", "डॉक्टर विश्रांती");
+  const status = (value?: Pause, stop?: boolean) => {
+    if (value?.start === undefined && value)
+      return t("Scheduled after consultation", "परामर्श के बाद", "तपासणीनंतर");
+    if (value) {
+      const remaining =
+        value.duration === undefined
+          ? 0
+          : Math.max(0, value.start! + value.duration - now);
+      return remaining
+        ? remaining + " " + t("min remaining", "मिनट बाकी", "मिनिटे बाकी")
+        : t("Indefinite break", "अनिश्चित विराम", "अनिश्चित विश्रांती");
+    }
+    return stop
+      ? t("Bookings stopped", "बुकिंग रोकी गई", "नोंदणी थांबवली")
+      : t("Open", "खुला", "सुरू");
+  };
+  function updatePause(next?: Pause) {
+    if (disabled) return;
+    if (hospital) day.hospitalPause = next;
+    else if (work) work.pause = next;
+    if (next?.start !== undefined)
+      protectHeld?.(
+        doctors
+          .filter((doctor) => hospital || doctor.id === doctorId)
+          .map((doctor) => doctor.id),
+      );
+    onChange();
+  }
+  function updateStop() {
+    if (disabled) return;
+    if (hospital) day.hospitalStopped = !day.hospitalStopped;
+    else if (work) work.stopped = !work.stopped;
+    onChange();
+  }
+  const otherPause = hospital ? work?.pause : day.hospitalPause;
+  const otherStopped = hospital ? work?.stopped : day.hospitalStopped;
+  return (
+    <section className="panel stack operation-controls">
+      <div className="admin-line">
+        <h2>
+          {t("Breaks and booking intake", "विराम और बुकिंग", "विश्रांती व नोंदणी")}
+        </h2>
+        <small>
+          {t("Shared sample clock", "साझा नमूना समय", "सामायिक नमुना वेळ")} ·{" "}
+          {clock(now)}
+        </small>
+      </div>
+      <div className="operation-fields">
+        <label>
+          {t("Break scope", "विराम का दायरा", "विश्रांतीची व्याप्ती")}
+          <select
+            value={scope}
+            disabled={disabled}
+            onChange={(event) =>
+              chooseScope(event.currentTarget.value as "doctor" | "hospital")
+            }
+          >
+            <option value="doctor">
+              {t("Individual doctor", "एक डॉक्टर", "एक डॉक्टर")}
+            </option>
+            <option value="hospital">
+              {t("Entire hospital", "पूरा अस्पताल", "संपूर्ण रुग्णालय")}
+            </option>
+          </select>
+        </label>
+        {!hospital && (
+          <label>
+            {t("Break doctor", "विराम का डॉक्टर", "विश्रांतीचा डॉक्टर")}
+            <select
+              value={doctorId}
+              disabled={disabled}
+              onChange={(event) => chooseDoctor(event.currentTarget.value)}
+            >
+              {doctors.map((doctor) => (
+                <option key={doctor.id} value={doctor.id}>
+                  {doctor.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+      <div className="doctor-line">
+        <div>
+          <strong>Bookings · {status(pause, stopped)}</strong>
+          <small>
+            {t(
+              "A break stops new bookings and new consultation admissions. Ongoing visits stay unchanged.",
+              "विराम नई बुकिंग और नए प्रवेश रोकता है। चालू मुलाकातें वैसी रहती हैं।",
+              "विश्रांती नवीन नोंदणी व नवे प्रवेश थांबवते. सुरू असलेल्या भेटी बदलत नाहीत.",
+            )}
+          </small>
+        </div>
+        <BreakControl
+          pause={pause}
+          current={false}
+          disabled={disabled}
+          remaining={
+            pause?.duration !== undefined && pause.start !== undefined
+              ? Math.max(0, pause.start + pause.duration - now)
+              : 0
+          }
+          label={heading}
+          change={updatePause}
+        />
+      </div>
+      <div className="doctor-line">
+        <div>
+          <strong>
+            {t("Manual booking stop", "मैनुअल बुकिंग रोक", "स्वतःची नोंदणी थांबवा")}
+          </strong>
+          <small>
+            {t(
+              "Independent of break, attendance, leave, capacity and cutoff.",
+              "विराम, उपस्थिति, छुट्टी, क्षमता और सीमा से स्वतंत्र।",
+              "विश्रांती, हजेरी, रजा, क्षमता व मर्यादेपासून स्वतंत्र.",
+            )}
+          </small>
+        </div>
+        <button disabled={disabled} onClick={updateStop}>
+          {stopped
+            ? t("Resume bookings", "बुकिंग फिर शुरू करें", "नोंदणी पुन्हा सुरू करा")
+            : t("Stop bookings", "बुकिंग रोकें", "नोंदणी थांबवा")}
+        </button>
+      </div>
+      {(otherPause || otherStopped) && (
+        <p className="operation-other">
+          {hospital
+            ? t("Doctor break", "डॉक्टर विराम", "डॉक्टर विश्रांती")
+            : t("Hospital break", "अस्पताल विराम", "रुग्णालय विश्रांती")}{" "}
+          · {status(otherPause, otherStopped)}
+        </p>
+      )}
+    </section>
   );
 }
 export type Leave = {

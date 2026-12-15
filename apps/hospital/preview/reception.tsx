@@ -13,6 +13,7 @@ import { Overview, type Facility } from "./overview";
 import { Identify } from "./identify";
 import { Payment } from "./payment";
 import { Records, Ticket, Documents } from "./records";
+import { OperationControls } from "./schedule";
 import {
   active,
   eligible,
@@ -219,6 +220,7 @@ export function Reception({
     verified &&
     !offline &&
     !foreign &&
+    !d.unavailable &&
     (current ? eligible(current) : !duplicate && d.booking === "open");
   const summary =
     (person?.name ?? "—") + " · " + d.name + " · " + cabin + " " + d.cabin;
@@ -623,12 +625,29 @@ export function Reception({
           offline={offline}
         />
       )}
+      {page === "queue" && (
+        <OperationControls
+          doctors={doctors.map(({ id, name }) => ({ id, name }))}
+          now={now}
+          disabled={offline || locked || foreign}
+          onChange={() => setVisits((list) => list.slice())}
+          protectHeld={(assignments) =>
+            setVisits((list) =>
+              list.map((visit) =>
+                assignments.includes(visit.assignment) && visit.state === "held"
+                  ? { ...visit, review: true }
+                  : visit,
+              ),
+            )
+          }
+        />
+      )}
       {["queue", "visits", "activity", "collections", "arrival"].includes(
         page,
       ) && (
         <Records
           key={page}
-          pendingId={locked ? target : ""}
+          pendingId={day.checkout?.target ?? ""}
           {...{
             page,
             visits,
@@ -636,7 +655,7 @@ export function Reception({
             arrive,
             offline,
             openDocument,
-            locked,
+            locked: locked || foreign,
             doctors,
             now,
             advance,

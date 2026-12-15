@@ -103,6 +103,44 @@
   border-radius: 8px;
   padding: 10px;
 }
+.operation-controls .operation-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 10px;
+}
+.operation-controls label {
+  display: grid;
+  gap: 5px;
+}
+.operation-controls .doctor-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.operation-controls .doctor-line > div {
+  min-width: min(100%, 18rem);
+  flex: 1;
+}
+.operation-controls .doctor-line > .row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.operation-controls .operation-other {
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: var(--field);
+  color: var(--ink-muted);
+}
+.operation-controls button {
+  width: fit-content;
+}
 .administrator :focus-visible {
   outline: 3px solid #2865a1;
   outline-offset: 2px;

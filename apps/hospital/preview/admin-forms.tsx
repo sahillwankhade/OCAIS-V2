@@ -38,6 +38,7 @@ export function Days({ value }: { value: string }) {
   );
 }
 export function ScheduleForm({
+  now,
   member: m,
   demand,
   changed,
@@ -46,11 +47,16 @@ export function ScheduleForm({
   rooms,
   members,
   busy,
-}: AdminProps & { member: Member; demand: number; changed: () => void }) {
+}: AdminProps & {
+  now: number;
+  member: Member;
+  demand: number;
+  changed: () => void;
+}) {
   const { t, cabin } = useLabels(),
     s = m.schedule;
   const [error, warn] = useState("");
-  const policy = effective(settings, s);
+  const policy = effective(settings, s, now);
   const [proposed, preview] = useState(policy.limit);
   return (
     <form

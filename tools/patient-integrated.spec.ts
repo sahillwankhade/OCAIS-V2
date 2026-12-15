@@ -16,6 +16,7 @@ test("discovery, profile and checkout respect projected availability", async ({
     "Doctor stopped bookings",
     "Doctor on leave",
     "Break · return unknown",
+    "Hospital-wide break",
     "Hospital closed",
     "Walk-in places only",
   ]) {
@@ -24,8 +25,10 @@ test("discovery, profile and checkout respect projected availability", async ({
     await expect(join).toBeDisabled();
   }
   await p.getByRole("button", { name: /Timed break/ }).click();
-  await expect(join).toBeEnabled();
-  await expect(p.locator(".booking-queue-facts")).toContainText("30–45 min");
+  await expect(join).toBeDisabled();
+  await expect(p.locator(".booking-availability")).toContainText(
+    "Timed break · 10 min",
+  );
 });
 test("wait, return behind valid call, disruption and departure are independent of booking", async ({
   page: p,

@@ -18,6 +18,8 @@ export type ClinicDay = {
   leaveRequests: Leave[];
   pause: Pause | undefined;
   stopped: boolean;
+  hospitalPause: Pause | undefined;
+  hospitalStopped: boolean;
   breakMinutes: number;
   scenario: string;
   approved: boolean;

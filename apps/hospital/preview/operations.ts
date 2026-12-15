@@ -4,6 +4,12 @@ export type Conditions = { reason: string; until?: number };
 export function useReasons() {
   const { t } = useLabels();
   const labels: Record<string, string> = {
+    restricted: t("Operational restriction", "संचालन प्रतिबंध", "कामकाजावर निर्बंध"),
+    unverified: t(
+      "Professional verification required",
+      "पेशेवर सत्यापन आवश्यक",
+      "व्यावसायिक पडताळणी आवश्यक",
+    ),
     open: t("Open", "खुला", "सुरू"),
     stopped: t("Bookings stopped", "बुकिंग रोकी गई", "नोंदणी थांबवली"),
     full: t("Queue full", "कतार भरी", "रांग भरली"),

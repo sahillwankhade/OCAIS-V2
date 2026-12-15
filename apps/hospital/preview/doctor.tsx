@@ -9,10 +9,10 @@ import {
   queueProjection,
   type Action,
 } from "./operations";
-import { type doctorShift, doctorAction, cutoff, hospitalClose } from "./shift";
+import { type doctorShift, doctorAction } from "./shift";
 import { BreakControl, Schedule, examples, useShiftLabels } from "./schedule";
 import { Cabin, DoctorQueue } from "./doctor-queue";
-import { Editor, PatientContext, VisitList, type Chart } from "./care";
+import { Editor, PatientContext, VisitList } from "./care";
 
 export function DoctorWorkspace({
   facility,
@@ -74,7 +74,7 @@ export function DoctorWorkspace({
     "अंतिम जानकारी · केवल देखें",
     "शेवटची माहिती · फक्त पाहा",
   );
-  const inaccessible = ["inactive", "unverified"].includes(scenario);
+  const inaccessible = ["inactive", "unverified"].includes(shift.reason);
   const specialty =
     doctor.specialty === 1
       ? t("Dermatology", "त्वचा रोग", "त्वचारोग")
@@ -205,7 +205,7 @@ export function DoctorWorkspace({
           <small>
             {facility.name} ·{" "}
             {inaccessible
-              ? reasons[scenario]
+              ? reasons[shift.reason]
               : disabled
                 ? lastKnown
                 : attendance}{" "}
@@ -254,7 +254,7 @@ export function DoctorWorkspace({
             [1, 5, 30].map((n) => (
               <button
                 key={n}
-                disabled={disabled || now + n > hospitalClose}
+                disabled={disabled || now + n > config.hospitalClose}
                 onClick={() => advance(n)}
               >
                 +{n} {min}
@@ -264,7 +264,7 @@ export function DoctorWorkspace({
       </div>
       {inaccessible ? (
         <div className="exception">
-          {reasons[scenario]} ·{" "}
+          {reasons[shift.reason]} ·{" "}
           {t(
             "Contact hospital administration",
             "अस्पताल प्रशासन से संपर्क करें",
@@ -292,9 +292,38 @@ export function DoctorWorkspace({
                 <small>
                   {limit} · {Math.max(shift.today, shift.limit - shift.left)}/
                   {shift.limit} · {shift.left} {t("left", "शेष", "बाकी")} ·{" "}
-                  {t("Cutoff", "सीमा", "मर्यादा")}{" "}
-                  {clock(config?.cutoff ?? cutoff)}
+                  {t("Cutoff", "सीमा", "मर्यादा")} {clock(config.cutoff)}
                 </small>
+                {day.hospitalPause && (
+                  <small>
+                    {t("Hospital break", "अस्पताल विराम", "रुग्णालय विश्रांती")} ·{" "}
+                    {day.hospitalPause.start === undefined
+                      ? t("After consultation", "परामर्श के बाद", "तपासणीनंतर")
+                      : day.hospitalPause.duration === undefined
+                        ? t(
+                            "Indefinite break",
+                            "अनिश्चित विराम",
+                            "अनिश्चित विश्रांती",
+                          )
+                        : Math.max(
+                            0,
+                            day.hospitalPause.start +
+                              day.hospitalPause.duration -
+                              now,
+                          ) +
+                          " " +
+                          t("min remaining", "मिनट बाकी", "मिनिटे बाकी")}
+                  </small>
+                )}
+                {day.hospitalStopped && (
+                  <small>
+                    {t(
+                      "Hospital-wide booking stop",
+                      "अस्पताल-व्यापी बुकिंग रोक",
+                      "रुग्णालय-व्यापी नोंदणी थांबवली",
+                    )}
+                  </small>
+                )}
                 {scenario === "full" && (
                   <small>
                     {t("Reserved", "आरक्षित", "राखीव")} ·{" "}
@@ -318,7 +347,7 @@ export function DoctorWorkspace({
                 <BreakControl
                   pause={pause}
                   current={!!current}
-                  disabled={disabled || (!pause && shift.blocked)}
+                  disabled={disabled}
                   remaining={shift.breakLeft}
                   change={(p) => {
                     setPause(

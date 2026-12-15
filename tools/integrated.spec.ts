@@ -183,6 +183,14 @@ test("unresolved intent survives context change without creating a second place"
   await p.keyboard.press("Escape");
   await actor(p, "ADM01");
   await expect(p.locator("article").first()).toContainText("12 left");
+  await actor(p, "D02");
+  await p.getByLabel("Sample role").selectOption("receptionist");
+  await route(p, "booking");
+  await expect(p.locator("main")).toContainText(
+    "Another desk has an unresolved checkout",
+  );
+  await expect(button(p, "Resume online")).toHaveCount(0);
+  await expect(button(p, "Collect Cash")).toHaveCount(0);
   await actor(p, "D01");
   await button(p, "+1 min").click();
   await actor(p, "R01");
@@ -196,4 +204,206 @@ test("unresolved intent survives context change without creating a second place"
   await actor(p, "ADM01");
   await expect(p.locator("article").first()).toContainText("18/30");
   await expect(p.locator("article").first()).toContainText("12 left");
+});
+
+test("final handover closes the clinic and exposes only documentation status at reception", async ({
+  page: p,
+}) => {
+  await p.goto("/preview?role=receptionist&site=solo");
+  await book(p);
+  await button(p, "Start another booking").click();
+  await button(p, "CARD-P103").click();
+  await button(p, "Select").click();
+  await p.getByLabel(/Identity, consent/).check();
+  await button(p, "Paid · ₹20").click();
+  await button(p, "Collect Cash").click();
+  await p.getByLabel(/physically/).check();
+  await button(p, "Confirm Cash & Issue Token").click();
+  await route(p, "queue");
+  await button(p, "Confirm entry · 001").click();
+  const role = p.getByLabel("Sample role");
+  await role.selectOption("doctor");
+  await button(p, "+5 min").click();
+  await button(p, "Mark next in · 002").click();
+  await role.selectOption("receptionist");
+  await route(p, "queue");
+  await button(p, "+5 min").click();
+  await button(p, "Finish Consultation").click();
+  await role.selectOption("doctor");
+  await expect(pair(p)).toHaveText(["—", "—"]);
+  await route(p, "consultation");
+  for (const token of ["002", "001"]) {
+    await button(p, "Review · " + token).click();
+    await p.locator("textarea").fill("Private sample " + token);
+    await button(p, "Save note").click();
+    await button(p, "Finalize note").click();
+  }
+  await expect(p.locator("main")).toContainText("Pending documentation · 0");
+  await role.selectOption("admin");
+  await expect(p.locator(".metrics dd")).toHaveText([
+    "2",
+    "0",
+    "0",
+    "0",
+    "0",
+    "2",
+  ]);
+  await role.selectOption("receptionist");
+  await route(p, "visits");
+  await expect(p.getByText(/Documentation complete/)).toHaveCount(2);
+  await expect(p.locator("main")).not.toContainText("Private sample");
+});
+test("manual stop survives timed and indefinite break with outstanding call across roles", async ({
+  page: p,
+}) => {
+  await p.goto(base + "doctor");
+  await button(p, "Stop bookings").click();
+  await button(p, "Finish Consultation").click();
+  await button(p, "Call patient").click();
+  for (const duration of ["10", ""]) {
+    await button(p, "Start break").click();
+    if (duration) await p.getByLabel("Break duration").selectOption(duration);
+    await button(p, "Confirm break").click();
+    await actor(p, "R01");
+    await route(p, "queue");
+    await expect(button(p, "Confirm entry · 043")).toBeDisabled();
+    await button(p, "+5 min").click();
+    if (duration) await button(p, "+5 min").click();
+    await actor(p, "D01");
+    if (!duration) await button(p, "End break").click();
+    await expect(button(p, "Resume bookings")).toBeEnabled();
+    await expect(pair(p)).toHaveText(["—", "043"]);
+  }
+  await expect(p.locator("main")).toContainText("10:30 AM");
+  await button(p, "Mark next in · 043").click();
+  await button(p, "Resume bookings").click();
+});
+
+test("Receptionist and Administrator manage the same selected-doctor break state", async ({
+  page: p,
+}) => {
+  await p.goto(base + "receptionist#queue");
+  await p.getByLabel("Break scope").selectOption("doctor");
+  await p.getByLabel("Break doctor").selectOption("A");
+  await button(p, "Start break").click();
+  await p.getByLabel("Break duration").selectOption("15");
+  await button(p, "Confirm break").click();
+  await expect(p.locator(".operation-controls")).toContainText(
+    "15 min remaining",
+  );
+  await actor(p, "D01");
+  await expect(p.locator("main")).toContainText("Timed break");
+  await expect(pair(p)).toHaveText(["042", "043"]);
+  await actor(p, "D03");
+  await expect(p.locator("main")).toContainText("Bookings · Open");
+  await expect(p.locator("main")).not.toContainText("Timed break");
+
+  await actor(p, "ADM01");
+  await route(p, "operations");
+  await p.getByLabel("Break scope").selectOption("doctor");
+  await p.getByLabel("Break doctor").selectOption("A");
+  await button(p, "End break").click();
+  await expect(p.locator(".operation-controls")).toContainText(
+    "Bookings · Open",
+  );
+  await p.getByLabel("Break doctor").selectOption("G");
+  await button(p, "Start break").click();
+  await p.getByLabel("Break duration").selectOption("10");
+  await button(p, "Confirm break").click();
+
+  await actor(p, "D03");
+  await expect(p.locator("main")).toContainText("Timed break");
+  await expect(pair(p)).toHaveText(["024", "025"]);
+  await actor(p, "ADM01");
+  await route(p, "operations");
+  await p.getByLabel("Break doctor").selectOption("G");
+  await button(p, "End break").click();
+  await expect(p.locator(".operation-controls")).toContainText(
+    "Bookings · Open",
+  );
+});
+
+test("hospital break and hospital booking stop survive independently", async ({
+  page: p,
+}) => {
+  await p.goto(base + "admin#operations");
+  await p.getByLabel("Break scope").selectOption("hospital");
+  await button(p, "Stop bookings").click();
+  await button(p, "Start break").click();
+  await p.getByLabel("Break duration").selectOption("10");
+  await button(p, "Confirm break").click();
+  await expect(p.locator(".operation-controls")).toContainText(
+    "10 min remaining",
+  );
+  await expect(button(p, "Start break")).toHaveCount(0);
+
+  await actor(p, "D01");
+  await expect(pair(p)).toHaveText(["042", "043"]);
+  await expect(p.locator("main")).toContainText("Timed break");
+  await button(p, "+5 min").click();
+  await button(p, "+5 min").click();
+  await expect(pair(p)).toHaveText(["042", "043"]);
+  await expect(p.locator("main")).toContainText("Bookings stopped");
+  await actor(p, "D03");
+  await expect(pair(p)).toHaveText(["024", "025"]);
+  await expect(p.locator("main")).toContainText("Bookings stopped");
+
+  await actor(p, "ADM01");
+  await route(p, "operations");
+  await p.getByLabel("Break scope").selectOption("hospital");
+  await expect(p.locator(".operation-controls")).toContainText(
+    "Bookings stopped",
+  );
+  await button(p, "Resume bookings").click();
+  await expect(p.locator(".operation-controls")).toContainText(
+    "Bookings · Open",
+  );
+});
+
+test("overlapping breaks, offline controls and hospital boundaries stay independent", async ({
+  page: p,
+  context,
+}) => {
+  await p.goto(base + "admin#operations");
+  await p.getByLabel("Break scope").selectOption("hospital");
+  await button(p, "Start break").click();
+  await button(p, "Confirm break").click();
+  await p.getByLabel("Break scope").selectOption("doctor");
+  await p.getByLabel("Break doctor").selectOption("A");
+  await button(p, "Start break").click();
+  await p.getByLabel("Break duration").selectOption("10");
+  await button(p, "Confirm break").click();
+  await expect(p.locator(".operation-controls")).toContainText(
+    "Doctor break · 10 min remaining",
+  );
+  await expect(p.locator(".operation-controls")).toContainText(
+    "Hospital break · Indefinite break",
+  );
+
+  await p.getByLabel("Break scope").selectOption("hospital");
+  await button(p, "End break").click();
+  await expect(p.locator(".operation-controls")).toContainText(
+    "Doctor break · 10 min remaining",
+  );
+  await actor(p, "D01");
+  await button(p, "+5 min").click();
+  await button(p, "+5 min").click();
+  await expect(p.locator("main")).toContainText("Bookings · Open");
+
+  await actor(p, "ADM01");
+  await route(p, "operations");
+  await expect(p.getByLabel("Break scope")).toHaveCount(1);
+  await context.setOffline(true);
+  await expect(p.getByLabel("Break scope")).toBeDisabled();
+  await expect(p.getByLabel("Break doctor")).toBeDisabled();
+  await expect(button(p, "Start break")).toBeDisabled();
+  await context.setOffline(false);
+  await p.getByLabel("Sample facility").selectOption("b");
+  await route(p, "operations");
+  await expect(p.locator(".operation-controls")).toContainText(
+    "Bookings · Open",
+  );
+  await p.getByLabel("Sample facility").selectOption("a");
+  await actor(p, "D01");
+  await expect(p.getByLabel("Break scope")).toHaveCount(0);
 });

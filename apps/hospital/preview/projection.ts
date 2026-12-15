@@ -7,7 +7,7 @@ import {
 } from "./configuration";
 import { doctorShift } from "./shift";
 import { advanceQueue } from "./operations";
-import type { Doctor, Visit } from "./visits";
+import type { Doctor } from "./visits";
 
 export function project(
   day: Snapshot,
@@ -56,6 +56,10 @@ export function project(
     config,
     reserved,
     checkout?.actor === actor,
+    {
+      pause: day.hospitalPause,
+      stopped: day.hospitalStopped,
+    },
   );
   return { shift, config, presence };
 }
@@ -83,6 +87,12 @@ export function advanceDay(day: Snapshot, n: number) {
       w.pause = undefined;
     paused.set(d.id, credit);
   }
+  if (
+    day.hospitalPause?.start !== undefined &&
+    day.hospitalPause.duration &&
+    day.now + n >= day.hospitalPause.start + day.hospitalPause.duration
+  )
+    day.hospitalPause = undefined;
   const protectedVisits = day.visits.map((v) =>
     v.state === "held" && disrupted.has(v.assignment)
       ? { ...v, review: true }
