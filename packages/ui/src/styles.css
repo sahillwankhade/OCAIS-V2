@@ -445,6 +445,10 @@
     & .projection > div:first-child {
       grid-template-columns: 1fr;
     }
+    & .number {
+      font-size: min(3em, 30cqi);
+      white-space: nowrap;
+    }
     & .destination {
       justify-self: stretch;
       min-width: 0;
