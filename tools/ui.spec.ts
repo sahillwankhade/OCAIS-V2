@@ -43,6 +43,31 @@ for (const [width, height] of [
         ).toBeFocused();
       }
       await expect(page.locator("html")).toHaveAttribute("lang", locale);
+      await expect
+        .poll(
+          () =>
+            page.evaluate(async () => {
+              await document.fonts.ready;
+              await new Promise((resolve) =>
+                requestAnimationFrame(() => requestAnimationFrame(resolve)),
+              );
+              return [...document.querySelectorAll<HTMLElement>(".projection")]
+                .filter((el) => el.offsetWidth)
+                .every((el) => {
+                  const token = el.querySelector<HTMLElement>(".number")!;
+                  const cabin = el.querySelector<HTMLElement>(".destination")!;
+                  return (
+                    el.clientWidth >= el.parentElement!.clientWidth * 0.75 &&
+                    token.offsetHeight <
+                      1.5 * parseFloat(getComputedStyle(token).fontSize) &&
+                    cabin.clientWidth >= 72 &&
+                    cabin.scrollWidth <= cabin.clientWidth
+                  );
+                });
+            }),
+          { message: `queue fit ${locale} ${scale}% at ${width}px` },
+        )
+        .toBe(true);
       const metrics = await page.evaluate(async () => {
         await document.fonts.ready;
         return {
@@ -50,19 +75,6 @@ for (const [width, height] of [
             .filter((f) => f.status === "loaded")
             .map((f) => f.family),
           overflow: document.documentElement.scrollWidth > innerWidth,
-          queueFits: [...document.querySelectorAll<HTMLElement>(".projection")]
-            .filter((el) => el.offsetWidth)
-            .every((el) => {
-              const token = el.querySelector<HTMLElement>(".number")!;
-              const cabin = el.querySelector<HTMLElement>(".destination")!;
-              return (
-                el.clientWidth >= el.parentElement!.clientWidth * 0.75 &&
-                token.offsetHeight <
-                  1.5 * parseFloat(getComputedStyle(token).fontSize) &&
-                cabin.clientWidth >= 72 &&
-                cabin.scrollWidth <= cabin.clientWidth
-              );
-            }),
           small: [...document.querySelectorAll("button,nav a,label.row")]
             .filter(
               (b) =>
@@ -81,7 +93,6 @@ for (const [width, height] of [
       if (locale !== "en")
         expect(metrics.fonts).toContain("Noto Sans Devanagari Variable");
       expect(metrics.overflow).toBe(false);
-      expect(metrics.queueFits).toBe(true);
       expect(metrics.small).toEqual([]);
       expect(metrics.transition).toBe("0s");
       expect(metrics.motion).toBe("none");
