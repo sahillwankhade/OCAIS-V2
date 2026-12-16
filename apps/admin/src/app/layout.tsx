@@ -7,6 +7,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "OCAIS V2 | Admin Portal",
   description: "Super admin interface for hospital onboarding",
+  icons: { icon: "/ocais-192.png" },
 };
 
 export default function RootLayout({

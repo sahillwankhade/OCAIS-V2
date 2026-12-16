@@ -9,6 +9,7 @@ import "./hospital.css";
 export const metadata: Metadata = {
   title: "OCAIS | Hospital Portal",
   description: "Hospital staff dashboard for clinic operations",
+  icons: { icon: "/ocais-192.png" },
 };
 
 export default function RootLayout({

@@ -6,6 +6,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'OCAIS V2 | Scan Kiosk',
   description: 'Cabin QR code scanner for patient check-in',
+  icons: { icon: '/ocais-192.png' },
 };
 
 export default function RootLayout({

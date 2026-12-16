@@ -6,6 +6,12 @@ test("scoped launch metadata, network-only navigation and isolated offline respo
 }, info) => {
   const scope = "/" + info.project.name;
   await page.goto(scope);
+  const icon = await page
+    .locator('link[rel="icon"]')
+    .first()
+    .getAttribute("href");
+  expect(icon).toMatch(/\/(icon\.svg|ocais-192\.png)/);
+  expect((await request.get(icon!)).status()).toBe(200);
   await expect(page.locator("link[rel=manifest]")).toHaveAttribute(
     "href",
     /manifest.webmanifest/,
