@@ -1,0 +1,99 @@
+@import "../../../packages/ui/src/styles.css" layer(shared);
+body {
+  margin: 0;
+}
+.oc.kiosk {
+  min-height: 100dvh;
+  font-size: 1rem;
+  line-height: 1.4;
+  --forest: #123f30;
+}
+.kiosk :is(input, select, button, summary) {
+  min-height: 44px;
+  max-width: 100%;
+  width: auto;
+  font: inherit;
+  border: 1px solid #728c7f;
+  border-radius: 0.55rem;
+  padding: 0.55rem 0.85rem;
+  background: #fff;
+  color: var(--forest);
+  white-space: normal;
+}
+.kiosk :is(button, summary) {
+  cursor: pointer;
+  font-weight: 600;
+}
+.kiosk button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.kiosk button.primary {
+  background: var(--primary);
+  color: #fff;
+  border-color: transparent;
+}
+.kiosk :focus-visible {
+  outline: 3px solid #1975b1;
+  outline-offset: 3px;
+}
+.kiosk :is(header, .tools) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+.kiosk header {
+  padding: 0.75rem clamp(0.8rem, 3vw, 3rem);
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.kiosk header b {
+  font-size: 1.2rem;
+  border-left: 1px solid var(--line);
+  padding-left: 0.9rem;
+}
+.kiosk .sync {
+  margin-left: auto;
+  font-size: 0.92rem;
+  color: #365745;
+}
+.kiosk label {
+  display: grid;
+  gap: 0.3rem;
+}
+.kiosk .station {
+  margin: 1rem 0;
+}
+.kiosk summary {
+  background: transparent;
+  border-color: var(--line);
+}
+.kiosk .settings {
+  padding: 1rem;
+  background: white;
+}
+.kiosk .settings > * + * {
+  margin-top: 1rem;
+}
+.kiosk .notice {
+  padding: 1rem;
+  border-left: 5px solid #905411;
+  color: #683800;
+  background: #fff0d7;
+}
+@media (max-width: 40rem) {
+  .kiosk header {
+    gap: 0.45rem;
+  }
+  .kiosk header b {
+    font-size: 1rem;
+  }
+  .kiosk .sync {
+    margin-left: 0;
+    flex: 1 1 10rem;
+  }
+  .kiosk .tools > * {
+    flex: 1 1 9rem;
+  }
+}

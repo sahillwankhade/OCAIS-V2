@@ -1,3 +1,14 @@
+import {
+  inQueue,
+  nextVisit,
+  queueProjection,
+} from "../../shared/preview/projection";
+export {
+  inQueue,
+  nextVisit,
+  queueProjection,
+  order,
+} from "../../shared/preview/projection";
 import { useLabels, type Visit, type Doctor } from "./visits";
 
 export type Conditions = { reason: string; until?: number };
@@ -114,8 +125,6 @@ export function status(
   };
 }
 export type DeskDoctor = ReturnType<typeof import("./shift").doctorShift>;
-export const inQueue = (v: Visit) =>
-  v.state === "waiting" || v.state === "called";
 export const holdDeadline = (v: Visit) =>
   v.hold === undefined ? undefined : v.hold + 30;
 export function canHold(v: Visit, now: number) {
@@ -127,47 +136,6 @@ export function canHold(v: Visit, now: number) {
     v.state === "missed" ||
     (v.state === "called" && v.called !== undefined && now >= callDeadline(v))
   );
-}
-export function order(a: Visit, b: Visit) {
-  const rank = (v: Visit) =>
-    v.state === "consulting"
-      ? -2
-      : v.state === "called"
-        ? -1
-        : v.state === "waiting"
-          ? (v.returned ?? 100000)
-          : 200000;
-  return rank(a) - rank(b) || Number(a.token) - Number(b.token);
-}
-export function nextVisit(list: Visit[]) {
-  return list.filter(inQueue).sort(order)[0];
-}
-export function queueProjection(list: Visit[], doctor: string) {
-  const queue = list.filter((v) => v.assignment === doctor);
-  const current = queue.find((v) => v.state === "consulting");
-  const ready = queue.filter((v) => v.state === "waiting").sort(order);
-  const called = queue.filter((v) => v.state === "called");
-  const missed = queue.filter((v) => v.state === "missed");
-  const held = queue.filter((v) => v.state === "held");
-  const returned = ready.filter((v) => v.returned !== undefined);
-  return {
-    queue,
-    current,
-    ready,
-    called,
-    missed,
-    held,
-    returned,
-    next: nextVisit(queue),
-    counts: {
-      current: current ? 1 : 0,
-      ready: ready.length,
-      called: called.length,
-      missed: missed.length,
-      held: held.length,
-      returned: returned.length,
-    },
-  };
 }
 export type Action =
   | "enter"
