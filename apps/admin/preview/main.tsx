@@ -1,0 +1,270 @@
+import { useState, type ReactNode } from "react";
+import { createRoot } from "react-dom/client";
+import { Brand } from "../../../packages/ui/src/components";
+import "../../../packages/ui/src/styles.css";
+import "./platform.css";
+import { Platform, date, stamp, money, day, totals, missing } from "./model";
+const names = [
+  "Overview|अवलोकन|आढावा",
+  "Hospitals|अस्पताल|रुग्णालये",
+  "Staff oversight|कर्मचारी निरीक्षण|कर्मचारी देखरेख",
+  "Approvals|अनुमोदन|मंजुरी",
+  "Finance|वित्त|वित्त",
+  "Analytics|विश्लेषण|विश्लेषण",
+  "Notifications|सूचनाएँ|सूचना",
+  "Support|सहायता|मदत",
+  "Maintenance|रखरखाव|देखभाल",
+  "Audit and security|लेखा और सुरक्षा|लेखापरीक्षण आणि सुरक्षा",
+  "Account settings|खाता सेटिंग|खाते सेटिंग्ज",
+];
+export function Table({ heads, rows }: { heads: string; rows: ReactNode[][] }) {
+  return rows.length ? (
+    <table>
+      <thead>
+        <tr>
+          {heads.split("|").map((x) => (
+            <th scope="col" key={x}>
+              {x}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row, i) => (
+          <tr key={i}>
+            {row.map((x, j) => (
+              <td key={j} data-title={heads.split("|")[j]}>
+                {x}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  ) : (
+    <p>No matching records</p>
+  );
+}
+export function Choice({
+  label,
+  value,
+  options,
+  set,
+}: {
+  label: string;
+  value: string;
+  options: string[];
+  set: (v: string) => void;
+}) {
+  return (
+    <label>
+      {label}
+      <select value={value} onChange={(e) => set(e.target.value)}>
+        {options.map((x) => (
+          <option key={x}>{x}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+function App() {
+  const [p] = useState(() => new Platform()),
+    [page, show] = useState(0),
+    [lang, L] = useState(0),
+    [period, P] = useState("Daily"),
+    [start, S] = useState(date(p.now)),
+    [end, E] = useState(date(p.now)),
+    [menu, M] = useState(false);
+  const nav = names.map((x) => x.split("|")[lang]);
+  function go(i: number) {
+    show(i);
+    M(false);
+    P(i === 4 ? "Monthly" : "Daily");
+    requestAnimationFrame(() => document.querySelector("h1")?.focus());
+  }
+  const today = date(p.now),
+    from =
+      period === "Custom"
+        ? start
+        : period === "Monthly"
+          ? today.slice(0, 7) + "-01"
+          : period === "Yearly"
+            ? today.slice(0, 4) + "-01-01"
+            : period === "Weekly"
+              ? date(p.now - 6 * day)
+              : today,
+    to = period === "Custom" ? end : today;
+  const range = (time: number) => date(time) >= from && date(time) <= to;
+  const rows = p.visits.filter((v) => range(v.time)),
+    prior = p.visits.filter((v) =>
+      range(v.time + Date.parse(to) - Date.parse(from) + day),
+    ),
+    f = totals(rows);
+  const links = (items: [string, ReactNode, number][]) => (
+    <div className="tiles">
+      {items.map(([label, value, i]) => (
+        <button key={label} onClick={() => go(i)}>
+          {label}
+          <strong>{value}</strong>
+        </button>
+      ))}
+    </div>
+  );
+  return (
+    <div className="oc platform">
+      <aside>
+        <Brand />
+        <button className="menu" aria-expanded={menu} onClick={() => M(!menu)}>
+          Menu
+        </button>
+        <nav className={menu ? "open" : ""}>
+          {nav.map((x, i) => (
+            <button
+              key={i}
+              aria-current={i === page ? "page" : undefined}
+              onClick={() => go(i)}
+            >
+              {x}
+            </button>
+          ))}
+        </nav>
+      </aside>
+      <main>
+        <header>
+          <b>
+            {
+              [
+                "Super Admin · Synthetic preview",
+                "सुपर एडमिन · नमूना",
+                "सुपर ॲडमिन · नमुना",
+              ][lang]
+            }
+          </b>
+          <Choice
+            label="Language"
+            options={["English", "हिन्दी", "मराठी"]}
+            value={["English", "हिन्दी", "मराठी"][lang]}
+            set={(v) => {
+              const i = ["English", "हिन्दी", "मराठी"].indexOf(v);
+              L(i);
+              document.documentElement.lang = ["en", "hi", "mr"][i];
+            }}
+          />
+        </header>
+        <h1 tabIndex={-1}>{nav[page]}</h1>
+        {[0, 4, 5].includes(page) && (
+          <section className="bar">
+            <Choice
+              label="Period"
+              options={["Daily", "Weekly", "Monthly", "Yearly", "Custom"]}
+              value={period}
+              set={P}
+            />
+            {period === "Custom" ? (
+              <>
+                {[start, end].map((v, i) => (
+                  <label key={i}>
+                    {i ? "Through" : "From"}
+                    <input
+                      type="date"
+                      required
+                      value={v}
+                      onChange={(e) => (i ? E : S)(e.target.value)}
+                    />
+                  </label>
+                ))}
+                {(!from || !to || from > to) && (
+                  <span role="alert">Choose a valid interval</span>
+                )}
+              </>
+            ) : (
+              <span>
+                {from} – {to} · IST
+              </span>
+            )}
+          </section>
+        )}
+        {page === 0 && (
+          <>
+            <h2>
+              {["Appointments", "अपॉइंटमेंट", "भेटी"][lang]} · {rows.length}
+            </h2>
+            <p>
+              {prior.length
+                ? rows.length - prior.length + " vs previous period"
+                : "Insufficient comparison data"}{" "}
+              · {rows.filter((v) => v.mode === "Regular").length} regular /{" "}
+              {rows.filter((v) => v.paid).length} paid /{" "}
+              {rows.filter((v) => !v.paid && v.mode !== "Regular").length}{" "}
+              unresolved
+            </p>
+            {!rows.length ? (
+              <p>No appointments in this period</p>
+            ) : (
+              links(
+                ["Completed", "Waiting", "Disrupted"].map((x) => [
+                  x,
+                  rows.filter((v) => v.status === x).length,
+                  5,
+                ]),
+              )
+            )}
+            {links([
+              ["Booking revenue", money(f.gross), 4],
+              ["Cash collected", money(f.cash), 4],
+              ["Awaiting remittance", money(f.outstanding), 4],
+            ])}
+            <h2>Platform status · {stamp(p.now)}</h2>
+            {links([
+              [
+                "Active / registered",
+                p.hospitals.filter((h) => h.status === "Active").length +
+                  " / " +
+                  p.hospitals.length,
+                1,
+              ],
+              [
+                "Awaiting verification",
+                p.hospitals.filter((h) => !h.verified).length,
+                1,
+              ],
+              [
+                "Active doctors",
+                p.hospitals
+                  .filter((h) => h.status === "Active")
+                  .flatMap((h) => h.members)
+                  .filter((m) => m.role === "Doctor" && m.status === "Approved")
+                  .length,
+                2,
+              ],
+              [
+                "Approvals",
+                p.requests.filter((r) => r.status === "Pending").length,
+                3,
+              ],
+              [
+                "Delivery failures",
+                p.alerts.filter((a) => a.status === "Failed").length,
+                6,
+              ],
+              [
+                "Open cases",
+                p.cases.filter((c) => c.status !== "Closed").length,
+                7,
+              ],
+            ])}
+            <Table
+              heads="Branch|Onboarding|Service health"
+              rows={p.hospitals.map((h) => [
+                h.name + " · " + h.city,
+                7 - missing(h).length + " / 7",
+                h.status === "Active" ? h.health : h.status,
+              ])}
+            />
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);
