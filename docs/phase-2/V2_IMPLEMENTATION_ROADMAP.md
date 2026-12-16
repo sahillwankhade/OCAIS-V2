@@ -170,3 +170,7 @@ Proposed rotation for future owner confirmation: every six hours with frequent c
 ## Mandatory batch acceptance
 
 Record requirement IDs, implementation scope and exclusions, dependencies, relevant skills actually used, database and security impact, tests and expected deliverables before work. At closure record actual verification evidence, limits, failed/skipped/not-run cases and regression results, updated documentation and owner approval where required. Use scoped synthetic fixtures, no bypasses, and distinct acceptance states for local engineering, hosted verification and production readiness. Never start 5C on the basis of this documentation change alone.
+
+## Super Admin · 6E
+
+[Presentation and preview](../phase-6/PHASE_6E_SUPER_ADMIN_IMPLEMENTATION.md) and [privileged workflow boundaries](../phase-6/PHASE_6E_PRIVILEGED_WORKFLOW_CONTRACT.md) precede authoritative 7A contracts, 7B platform and onboarding, 7C staffing, 7I finance, 7J notifications, 7K reporting, analytics and maintenance, 7L integrated execution and 7M zero-cost local and remote multi-device testing. Preserve the 7M backup and restoration plan above. Production retention remains unresolved. Phase 8 owns concurrency and failure verification. Phase 9 owns security, privacy and recovery. B01–B10 and all release gates remain in force.

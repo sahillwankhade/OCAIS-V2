@@ -98,6 +98,8 @@ export function Reports({
           set={(s) => {
             if (s !== "All") p.selected = Number(s.split(" ")[0].slice(1));
             S(s);
+            R("");
+            B("");
             F("");
             update();
           }}
@@ -235,7 +237,7 @@ export function Reports({
                         "Collector " + m.person,
                         "Collector",
                         () => (h.collector = m.person),
-                        () => h.cash,
+                        () => h.cash && h.status === "Active",
                       )}
                     >
                       Authorize {m.person}
@@ -252,6 +254,19 @@ export function Reports({
               />
             </article>
           )}
+          {scope !== "All" && (
+            <details>
+              <summary>Collection and remittance history · {scope}</summary>
+              <Table
+                heads="Time|Operator|Activity|Branch|Reason|Outcome"
+                rows={p.audit.filter(
+                  (a) =>
+                    a[3].startsWith("#" + h.id + " ") &&
+                    /cash|collector|SIM-/i.test(a[2]),
+                )}
+              />
+            </details>
+          )}
           <label>
             Find payment
             <input value={receipt} onChange={(e) => B(e.target.value)} />
@@ -267,6 +282,12 @@ export function Reports({
                     #{v.h} · {id}
                     <br />
                     {stamp(v.time)}
+                    {v.paid > 0 && (
+                      <details>
+                        <summary>Receipt</summary>SIM-R{v.id} · #{v.h} ·{" "}
+                        {money(v.paid)} inclusive · {v.mode}
+                      </details>
+                    )}
                   </span>,
                   v.mode + (v.upgrade ? " upgrade" : ""),
                   money(v.paid),

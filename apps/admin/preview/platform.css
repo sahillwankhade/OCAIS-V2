@@ -1,3 +1,88 @@
+@import "../../../packages/ui/src/styles.css" layer(shared);
+.platform .brand {
+  color: white;
+}
+.platform header select {
+  width: auto;
+}
+.platform .tiles button {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.platform .tiles button:hover {
+  background: #e1f3e7;
+}
+.platform button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.platform .feedback:not(:empty) {
+  position: sticky;
+  top: 0;
+  background: #e2f2e6;
+  padding: 0.7rem;
+  z-index: 1;
+}
+.platform header label {
+  flex-wrap: wrap;
+}
+.platform aside nav {
+  background: none;
+  padding: 0;
+}
+.platform aside nav button {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 44px;
+  padding: 0.6rem;
+}
+.platform nav {
+  border: none;
+  grid-auto-rows: min-content;
+  align-content: start;
+}
+.platform main header {
+  background: none;
+}
+.platform main section.bar {
+  padding: 0;
+  margin-bottom: 0.75rem;
+}
+.platform .tiles {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 47rem) {
+  .platform .tiles {
+    grid-template-columns: 1fr;
+  }
+}
+.platform aside nav {
+  min-height: 0;
+  height: auto;
+}
+.platform main button {
+  display: inline-block;
+}
+.platform main .tiles button {
+  display: flex;
+}
+.platform main .fields input {
+  width: 100%;
+}
+.platform main .bar {
+  justify-content: flex-start;
+}
+.platform summary {
+  padding: 0.7rem 0;
+  cursor: pointer;
+}
+.platform aside .brand {
+  display: inline-flex;
+}
 body {
   margin: 0;
 }
@@ -14,7 +99,7 @@ body {
 }
 .platform nav {
   display: grid;
-  margin-top: 2rem;
+  margin-top: 1rem;
   gap: 0.18rem;
 }
 .platform main {
@@ -45,6 +130,7 @@ body {
 }
 .platform :is(input, button, select, textarea) {
   font: inherit;
+  width: auto;
   max-width: 100%;
   min-height: 44px;
   padding: 0.55rem 0.75rem;

@@ -182,6 +182,8 @@ jobs:
 
       - name: Smoke-test the five portals
         run: pnpm run test:smoke
+      - name: Verify isolated Super Admin workflows
+        run: pnpm run test:admin
       - name: Verify shared UI with Playwright and axe
         run: pnpm run test:ui
 

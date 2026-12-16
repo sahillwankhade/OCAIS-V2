@@ -30,6 +30,8 @@ export function Operations({ p, page, go, update }: Props) {
     p.log(action, scope, status, reason);
     update();
   }
+  if (page === 9 && !p.can("Restricted access"))
+    return <p>Security permission required</p>;
   if (page === 9)
     return (
       <>

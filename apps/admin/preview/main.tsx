@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from "react";
+import { Locale, useText } from "./locale";
+import { useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { Brand } from "../../../packages/ui/src/components";
-import "../../../packages/ui/src/styles.css";
+
 import "./platform.css";
 import { Platform, date, stamp, money, day, totals, missing } from "./model";
 const names = [
@@ -18,13 +19,14 @@ const names = [
   "Account settings|खाता सेटिंग|खाते सेटिंग्ज",
 ];
 export function Table({ heads, rows }: { heads: string; rows: ReactNode[][] }) {
+  const t = useText();
   return rows.length ? (
     <table>
       <thead>
         <tr>
           {heads.split("|").map((x) => (
             <th scope="col" key={x}>
-              {x}
+              {t(x)}
             </th>
           ))}
         </tr>
@@ -33,7 +35,7 @@ export function Table({ heads, rows }: { heads: string; rows: ReactNode[][] }) {
         {rows.map((row, i) => (
           <tr key={i}>
             {row.map((x, j) => (
-              <td key={j} data-title={heads.split("|")[j]}>
+              <td key={j} data-title={t(heads.split("|")[j])}>
                 {x}
               </td>
             ))}
@@ -42,7 +44,7 @@ export function Table({ heads, rows }: { heads: string; rows: ReactNode[][] }) {
       </tbody>
     </table>
   ) : (
-    <p>No matching records</p>
+    <p>{t("No matching records")}</p>
   );
 }
 export function Choice({
@@ -56,12 +58,15 @@ export function Choice({
   options: string[];
   set: (v: string) => void;
 }) {
+  const t = useText();
   return (
     <label>
-      {label}
+      {t(label)}
       <select value={value} onChange={(e) => set(e.target.value)}>
         {options.map((x) => (
-          <option key={x}>{x}</option>
+          <option key={x} value={x}>
+            {t(x)}
+          </option>
         ))}
       </select>
     </label>
@@ -72,6 +77,10 @@ import { Reports } from "./reports";
 import { Management } from "./management";
 function App() {
   const [, refresh] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => refresh((n) => n + 1), 30000);
+    return () => clearInterval(id);
+  }, []);
   const update = () => refresh((n) => n + 1);
   const [p] = useState(() => new Platform()),
     [page, show] = useState(0),
@@ -80,6 +89,7 @@ function App() {
     [start, S] = useState(date(p.now)),
     [end, E] = useState(date(p.now)),
     [menu, M] = useState(false);
+  const t = useText(lang);
   const nav = names.map((x) => x.split("|")[lang]);
   function go(i: number) {
     p.message = "";
@@ -111,194 +121,204 @@ function App() {
     <div className="tiles">
       {items.map(([label, value, i]) => (
         <button key={label} onClick={() => go(i)}>
-          {label}
+          {t(label)}
           <strong>{value}</strong>
         </button>
       ))}
     </div>
   );
   return (
-    <div className="oc platform">
-      <aside>
-        <Brand />
-        <button className="menu" aria-expanded={menu} onClick={() => M(!menu)}>
-          Menu
-        </button>
-        <nav className={menu ? "open" : ""}>
-          {nav.map((x, i) => (
-            <button
-              key={i}
-              aria-current={i === page ? "page" : undefined}
-              onClick={() => go(i)}
-            >
-              {x}
-            </button>
-          ))}
-        </nav>
-      </aside>
-      <main>
-        <header>
-          <b>
-            {
-              [
-                "Super Admin · Synthetic preview",
-                "सुपर एडमिन · नमूना",
-                "सुपर ॲडमिन · नमुना",
-              ][lang]
-            }
-          </b>
-          <Choice
-            label="Language"
-            options={["English", "हिन्दी", "मराठी"]}
-            value={["English", "हिन्दी", "मराठी"][lang]}
-            set={(v) => {
-              const i = ["English", "हिन्दी", "मराठी"].indexOf(v);
-              L(i);
-              document.documentElement.lang = ["en", "hi", "mr"][i];
-            }}
-          />
-          <Choice
-            label="Simulate operator"
-            value={p.actor.name}
-            options={p.operators
-              .filter((o) => o.status === "Active")
-              .map((o) => o.name)}
-            set={(v) => {
-              p.actor = p.operators.find((o) => o.name === v)!;
-              p.fresh = 0;
-              go(0);
-              update();
-            }}
-          />
-        </header>
-        <div role="status">{p.message}</div>
-        <h1 tabIndex={-1}>{nav[page]}</h1>
-        {[0, 4, 5].includes(page) && (
-          <section className="bar">
+    <Locale.Provider value={lang}>
+      <div className="oc platform">
+        <aside>
+          <Brand />
+          <button
+            className="menu"
+            aria-expanded={menu}
+            onClick={() => M(!menu)}
+          >
+            Menu
+          </button>
+          <nav className={menu ? "open" : ""}>
+            {nav.map((x, i) => (
+              <button
+                key={i}
+                aria-current={i === page ? "page" : undefined}
+                onClick={() => go(i)}
+              >
+                {x}
+              </button>
+            ))}
+          </nav>
+        </aside>
+        <main>
+          <header>
+            <b>
+              {
+                [
+                  "Super Admin · Synthetic preview",
+                  "सुपर एडमिन · नमूना",
+                  "सुपर ॲडमिन · नमुना",
+                ][lang]
+              }
+            </b>
             <Choice
-              label="Period"
-              options={["Daily", "Weekly", "Monthly", "Yearly", "Custom"]}
-              value={period}
-              set={P}
+              label="Language"
+              options={["English", "हिन्दी", "मराठी"]}
+              value={["English", "हिन्दी", "मराठी"][lang]}
+              set={(v) => {
+                const i = ["English", "हिन्दी", "मराठी"].indexOf(v);
+                L(i);
+                document.documentElement.lang = ["en", "hi", "mr"][i];
+              }}
             />
-            {period === "Custom" ? (
-              <>
-                {[start, end].map((v, i) => (
-                  <label key={i}>
-                    {i ? "Through" : "From"}
-                    <input
-                      type="date"
-                      required
-                      value={v}
-                      onChange={(e) => (i ? E : S)(e.target.value)}
-                    />
-                  </label>
-                ))}
-                {(!from || !to || from > to) && (
-                  <span role="alert">Choose a valid interval</span>
-                )}
-              </>
-            ) : (
-              <span>
-                {from} – {to} · IST
-              </span>
-            )}
-          </section>
-        )}
-        {page === 0 && (
-          <>
-            <h2>
-              {["Appointments", "अपॉइंटमेंट", "भेटी"][lang]} · {rows.length}
-            </h2>
-            <p>
-              {prior.length
-                ? rows.length - prior.length + " vs previous period"
-                : "Insufficient comparison data"}{" "}
-              · {rows.filter((v) => v.mode === "Regular").length} regular /{" "}
-              {rows.filter((v) => v.paid).length} paid /{" "}
-              {rows.filter((v) => !v.paid && v.mode !== "Regular").length}{" "}
-              unresolved
-            </p>
-            {!rows.length ? (
-              <p>No appointments in this period</p>
-            ) : (
-              links(
-                ["Completed", "Waiting", "Disrupted"].map((x) => [
-                  x,
-                  rows.filter((v) => v.status === x).length,
-                  5,
-                ]),
-              )
-            )}
-            {p.can("Reports") &&
-              links([
-                ["Booking revenue", money(f.gross), 4],
-                ["Cash collected", money(f.cash), 4],
-                ["Awaiting remittance", money(f.outstanding), 4],
-              ])}
-            <h2>Platform status · {stamp(p.now)}</h2>
-            {links([
-              [
-                "Active / registered",
-                p.hospitals.filter((h) => h.status === "Active").length +
-                  " / " +
-                  p.hospitals.length,
-                1,
-              ],
-              [
-                "Awaiting verification",
-                p.hospitals.filter((h) => !h.verified).length,
-                1,
-              ],
-              [
-                "Active doctors",
-                p.hospitals
-                  .filter((h) => h.status === "Active")
-                  .flatMap((h) => h.members)
-                  .filter((m) => m.role === "Doctor" && m.status === "Approved")
-                  .length,
-                2,
-              ],
-              [
-                "Approvals",
-                p.requests.filter((r) => r.status === "Pending").length,
-                3,
-              ],
-              [
-                "Delivery failures",
-                p.alerts.filter((a) => a.status === "Failed").length,
-                6,
-              ],
-              [
-                "Open cases",
-                p.cases.filter((c) => c.status !== "Closed").length,
-                7,
-              ],
-            ])}
-            <Table
-              heads="Branch|Onboarding|Service health"
-              rows={p.hospitals.map((h) => [
-                h.name + " · " + h.city,
-                7 - missing(h).length + " / 7",
-                h.status === "Active" ? h.health : h.status,
-              ])}
+            <Choice
+              label="Simulate operator"
+              value={p.actor.name}
+              options={p.operators
+                .filter((o) => o.status === "Active")
+                .map((o) => o.name)}
+              set={(v) => {
+                p.actor = p.operators.find((o) => o.name === v)!;
+                p.fresh = 0;
+                go(0);
+                update();
+              }}
             />
-          </>
-        )}
-        {[1, 2, 3, 10].includes(page) && (
-          <Management key={page + p.actor.name} {...{ p, page, go, update }} />
-        )}
-        {(page === 4 || page === 5) && (
-          <Reports
-            key={page}
-            {...{ p, page, go, update, rows, range, from, to }}
-          />
-        )}
-        {page >= 6 && page <= 9 && (
-          <Operations key={page} {...{ p, page, go, update }} />
-        )}
-      </main>
-    </div>
+          </header>
+          <div role="status" className="feedback">
+            {p.message}
+          </div>
+          <h1 tabIndex={-1}>{nav[page]}</h1>
+          {[0, 4, 5].includes(page) && (
+            <section className="bar">
+              <Choice
+                label="Period"
+                options={["Daily", "Weekly", "Monthly", "Yearly", "Custom"]}
+                value={period}
+                set={P}
+              />
+              {period === "Custom" ? (
+                <>
+                  {[start, end].map((v, i) => (
+                    <label key={i}>
+                      {i ? "Through" : "From"}
+                      <input
+                        type="date"
+                        required
+                        value={v}
+                        onChange={(e) => (i ? E : S)(e.target.value)}
+                      />
+                    </label>
+                  ))}
+                  {(!from || !to || from > to) && (
+                    <span role="alert">Choose a valid interval</span>
+                  )}
+                </>
+              ) : (
+                <span>
+                  {from} – {to} · IST
+                </span>
+              )}
+            </section>
+          )}
+          {page === 0 && (
+            <>
+              <h2>
+                {["Appointments", "अपॉइंटमेंट", "भेटी"][lang]} · {rows.length}
+              </h2>
+              <p>
+                {prior.length
+                  ? rows.length - prior.length + " vs previous period"
+                  : "Insufficient comparison data"}{" "}
+                · {rows.filter((v) => v.mode === "Regular").length} regular /{" "}
+                {rows.filter((v) => v.paid).length} paid /{" "}
+                {rows.filter((v) => !v.paid && v.mode !== "Regular").length}{" "}
+                unresolved
+              </p>
+              {!rows.length ? (
+                <p>No appointments in this period</p>
+              ) : (
+                links(
+                  ["Completed", "Waiting", "Disrupted"].map((x) => [
+                    x,
+                    rows.filter((v) => v.status === x).length,
+                    5,
+                  ]),
+                )
+              )}
+              {p.can("Reports") &&
+                links([
+                  ["Booking revenue", money(f.gross), 4],
+                  ["Cash collected", money(f.cash), 4],
+                  ["Awaiting remittance", money(f.outstanding), 4],
+                ])}
+              <h2>
+                {t("Platform status")} · {stamp(p.now)}
+              </h2>
+              {links([
+                [
+                  "Active / registered",
+                  p.hospitals.filter((h) => h.status === "Active").length +
+                    " / " +
+                    p.hospitals.length,
+                  1,
+                ],
+                [
+                  "Awaiting verification",
+                  p.hospitals.filter((h) => !h.verified).length,
+                  1,
+                ],
+                [
+                  "Active doctors",
+                  p.hospitals
+                    .filter((h) => h.status === "Active")
+                    .flatMap((h) => h.members)
+                    .filter(
+                      (m) => m.role === "Doctor" && m.status === "Approved",
+                    ).length,
+                  2,
+                ],
+                ["Approvals", p.pending.length, 3],
+                [
+                  "Delivery failures",
+                  p.alerts.filter((a) => a.status === "Failed").length,
+                  6,
+                ],
+                [
+                  "Open cases",
+                  p.cases.filter((c) => c.status !== "Closed").length,
+                  7,
+                ],
+              ])}
+              <Table
+                heads="Branch|Onboarding|Service health"
+                rows={p.hospitals.map((h) => [
+                  h.name + " · " + h.city,
+                  7 - missing(h).length + " / 7",
+                  h.status === "Active" ? h.health : h.status,
+                ])}
+              />
+            </>
+          )}
+          {[1, 2, 3, 10].includes(page) && (
+            <Management
+              key={page + p.actor.name}
+              {...{ p, page, go, update }}
+            />
+          )}
+          {(page === 4 || page === 5) && (
+            <Reports
+              key={page}
+              {...{ p, page, go, update, rows, range, from, to }}
+            />
+          )}
+          {page >= 6 && page <= 9 && (
+            <Operations key={page} {...{ p, page, go, update }} />
+          )}
+        </main>
+      </div>
+    </Locale.Provider>
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);

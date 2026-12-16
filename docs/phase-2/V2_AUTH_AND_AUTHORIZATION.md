@@ -16,7 +16,7 @@ Complete authentication and authorization design for OCAIS V2, addressing all V1
 | Doctor         | PIN (8-16 digits) + TOTP       | **Required** | 8 hours                         |
 | Receptionist   | PIN (8-16 digits)              | Optional     | 8 hours                         |
 | Hospital Admin | PIN (8-16 digits)              | Optional     | 8 hours                         |
-| Super Admin    | Email + PIN (12+ chars) + TOTP | **Required** | 8 hours                         |
+| Super Admin    | Private login UUID + strong password + mandatory TOTP (business email for contact only, per SA-SPEC-001 and Phase 5) | **Required** | 8 hours                         |
 | Scan Kiosk     | Station session (derived)      | N/A          | Inherits staff session          |
 | Display Board  | Station session (derived)      | N/A          | Inherits staff session          |
 

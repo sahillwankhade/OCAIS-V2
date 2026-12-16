@@ -1,3 +1,5 @@
+import { useText } from "./locale";
+import { samePerson } from "./model";
 import { useState } from "react";
 import {
   branch,
@@ -37,7 +39,7 @@ const groups = [
   "Full name|Administrator email|Employee ID|Administrator designation|Employment type|Joining date|Representative confirmation|?Mobile|-Alternate contact|-Photo|-Preferred language|-Theme|-End date|-Department|-Shift|-Primary designation|?Authorization evidence",
 ];
 const operator =
-  "Full name|Business email|Designation|Joining date|?Mobile|?Restricted recovery reference|-Language|-Timezone";
+  "Full name|Business email|Designation|Joining date|?Mobile|?Restricted recovery reference|-Preferred language|-Timezone";
 function gaps(fields: string, data: Fields) {
   return fields
     .split("|")
@@ -57,6 +59,7 @@ function Form({
   data: Fields;
   update: () => void;
 }) {
+  const t = useText();
   return (
     <>
       <p>
@@ -68,9 +71,10 @@ function Form({
           const k = x.replace(/^[-?]/, "");
           return (
             <label key={k}>
-              {k}
+              {t(k)}
               {x.startsWith("?") ? " ?" : x.startsWith("-") ? "" : " *"}
               <input
+                required={!/^[-?]/.test(x)}
                 type={
                   k.endsWith("date")
                     ? "date"
@@ -92,7 +96,10 @@ function Form({
   );
 }
 export function Management({ p, page, update }: Props) {
+  const t = useText();
   const [q, Q] = useState(""),
+    [change, C] = useState(""),
+    [field, H] = useState("Official name"),
     [filter, F] = useState("All"),
     [detail, D] = useState(page === 2),
     [step, T] = useState(-1),
@@ -111,11 +118,11 @@ export function Management({ p, page, update }: Props) {
   const proof = (
     <div className="fields">
       <label>
-        Reason
+        {t("Reason")}
         <input value={reason} onChange={(e) => R(e.target.value)} />
       </label>
       <label>
-        Evidence reference
+        {t("Evidence reference")}
         <input value={evidence} onChange={(e) => V(e.target.value)} />
       </label>
     </div>
@@ -141,6 +148,10 @@ export function Management({ p, page, update }: Props) {
       ),
     );
   }
+  if (page !== 3 && !p.can("Onboarding") && !p.can("Roles") && page !== 10)
+    return <p>Branch oversight permission required</p>;
+  if (page === 10 && !p.can("Operator appointment") && !p.can("Permissions"))
+    return <p>Operator management permission required</p>;
   if (page === 3)
     return (
       <>
@@ -152,30 +163,61 @@ export function Management({ p, page, update }: Props) {
         >
           Simulate recent authentication
         </button>
-        {!p.requests.length && <p>No requests yet</p>}
-        {p.requests.map((r, i) => (
-          <article key={i}>
-            <b>
-              {r.action} · {r.scope} · {p.state(r)}
-            </b>
-            <p>
-              Requested by {r.owner} · {r.permission} · Reviewer {r.reviewer}
-            </p>
-            <p>
-              {r.reason} · Evidence {r.evidence} · Until {stamp(r.expires)}
-            </p>
-            {p.state(r) === "Pending" &&
-              [
-                "Approved",
-                "Rejected",
-                ...(r.action === "Verify" ? ["Corrections requested"] : []),
-              ].map((s, j) => (
-                <button key={s} onClick={act(() => p.decide(r, s))}>
-                  {["Approve", "Reject", "Request corrections"][j]}
-                </button>
-              ))}
-          </article>
-        ))}
+        {!p.requests.some(
+          (r) => p.can(r.permission) || r.owner === p.actor.name,
+        ) && <p>No requests yet</p>}
+        {p.requests
+          .filter((r) => p.can(r.permission) || r.owner === p.actor.name)
+          .map((r, i) => (
+            <article key={i}>
+              <b>
+                {r.action} · {r.scope} · {p.state(r)}
+              </b>
+              <p>
+                Requested by {r.owner} · {r.permission} · Reviewer {r.reviewer}
+              </p>
+              <p>
+                {r.reason} · Evidence {r.evidence} · Until {stamp(r.expires)}
+              </p>
+              {r.approvedUntil && r.action === "Restricted review" && (
+                <p>
+                  Review window{" "}
+                  {Date.now() >= r.approvedUntil
+                    ? "expired"
+                    : "until " + stamp(r.approvedUntil)}{" "}
+                  · No access issued
+                </p>
+              )}
+              <details>
+                <summary>Decision history</summary>
+                <Table
+                  heads="IST|Actor|Action|Scope|Reason|Result"
+                  rows={p.reviewHistory(r)}
+                />
+              </details>
+              {r.tenant &&
+                r.action === "Verify" &&
+                p.state(r) === "Pending" && (
+                  <details>
+                    <summary>Review branch submission</summary>
+                    <Table
+                      heads="Field|Value"
+                      rows={Object.entries(r.tenant.profile)}
+                    />
+                  </details>
+                )}
+              {p.state(r) === "Pending" &&
+                [
+                  "Approved",
+                  "Rejected",
+                  ...(r.action === "Verify" ? ["Corrections requested"] : []),
+                ].map((s, j) => (
+                  <button key={s} onClick={act(() => p.decide(r, s))}>
+                    {t(["Approve", "Reject", "Request corrections"][j])}
+                  </button>
+                ))}
+            </article>
+          ))}
       </>
     );
   if (page === 10)
@@ -216,6 +258,11 @@ export function Management({ p, page, update }: Props) {
               <b>
                 {o.name} · {o.status}
               </b>
+              <p>
+                {o.profile.Designation} {o.profile["Business email"]}{" "}
+                {o.profile["Joining date"]} ·{" "}
+                {o.profile.Timezone || "Asia/Kolkata"}
+              </p>
               <p>{o.permissions.join(", ") || "No delegations"}</p>
               {o.status === "Active" ? (
                 <>
@@ -259,7 +306,7 @@ export function Management({ p, page, update }: Props) {
         <Form fields={operator} data={data} update={update} />
         <button
           onClick={act(() => {
-            const name = data["Full name"],
+            const name = data["Full name"]?.trim(),
               copy = { ...data };
             if (gaps(operator, data).length) {
               p.message = "Check " + gaps(operator, data).join(", ");
@@ -283,8 +330,11 @@ export function Management({ p, page, update }: Props) {
                 () =>
                   !p.operators.some(
                     (o) =>
-                      o.name.toLowerCase() === name.trim().toLowerCase() ||
-                      o.profile["Business email"] === copy["Business email"],
+                      samePerson(o.name, name) ||
+                      samePerson(
+                        o.profile["Business email"],
+                        copy["Business email"],
+                      ),
                   ),
                 name,
               ) === "Pending"
@@ -301,7 +351,7 @@ export function Management({ p, page, update }: Props) {
       <>
         <div className="bar">
           <label>
-            Search branches
+            {t("Search branches")}
             <input value={q} onChange={(e) => Q(e.target.value)} />
           </label>
           <Choice
@@ -313,6 +363,10 @@ export function Management({ p, page, update }: Props) {
           <button
             onClick={act(() => {
               if (!p.can("Onboarding")) return;
+              R("");
+              V("");
+              C("");
+              N("");
               p.selected = p.hospitals.push(
                 branch(p.hospitals.length + 1, "", ""),
               );
@@ -338,6 +392,10 @@ export function Management({ p, page, update }: Props) {
               <button
                 key={x.id}
                 onClick={act(() => {
+                  R("");
+                  V("");
+                  C("");
+                  N("");
                   p.selected = x.id;
                   D(true);
                 })}
@@ -356,12 +414,28 @@ export function Management({ p, page, update }: Props) {
       </>
     );
   const required = gaps(groups.join("|"), profile);
+  if (profile["Licence applies"] === "Yes")
+    required.push(
+      ...gaps("Registration number|Authority|Licence document", profile),
+    );
   if (step >= 0)
     return (
       <article>
         <h2>
-          {step + 1} / 7 · {steps[step]}
+          {step + 1} / 7 · {t(steps[step])}
         </h2>
+        {step === 3 && (
+          <Choice
+            label="Registration or licence applies"
+            value={profile["Licence applies"] || "No"}
+            options={["No", "Yes"]}
+            set={(s) => {
+              profile["Licence applies"] = s;
+              p.touch(h);
+              update();
+            }}
+          />
+        )}
         {step < 6 ? (
           <Form
             fields={groups[step]}
@@ -428,6 +502,9 @@ export function Management({ p, page, update }: Props) {
         value={scope}
         set={(v) => {
           p.selected = Number(v.split(" ")[0].slice(1));
+          R("");
+          V("");
+          C("");
           N("");
           update();
         }}
@@ -484,17 +561,30 @@ export function Management({ p, page, update }: Props) {
       )}
       {h.verified && (
         <>
+          <Choice
+            label="Material field"
+            options={[
+              "Official name",
+              "Address line 1",
+              "City",
+              "Licence document",
+            ]}
+            value={field}
+            set={H}
+          />
           <label>
             Proposed material change
-            <input value={q} onChange={(e) => Q(e.target.value)} />
+            <input value={change} onChange={(e) => C(e.target.value)} />
           </label>
           <button
             onClick={ask(
-              "Material change · " + q,
+              "Change " + field + " · " + change,
               () => {
-                profile["Reviewed change"] = q;
+                profile[field] = change;
+                h.name = profile["Official name"];
+                h.city = profile.City;
               },
-              () => !!q.trim(),
+              () => !!change.trim(),
             )}
           >
             Review identity, address or licence change
@@ -502,6 +592,11 @@ export function Management({ p, page, update }: Props) {
         </>
       )}
       <h2>Memberships</h2>
+      <p>
+        Confirm eligibility against the evidence reference before requesting a
+        role. A recovery review needs independent institutional proof and never
+        changes credentials.
+      </p>
       <p>
         One verified person may hold three independent roles. No invitations are
         sent.
@@ -518,7 +613,12 @@ export function Management({ p, page, update }: Props) {
                   a + " · " + m.person,
                   () => {
                     if (a !== "Recovery")
-                      m.status = a === "Revoke" ? "Revoked" : a + "d";
+                      m.status =
+                        a === "Revoke"
+                          ? "Revoked"
+                          : a === "Suspend"
+                            ? "Suspended"
+                            : "Deactivated";
                   },
                   () => a === "Recovery" || canRemove(h, m.person),
                   a === "Recovery" ? "Recovery" : "Roles",
@@ -548,7 +648,9 @@ export function Management({ p, page, update }: Props) {
               () =>
                 !!who &&
                 h.verified &&
-                !h.members.some((m) => m.person === who && m.role === role),
+                !h.members.some(
+                  (m) => samePerson(m.person, who) && m.role === role,
+                ),
               "Roles",
               who,
             )}

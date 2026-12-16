@@ -1,3 +1,6 @@
+export const samePerson = (a: string, b: string) =>
+  a.trim().toLowerCase().replace(/\s+/g, " ") ===
+  b.trim().toLowerCase().replace(/\s+/g, " ");
 export const day = 86400000;
 export const date = (t: number) =>
   new Date(t + 19800000).toISOString().slice(0, 10);
@@ -91,7 +94,11 @@ export class Platform {
   visits = Array.from({ length: 120 }, (_, i) => ({
     id: i + 1,
     h: i % 5 === 2 ? 1 : (i % 2) + 1,
-    time: this.now - Math.floor(i / 12) * day - (i % 12) * 3600000,
+    time:
+      this.now -
+      Math.floor(i / 12) * day -
+      (i % 12) *
+        Math.min(3600000, Math.floor(((this.now + 19800000) % day) / 12)),
     status: ["Completed", "Waiting", "Completed", "Disrupted"][i % 4],
     mode: ["UPI", "Regular", "Cash", "Regular", "UPI"][i % 5],
     correction: "",
@@ -147,7 +154,11 @@ export class Platform {
     name,
     status: "Active",
     permissions: i === 2 ? ["Reports"] : permissions.slice(),
-    profile: {} as Fields,
+    profile: {
+      "Business email": "operator" + i + "@example.invalid",
+      Designation: i === 2 ? "Reporting analyst" : "Platform administrator",
+      "Joining date": "2026-01-01",
+    } as Fields,
     version: 0,
   }));
   actor = this.operators[0];
@@ -175,6 +186,13 @@ export class Platform {
     this.message = outcome + " · " + action;
   }
   requests: Review[] = [];
+  get pending() {
+    return this.requests.filter((r) => this.state(r) === "Pending");
+  }
+  reviewHistory(r: Review) {
+    return this.audit.filter((a) => a[2] === r.action && a[3] === r.scope);
+  }
+
   ask(
     action: string,
     scope: string,
@@ -191,15 +209,18 @@ export class Platform {
       revision = tenant?.version;
     const live = () =>
       owner.status === "Active" &&
+      owner.permissions.includes(permission) &&
       owner.version === version &&
       (!tenant ||
-        (this.hospitals[tenant.id - 1] === tenant &&
+        (scope.startsWith("#" + tenant.id + " ") &&
+          this.hospitals[tenant.id - 1] === tenant &&
           tenant.version === revision)) &&
       valid();
     const outcome =
       !permissions.includes(permission) ||
       !this.can(permission) ||
-      owner.name === subject ||
+      permission === "Reports" ||
+      samePerson(owner.name, subject) ||
       !reason.trim() ||
       !evidence.trim() ||
       !live()
@@ -229,6 +250,8 @@ export class Platform {
         tenant,
       });
     this.log(action, scope, outcome, reason);
+    if (!reason.trim() || !evidence.trim())
+      this.message = "Enter a reason and supporting evidence";
     return outcome;
   }
   state(r: Review) {
@@ -244,8 +267,8 @@ export class Platform {
     const outcome =
       !this.requests.includes(r) ||
       !this.can(r.permission) ||
-      this.actor.name === r.owner ||
-      this.actor.name === r.subject ||
+      samePerson(this.actor.name, r.owner) ||
+      samePerson(this.actor.name, r.subject) ||
       Date.now() >= this.fresh
         ? "Denied"
         : this.state(r) !== "Pending"
@@ -254,7 +277,18 @@ export class Platform {
     if (["Approved", "Rejected", "Corrections requested"].includes(outcome)) {
       r.status = outcome;
       r.reviewer = this.actor.name;
-      if (outcome === "Approved") r.apply();
+      if (outcome === "Approved") {
+        r.approvedUntil = Math.min(
+          Date.now() +
+            (r.action === "Restricted review" ||
+            r.action === "Appoint" ||
+            r.permission === "Recovery"
+              ? 900000
+              : 72 * 3600000),
+          r.expires,
+        );
+        r.apply();
+      }
       if (r.tenant) {
         if (r.action === "Verify" && outcome !== "Approved")
           r.tenant.status = outcome;
@@ -297,6 +331,7 @@ export type Review = {
   status: string;
   expires: number;
   reviewer: string;
+  approvedUntil?: number;
   tenant?: Hospital;
 };
 export function ready(h: Hospital) {
@@ -307,7 +342,7 @@ export function canRemove(h: Hospital, person: string) {
     (m) =>
       m.role === "Administrator" &&
       m.status === "Approved" &&
-      m.person !== person,
+      !samePerson(m.person, person),
   );
 }
 export function operational(p: Platform) {
