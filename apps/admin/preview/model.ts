@@ -104,6 +104,15 @@ export class Platform {
     recalled: i % 14 === 0,
     error: i % 12,
   }));
+  notices: {
+    title: string;
+    body: string;
+    audience: string;
+    scope: string;
+    start: number;
+    end: number;
+    status: string;
+  }[] = [];
   alerts = [
     "Failed",
     "Queued",

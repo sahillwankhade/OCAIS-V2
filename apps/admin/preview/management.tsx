@@ -91,7 +91,7 @@ function Form({
     </>
   );
 }
-export function Management({ p, page, go, update }: Props) {
+export function Management({ p, page, update }: Props) {
   const [q, Q] = useState(""),
     [filter, F] = useState("All"),
     [detail, D] = useState(page === 2),

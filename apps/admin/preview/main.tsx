@@ -67,6 +67,7 @@ export function Choice({
     </label>
   );
 }
+import { Operations } from "./operations";
 import { Reports } from "./reports";
 import { Management } from "./management";
 function App() {
@@ -292,6 +293,9 @@ function App() {
             key={page}
             {...{ p, page, go, update, rows, range, from, to }}
           />
+        )}
+        {page >= 6 && page <= 9 && (
+          <Operations key={page} {...{ p, page, go, update }} />
         )}
       </main>
     </div>
