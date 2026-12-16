@@ -299,3 +299,7 @@ Source: [V1 known issues](../V1_KNOWN_ISSUES.md), [V1 workflow/route evidence](.
 ## 6E presentation evidence
 
 SA-SPEC-001, HOS-SPEC-001 and FLEX-SPEC-001 map to the [review contract](../phase-6/PHASE_6E_PRIVILEGED_WORKFLOW_CONTRACT.md). PRODUCT-001, UI-001, QUALITY-001, BREAK-002, OFFLINE-001 and features 26, 44, 48 and 50 map to [workflow tests and screen captures](../phase-6/PHASE_6E_VERIFICATION.md). No authoritative privileges, persistence or 7M acceptance follow from this evidence.
+
+## 6F station presentations
+
+BOOKING-001, QUEUE-001, QUEUE-002, HOLD-001, BREAK-002 and OFFLINE-001 map to the [station contract](../phase-6/PHASE_6F_STATION_AND_PUBLIC_PROJECTION_CONTRACT.md). UI-001 and QUALITY-001 map to [A–O verification](../phase-6/PHASE_6F_VERIFICATION.md). Optional hardware, separate DEPLOY-001 rollout, Phase 7M and all security gates remain unchanged.

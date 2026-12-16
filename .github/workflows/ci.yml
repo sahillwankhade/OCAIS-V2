@@ -184,6 +184,8 @@ jobs:
         run: pnpm run test:smoke
       - name: Verify isolated Super Admin workflows
         run: pnpm run test:admin
+      - name: Verify optional Scan and Display stations
+        run: pnpm run test:stations
       - name: Verify shared UI with Playwright and axe
         run: pnpm run test:ui
 

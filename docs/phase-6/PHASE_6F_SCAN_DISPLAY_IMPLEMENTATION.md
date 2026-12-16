@@ -11,3 +11,7 @@ Hospital A, assignment A. Simulate A46 or type the same sample. Retry or reset c
 ## 6F.2 · Display
 
 In another Node 22 PowerShell set $env:OCAIS_DISPLAY_PREVIEW='1' and run pnpm preview:display. Open http://127.0.0.1:4321/preview. Choose the whole hospital, a department, doctor, cabin or one-doctor layout. In Station settings simulate incoming authorized calls for cabin 3 and separate interruption scenarios. The board cannot initiate clinical actions. Only the synthetic event identifier survives tab reload in session storage. A new tab without an opener starts a fresh exercise. Audio defaults off.
+
+## 6F.3 · Integrated proof and ownership
+
+See the [station contract](PHASE_6F_STATION_AND_PUBLIC_PROJECTION_CONTRACT.md) and [checks and captures](PHASE_6F_VERIFICATION.md). 7A owns station, arrival and public data contracts. 7C owns cabin and device administration. 7F owns authoritative arrival. 7H owns queue and announcement events. 7L owns integrated synchronization. 7M owns real camera, TV, multi-device and disconnection exercises. Phase 8 verifies races, authorization, duplication and replay. Phase 9 verifies privacy, device security and recovery. Preserve optional hardware and separate DEPLOY-001 rollout.

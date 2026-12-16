@@ -32,7 +32,9 @@ export function useStation(portal: Portal) {
           ? t("Offline", "ऑफ़लाइन", "ऑफलाइन")
           : s.connection === "stale"
             ? t("Stale snapshot", "पुरानी जानकारी", "जुनी माहिती")
-            : t("Connected", "जुड़ा हुआ", "जोडलेले");
+            : s.revision > 0
+              ? t("Connection restored", "कनेक्शन बहाल", "जोडणी पूर्ववत")
+              : t("Connected", "जुड़ा हुआ", "जोडलेले");
   const live =
     s.status === "active" &&
     s.connection === "online" &&
@@ -80,8 +82,14 @@ export function useStation(portal: Portal) {
       <div className="settings">
         <p>
           {s.portal.toUpperCase()} · {s.hospital} ·{" "}
-          {s.leases.map((x) => x.assignment).join(" / ")} · {s.status} ·{" "}
-          {t("Lease ends", "अनुमति समाप्ति", "मुदत समाप्ती")} {time(s.expires)}
+          {s.leases.map((x) => x.assignment).join(" / ")} ·{" "}
+          {s.status === "active" ? t("Active", "सक्रिय", "सक्रिय") : status} ·{" "}
+          {t("Lease ends", "अनुमति समाप्ति", "मुदत समाप्ती")}{" "}
+          {new Date(s.expires).toLocaleDateString(
+            ["en-IN", "hi-IN", "mr-IN"][lang],
+            { timeZone: "Asia/Kolkata", dateStyle: "medium" },
+          )}{" "}
+          {time(s.expires)}
         </p>
         <div className="tools">
           {(["name", "location"] as const).map((k) => (
@@ -119,9 +127,9 @@ export function useStation(portal: Portal) {
         {children}
         <p>
           {t(
-            "Synthetic only · Reload to reset. Target 2 s, fallback 10 s. No live feed.",
-            "केवल नमूना · रीसेट के लिए फिर खोलें। लक्ष्य २ सेकंड, विकल्प १० सेकंड। लाइव नहीं।",
-            "फक्त नमुना · पुन्हा उघडून रीसेट करा. लक्ष्य २ सेकंद, पर्याय १० सेकंद. थेट सेवा नाही.",
+            "Synthetic only · Target 2 s, fallback 10 s. No live feed.",
+            "केवल नमूना · लक्ष्य २ सेकंड, विकल्प १० सेकंड। लाइव नहीं।",
+            "फक्त नमुना · लक्ष्य २ सेकंद, पर्याय १० सेकंद. थेट सेवा नाही.",
           )}
         </p>
       </div>

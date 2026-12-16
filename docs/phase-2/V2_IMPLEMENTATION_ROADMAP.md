@@ -174,3 +174,7 @@ Record requirement IDs, implementation scope and exclusions, dependencies, relev
 ## Super Admin · 6E
 
 [Presentation and preview](../phase-6/PHASE_6E_SUPER_ADMIN_IMPLEMENTATION.md) and [privileged workflow boundaries](../phase-6/PHASE_6E_PRIVILEGED_WORKFLOW_CONTRACT.md) precede authoritative 7A contracts, 7B platform and onboarding, 7C staffing, 7I finance, 7J notifications, 7K reporting, analytics and maintenance, 7L integrated execution and 7M zero-cost local and remote multi-device testing. Preserve the 7M backup and restoration plan above. Production retention remains unresolved. Phase 8 owns concurrency and failure verification. Phase 9 owns security, privacy and recovery. B01–B10 and all release gates remain in force.
+
+## Phase 6F · Optional hardware
+
+[Scan and Display](../phase-6/PHASE_6F_SCAN_DISPLAY_IMPLEMENTATION.md) are isolated presentations. Preserve manual alternatives and DEPLOY-001. 7A defines station and projection contracts, 7C administers cabins and devices, 7F verifies arrivals, 7H supplies queues and call events, 7L synchronizes live state and 7M tests cameras, televisions, multiple devices and disconnections. Carry replay and race tests into Phase 8 and privacy, device security and recovery into Phase 9. B01–B10 and release gates remain open as governed. Phase 6G retains the outstanding Phase 6E translations.

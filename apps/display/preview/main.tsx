@@ -117,7 +117,7 @@ function Display() {
   const options = [
     [
       "solo",
-      t("Single-doctor clinic", "एक डॉक्टर का क्लिनिक", "एक डॉक्टर असलेले दवाखाना"),
+      t("Single-doctor clinic", "एक डॉक्टर का क्लिनिक", "एक डॉक्टर असलेला दवाखाना"),
     ],
     ["all", t("Entire hospital", "पूरा अस्पताल", "संपूर्ण रुग्णालय")],
     ...assignments.flatMap((a) => [
@@ -152,24 +152,24 @@ function Display() {
                 "क्रमांक लपवले आहेत. स्वागत कक्षात विचारा.",
               )}
             </p>
-            <button
-              disabled={s.status !== "active"}
-              hidden={s.status !== "active"}
-              onClick={() => {
-                if (!navigator.onLine) return;
-                setRows(calledSnapshot());
-                seen.current.add(call.id);
-                remember(seen.current.has(recall.id) ? recall.id : call.id);
-                E(seen.current.has(recall.id) ? recall.id : call.id);
-                refresh();
-              }}
-            >
-              {t(
-                "Reconnect and refresh",
-                "फिर जोड़ें और अपडेट करें",
-                "पुन्हा जोडा आणि अद्ययावत करा",
-              )}
-            </button>
+            {s.status === "active" && (
+              <button
+                onClick={() => {
+                  if (!navigator.onLine) return;
+                  setRows(calledSnapshot());
+                  seen.current.add(call.id);
+                  remember(seen.current.has(recall.id) ? recall.id : call.id);
+                  E(seen.current.has(recall.id) ? recall.id : call.id);
+                  refresh();
+                }}
+              >
+                {t(
+                  "Reconnect and refresh",
+                  "फिर जोड़ें और अपडेट करें",
+                  "पुन्हा जोडा आणि अद्ययावत करा",
+                )}
+              </button>
+            )}
           </div>
         ) : (
           <section
@@ -226,7 +226,7 @@ function Display() {
             </select>
           </label>
           <button
-            disabled={!live}
+            disabled={!live && !sound}
             aria-pressed={sound}
             onClick={() => {
               enable(!sound);
