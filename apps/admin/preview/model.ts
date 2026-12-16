@@ -54,6 +54,34 @@ export function missing(h: Hospital) {
   ];
 }
 export class Platform {
+  collect(id: number) {
+    const v = this.visits.find((x) => x.id === id),
+      h = this.h;
+    if (
+      !v ||
+      v.h !== h.id ||
+      v.mode !== "Regular" ||
+      v.paid ||
+      !h.cash ||
+      !h.collector ||
+      h.status !== "Active" ||
+      h.health !== "Recovery verified" ||
+      h.stop !== "None" ||
+      !this.can("Reconciliation")
+    )
+      return false;
+    v.mode = "Cash";
+    v.paid = 2000;
+    v.settled = false;
+    v.upgrade = true;
+    this.log(
+      "Cash upgrade",
+      "#" + h.id + " SIM-" + id,
+      "Collected",
+      h.collector,
+    );
+    return true;
+  }
   now = Date.now();
   hospitals = [
     branch(1, "Neem Family Clinic", "Nagpur", true),
@@ -66,6 +94,8 @@ export class Platform {
     time: this.now - Math.floor(i / 12) * day - (i % 12) * 3600000,
     status: ["Completed", "Waiting", "Completed", "Disrupted"][i % 4],
     mode: ["UPI", "Regular", "Cash", "Regular", "UPI"][i % 5],
+    correction: "",
+    upgrade: false,
     paid: i % 5 !== 1 && i % 5 !== 3 && i % 13 !== 0 ? 2000 : 0,
     settled: i % 3 !== 0,
     wait: i % 53,
@@ -84,6 +114,8 @@ export class Platform {
   ].map((status, i) => ({
     status,
     time: this.now - i * day,
+    cost: i === 2 ? 65 : 0,
+    retries: i === 5 ? 1 : 0,
     channel: ["Web Push", "In-app", "WhatsApp", "SMS"][i % 4],
   }));
   cases = [

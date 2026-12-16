@@ -67,6 +67,7 @@ export function Choice({
     </label>
   );
 }
+import { Reports } from "./reports";
 import { Management } from "./management";
 function App() {
   const [, refresh] = useState(0);
@@ -98,7 +99,8 @@ function App() {
               ? date(p.now - 6 * day)
               : today,
     to = period === "Custom" ? end : today;
-  const range = (time: number) => date(time) >= from && date(time) <= to;
+  const range = (time: number) =>
+    !!from && !!to && date(time) >= from && date(time) <= to;
   const rows = p.visits.filter((v) => range(v.time)),
     prior = p.visits.filter((v) =>
       range(v.time + Date.parse(to) - Date.parse(from) + day),
@@ -227,11 +229,12 @@ function App() {
                 ]),
               )
             )}
-            {links([
-              ["Booking revenue", money(f.gross), 4],
-              ["Cash collected", money(f.cash), 4],
-              ["Awaiting remittance", money(f.outstanding), 4],
-            ])}
+            {p.can("Reports") &&
+              links([
+                ["Booking revenue", money(f.gross), 4],
+                ["Cash collected", money(f.cash), 4],
+                ["Awaiting remittance", money(f.outstanding), 4],
+              ])}
             <h2>Platform status · {stamp(p.now)}</h2>
             {links([
               [
@@ -283,6 +286,12 @@ function App() {
         )}
         {[1, 2, 3, 10].includes(page) && (
           <Management key={page + p.actor.name} {...{ p, page, go, update }} />
+        )}
+        {(page === 4 || page === 5) && (
+          <Reports
+            key={page}
+            {...{ p, page, go, update, rows, range, from, to }}
+          />
         )}
       </main>
     </div>
