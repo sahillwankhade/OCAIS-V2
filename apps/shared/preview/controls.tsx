@@ -60,9 +60,10 @@ export function useStation(portal: Portal) {
       </select>
     </header>
   );
+  const refresh = () => move(navigator.onLine ? "online" : "offline");
   const reconnect =
     s.status === "active" && !live ? (
-      <button onClick={() => move(navigator.onLine ? "online" : "offline")}>
+      <button onClick={refresh}>
         {t(
           "Reconnect and refresh",
           "फिर जोड़ें और अपडेट करें",
@@ -126,5 +127,5 @@ export function useStation(portal: Portal) {
       </div>
     </details>
   );
-  return { s, t, lang, live, header, reconnect, controls, status };
+  return { s, t, lang, live, header, reconnect, refresh, controls, status };
 }

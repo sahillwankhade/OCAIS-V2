@@ -7,3 +7,7 @@ The supervisor accepted Phase 6E as a synthetic presentation baseline at 640e51b
 In PowerShell on Node 22 set $env:OCAIS_SCAN_PREVIEW='1' and run pnpm preview:scan. Open http://127.0.0.1:4320/preview. This in-memory build requires exact loopback Host and GET path. No production Next page, station handler or login changes.
 
 Hospital A, assignment A. Simulate A46 or type the same sample. Retry or reset clears presentation only. A43 already arrived. In Station settings try BAD, OLD, OTHER, OTHER-DESK, DAY, CANCEL, DONE, HOLD or MISS, camera fallback and disconnection. Samples age out after five minutes. Refresh samples preserves arrival evidence. Reload creates a new synthetic shift. No camera permission or credentials are requested.
+
+## 6F.2 · Display
+
+In another Node 22 PowerShell set $env:OCAIS_DISPLAY_PREVIEW='1' and run pnpm preview:display. Open http://127.0.0.1:4321/preview. Choose the whole hospital, a department, doctor, cabin or one-doctor layout. In Station settings simulate incoming authorized calls for cabin 3 and separate interruption scenarios. The board cannot initiate clinical actions. Only the synthetic event identifier survives tab reload in session storage. A new tab without an opener starts a fresh exercise. Audio defaults off.

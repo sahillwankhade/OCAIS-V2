@@ -26,6 +26,7 @@
     "test:smoke": "playwright test --config tools/playwright.config.ts && pnpm run test:patient && pnpm run test:hospital",
     "test:admin": "playwright test -c tools/playwright.platform.config.ts",
     "preview:scan": "node tools/station-preview.mjs scan",
+    "preview:display": "node tools/station-preview.mjs display",
     "preview:admin": "node tools/admin-preview.mjs",
     "preview:hospital": "node tools/hospital-preview.mjs",
     "test:hospital": "playwright test -c tools/playwright.hospital.config.ts",
