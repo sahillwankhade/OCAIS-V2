@@ -67,7 +67,10 @@ export function Choice({
     </label>
   );
 }
+import { Management } from "./management";
 function App() {
+  const [, refresh] = useState(0);
+  const update = () => refresh((n) => n + 1);
   const [p] = useState(() => new Platform()),
     [page, show] = useState(0),
     [lang, L] = useState(0),
@@ -77,6 +80,7 @@ function App() {
     [menu, M] = useState(false);
   const nav = names.map((x) => x.split("|")[lang]);
   function go(i: number) {
+    p.message = "";
     show(i);
     M(false);
     P(i === 4 ? "Monthly" : "Daily");
@@ -150,7 +154,21 @@ function App() {
               document.documentElement.lang = ["en", "hi", "mr"][i];
             }}
           />
+          <Choice
+            label="Simulate operator"
+            value={p.actor.name}
+            options={p.operators
+              .filter((o) => o.status === "Active")
+              .map((o) => o.name)}
+            set={(v) => {
+              p.actor = p.operators.find((o) => o.name === v)!;
+              p.fresh = 0;
+              go(0);
+              update();
+            }}
+          />
         </header>
+        <div role="status">{p.message}</div>
         <h1 tabIndex={-1}>{nav[page]}</h1>
         {[0, 4, 5].includes(page) && (
           <section className="bar">
@@ -262,6 +280,9 @@ function App() {
               ])}
             />
           </>
+        )}
+        {[1, 2, 3, 10].includes(page) && (
+          <Management key={page + p.actor.name} {...{ p, page, go, update }} />
         )}
       </main>
     </div>

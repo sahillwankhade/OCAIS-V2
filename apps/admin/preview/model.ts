@@ -62,7 +62,7 @@ export class Platform {
   ];
   visits = Array.from({ length: 120 }, (_, i) => ({
     id: i + 1,
-    h: (i % 2) + 1,
+    h: i % 5 === 2 ? 1 : (i % 2) + 1,
     time: this.now - Math.floor(i / 12) * day - (i % 12) * 3600000,
     status: ["Completed", "Waiting", "Completed", "Disrupted"][i % 4],
     mode: ["UPI", "Regular", "Cash", "Regular", "UPI"][i % 5],
@@ -102,7 +102,178 @@ export class Platform {
     history: ["Opened"],
     time: this.now,
   }));
-  requests: { status: string }[] = [];
+  operators = ["Asha Rao", "Dev Joshi", "Ravi Shah"].map((name, i) => ({
+    name,
+    status: "Active",
+    permissions: i === 2 ? ["Reports"] : permissions.slice(),
+    profile: {} as Fields,
+    version: 0,
+  }));
+  actor = this.operators[0];
+  fresh = 0;
+  message = "";
+  audit: string[][] = [];
+  selected = 1;
+  get h() {
+    return this.hospitals[this.selected - 1];
+  }
+  can(key: string) {
+    return (
+      this.actor.status === "Active" && this.actor.permissions.includes(key)
+    );
+  }
+  log(action: string, scope: string, outcome: string, reason: string) {
+    this.audit.unshift([
+      stamp(Date.now()),
+      this.actor.name,
+      action,
+      scope,
+      reason,
+      outcome,
+    ]);
+    this.message = outcome + " · " + action;
+  }
+  requests: Review[] = [];
+  ask(
+    action: string,
+    scope: string,
+    permission: string,
+    reason: string,
+    evidence: string,
+    apply: () => void,
+    valid: () => boolean,
+    subject = "",
+    tenant?: Hospital,
+  ) {
+    const owner = this.actor,
+      version = owner.version,
+      revision = tenant?.version;
+    const live = () =>
+      owner.status === "Active" &&
+      owner.version === version &&
+      (!tenant ||
+        (this.hospitals[tenant.id - 1] === tenant &&
+          tenant.version === revision)) &&
+      valid();
+    const outcome =
+      !permissions.includes(permission) ||
+      !this.can(permission) ||
+      owner.name === subject ||
+      !reason.trim() ||
+      !evidence.trim() ||
+      !live()
+        ? "Denied"
+        : this.requests.some(
+              (r) =>
+                r.action === action &&
+                r.scope === scope &&
+                this.state(r) === "Pending",
+            )
+          ? "Duplicate"
+          : "Pending";
+    if (outcome === "Pending")
+      this.requests.unshift({
+        action,
+        scope,
+        permission,
+        reason,
+        evidence,
+        apply,
+        live,
+        subject,
+        owner: owner.name,
+        status: "Pending",
+        expires: Date.now() + 72 * 3600000,
+        reviewer: "—",
+        tenant,
+      });
+    this.log(action, scope, outcome, reason);
+    return outcome;
+  }
+  state(r: Review) {
+    return r.status !== "Pending"
+      ? r.status
+      : Date.now() >= r.expires
+        ? "Expired"
+        : r.live()
+          ? "Pending"
+          : "Stale";
+  }
+  decide(r: Review, result: string) {
+    const outcome =
+      !this.requests.includes(r) ||
+      !this.can(r.permission) ||
+      this.actor.name === r.owner ||
+      this.actor.name === r.subject ||
+      Date.now() >= this.fresh
+        ? "Denied"
+        : this.state(r) !== "Pending"
+          ? this.state(r) + " · no change"
+          : result;
+    if (["Approved", "Rejected", "Corrections requested"].includes(outcome)) {
+      r.status = outcome;
+      r.reviewer = this.actor.name;
+      if (outcome === "Approved") r.apply();
+      if (r.tenant) {
+        if (r.action === "Verify" && outcome !== "Approved")
+          r.tenant.status = outcome;
+        if (outcome === "Approved" || r.action === "Verify")
+          this.touch(r.tenant);
+      }
+    }
+    this.log(r.action, r.scope, outcome, r.reason);
+  }
+  touch(h: Hospital) {
+    h.version++;
+    h.updated = Date.now();
+  }
+}
+export const permissions = [
+  "Onboarding",
+  "Roles",
+  "Operator appointment",
+  "Permissions",
+  "Reports",
+  "Cash acceptance",
+  "Collector",
+  "Reconciliation",
+  "Correction",
+  "Recovery",
+  "Restricted access",
+  "Publisher",
+  "Operations",
+];
+export type Review = {
+  action: string;
+  scope: string;
+  permission: string;
+  reason: string;
+  evidence: string;
+  apply: () => void;
+  live: () => boolean;
+  subject: string;
+  owner: string;
+  status: string;
+  expires: number;
+  reviewer: string;
+  tenant?: Hospital;
+};
+export function ready(h: Hospital) {
+  return !missing(h).length && ["Verified", "Suspended"].includes(h.status);
+}
+export function canRemove(h: Hospital, person: string) {
+  return h.members.some(
+    (m) =>
+      m.role === "Administrator" &&
+      m.status === "Approved" &&
+      m.person !== person,
+  );
+}
+export function operational(p: Platform) {
+  return p.operators.filter(
+    (o) =>
+      o.status === "Active" && o.permissions.includes("Operator appointment"),
+  ).length;
 }
 export function totals(rows: Platform["visits"]) {
   const sum = (mode = "", settled = false) =>
