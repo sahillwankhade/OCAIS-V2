@@ -1,3 +1,4 @@
+import { compressedAssets } from "./preview-compression.mjs";
 import { createServer } from "node:http";
 import { build } from "vite";
 
@@ -27,6 +28,7 @@ const files = new Map(
     file.type === "chunk" ? file.code : file.source,
   ]),
 );
+const send = compressedAssets(files);
 const types = { js: "text/javascript", css: "text/css", woff2: "font/woff2" };
 
 createServer((req, res) => {
@@ -53,7 +55,7 @@ createServer((req, res) => {
       ? "text/html; charset=utf-8"
       : (types[path.split(".").pop()] ?? "application/octet-stream"),
   );
-  res.end(body);
+  send(req, res, path, body);
 }).listen(port, "127.0.0.1", () =>
   console.log(portal + " preview http://127.0.0.1:" + port + "/preview"),
 );

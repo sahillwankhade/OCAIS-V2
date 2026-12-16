@@ -1,11 +1,12 @@
-import type { Metadata } from 'next';
-import '@fontsource-variable/geist/wght.css';
-import '@fontsource/instrument-serif/latin-400-italic.css';
-import './globals.css';
+import { LaunchWorker } from "../../../shared/src/launch";
+import type { Metadata } from "next";
+import "@fontsource-variable/geist/wght.css";
+import "@fontsource/instrument-serif/latin-400-italic.css";
+import "./globals.css";
 
 export const metadata: Metadata = {
-  title: 'OCAIS V2 | Admin Portal',
-  description: 'Super admin interface for hospital onboarding',
+  title: "OCAIS V2 | Admin Portal",
+  description: "Super admin interface for hospital onboarding",
 };
 
 export default function RootLayout({
@@ -15,7 +16,10 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <LaunchWorker portal="admin" />
+        {children}
+      </body>
     </html>
   );
 }

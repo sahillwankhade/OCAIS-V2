@@ -1,3 +1,4 @@
+import { LaunchWorker } from "../../../shared/src/launch";
 import type { Metadata, Viewport } from "next";
 import "@fontsource/instrument-serif/latin-400-italic.css";
 import "./globals.css";
@@ -23,6 +24,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
+        <LaunchWorker portal="patient" />
         <PatientPreferences>{children}</PatientPreferences>
       </body>
     </html>

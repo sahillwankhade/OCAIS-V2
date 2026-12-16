@@ -1,11 +1,10 @@
+import { compressedAssets } from "./preview-compression.mjs";
 import { createServer } from "node:http";
 import { build } from "vite";
 
 // No Next routes, developer filesystem server, proxy or authentication runtime.
 if (process.env.OCAIS_ADMIN_PREVIEW !== "1") {
-  console.error(
-    "Set OCAIS_ADMIN_PREVIEW=1 to enable the local walkthrough.",
-  );
+  console.error("Set OCAIS_ADMIN_PREVIEW=1 to enable the local walkthrough.");
   process.exit(1);
 }
 const output = await build({
@@ -24,6 +23,7 @@ const files = new Map(
     file.type === "chunk" ? file.code : file.source,
   ]),
 );
+const send = compressedAssets(files);
 const types = { js: "text/javascript", css: "text/css", woff2: "font/woff2" };
 const port = 4319;
 createServer((req, res) => {
@@ -50,8 +50,7 @@ createServer((req, res) => {
       ? "text/html; charset=utf-8"
       : (types[path.split(".").pop()] ?? "application/octet-stream"),
   );
-  res.end(body);
+  send(req, res, path, body);
 }).listen(port, "127.0.0.1", () =>
   console.log("Admin preview http://127.0.0.1:4319/preview"),
 );
-
