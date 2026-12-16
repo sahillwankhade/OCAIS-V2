@@ -446,7 +446,10 @@
       grid-template-columns: 1fr;
     }
     & .destination {
-      justify-self: start;
+      justify-self: stretch;
+      min-width: 0;
+      max-width: 100%;
+      flex-wrap: wrap;
     }
     & .upcoming li {
       flex-basis: 100%;
