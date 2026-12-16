@@ -53,21 +53,36 @@ for (const [width, height] of [
               );
               return [...document.querySelectorAll<HTMLElement>(".projection")]
                 .filter((el) => el.offsetWidth)
-                .every((el) => {
+                .flatMap((el, index) => {
                   const token = el.querySelector<HTMLElement>(".number")!;
                   const cabin = el.querySelector<HTMLElement>(".destination")!;
-                  return (
-                    el.clientWidth >= el.parentElement!.clientWidth * 0.75 &&
-                    token.offsetHeight <
-                      1.5 * parseFloat(getComputedStyle(token).fontSize) &&
-                    cabin.clientWidth >= 72 &&
-                    cabin.scrollWidth <= cabin.clientWidth
+                  const elementWidth = {
+                    projection: el.clientWidth,
+                    parent: el.parentElement!.clientWidth,
+                  };
+                  const tokenRatio =
+                    token.offsetHeight /
+                    parseFloat(getComputedStyle(token).fontSize);
+                  const cabinWidth = {
+                    client: cabin.clientWidth,
+                    scroll: cabin.scrollWidth,
+                  };
+                  const failures = [
+                    elementWidth.projection < elementWidth.parent * 0.75 &&
+                      "projection width",
+                    tokenRatio >= 1.5 && "token height",
+                    cabinWidth.client < 72 && "cabin width",
+                    cabinWidth.scroll > cabinWidth.client && "cabin scroll",
+                  ].filter(Boolean);
+                  return failures.map(
+                    (failure) =>
+                      `${failure} ${el.parentElement!.className} ${index}: ${JSON.stringify({ elementWidth, tokenRatio, cabinWidth })}`,
                   );
                 });
             }),
           { message: `queue fit ${locale} ${scale}% at ${width}px` },
         )
-        .toBe(true);
+        .toEqual([]);
       const metrics = await page.evaluate(async () => {
         await document.fonts.ready;
         return {
