@@ -153,3 +153,17 @@
     text-align: center;
   }
 }
+.display .board {
+  container-type: inline-size;
+}
+@container (max-width: 15em) {
+  .display .board article {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .display .board article .identity {
+    text-align: center;
+  }
+  .display .board article strong {
+    font-size: min(2.75rem, 42cqw);
+  }
+}

@@ -205,7 +205,7 @@ for (const [width, height] of [
     for (const url of width <= 768 ? [scan, board] : [board]) {
       await p.goto(url);
       for (const [index, locale] of ["en", "hi", "mr"].entries()) {
-        await p.getByLabel("Language").selectOption(String(index));
+        await p.locator("header select").selectOption(String(index));
         await expect(p.locator("html")).toHaveAttribute("lang", locale);
         await p.evaluate(() => document.fonts.ready);
         expect(

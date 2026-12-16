@@ -203,8 +203,8 @@
     border-radius: 8px;
     padding: 8px var(--md);
     max-width: 100%;
-    min-height: 48px;
-    min-width: min(48px, 100%);
+    min-height: 48px !important;
+    min-width: min(48px, 100%) !important;
   }
   & :is(button, .action) {
     display: inline-flex;
@@ -900,4 +900,92 @@
       color: var(--ink-muted);
     }
   }
+}
+
+html[data-reading="125"] {
+  font-size: 125%;
+}
+html[data-reading="150"] {
+  font-size: 150%;
+}
+html[data-comfort="true"] .oc,
+.oc[data-senior="true"] {
+  &
+    :is(
+      button,
+      select,
+      input:not([type="checkbox"], [type="radio"]),
+      summary,
+      nav a,
+      .app-bar a,
+      .low-link,
+      .action,
+      label:has(input[type="checkbox"])
+    ) {
+    min-height: 48px !important;
+    min-width: min(48px, 100%) !important;
+    height: auto;
+  }
+  & :is(.tools, .row, nav) {
+    gap: 0.75rem;
+  }
+}
+html[data-economy="true"] .oc,
+.oc[data-low="true"] {
+  font-family: system-ui, "Noto Sans Devanagari Variable", sans-serif;
+  & [data-decorative] {
+    display: none;
+  }
+}
+html:is([data-economy="true"], [data-comfort="true"]) .oc * {
+  animation: none;
+  transition: none;
+  scroll-behavior: auto;
+}
+.oc:lang(hi),
+.oc:lang(mr) {
+  line-height: 1.6;
+}
+.oc :is(button, summary, a, input, select, textarea):focus-visible {
+  scroll-margin-block: 4rem;
+}
+.oc dialog input[type="checkbox"] {
+  width: 1.4em;
+  min-height: 1.4em;
+  height: 1.4em;
+  flex: none;
+}
+@media (forced-colors: active) {
+  .oc :is(button, select, summary, dialog) {
+    border: 1px solid ButtonText;
+  }
+  .oc [aria-current] {
+    outline: 2px solid Highlight;
+  }
+}
+.oc .reading-size {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0;
+  border: 0;
+}
+.oc dialog .reading-size label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 48px;
+}
+.oc dialog .reading-size input {
+  width: 1.25em;
+  height: 1.25em;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--primary);
+}
+.oc dialog label.row {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
 }

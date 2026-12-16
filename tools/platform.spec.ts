@@ -78,7 +78,9 @@ test("draft, correction, verification, one identity and separate activation", as
     await decide(p);
   }
   await click(p, "Staff oversight");
-  await expect(p.locator("h2").first()).toContainText("Active");
+  await expect(p.getByRole("heading", { level: 2 }).first()).toContainText(
+    "Active",
+  );
 });
 test("last administrator, independent additional appointment and self denial", async ({
   page: p,
@@ -187,7 +189,7 @@ test("keyboard, navigation and reflow across languages", async ({
   for (const locale of ["हिन्दी", "मराठी"]) {
     await p.locator("header select").first().selectOption({ label: locale });
     for (let i = 0; i < 11; i++) {
-      await click(p, "Menu");
+      await click(p, "मेनू");
       await p.locator("nav button").nth(i).click();
       expect(
         await p.evaluate(() => document.documentElement.scrollWidth),

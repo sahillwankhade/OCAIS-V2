@@ -35,50 +35,72 @@ export type Preferences = {
   low: boolean;
 };
 export function Settings({
+  showLanguage = true,
   value,
   onChange,
 }: {
+  showLanguage?: boolean;
   value: Preferences;
   onChange: (p: Preferences) => void;
 }) {
   const t = copy(value.locale);
   return (
     <div className="stack">
-      <label>
-        {t.language}
-        <select
-          name="language"
-          value={value.locale}
-          onChange={(e) =>
-            onChange({ ...value, locale: e.target.value as Locale })
-          }
-        >
-          {Object.entries(languages).map(([k, v]) => (
-            <option key={k} lang={k} value={k}>
-              {v}
-            </option>
+      {showLanguage && (
+        <label>
+          {t.language}
+          <select
+            name="language"
+            value={value.locale}
+            onChange={(e) =>
+              onChange({ ...value, locale: e.target.value as Locale })
+            }
+          >
+            {Object.entries(languages).map(([k, v]) => (
+              <option key={k} lang={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {!showLanguage ? (
+        <fieldset className="reading-size">
+          <legend>{t.scale}</legend>
+          {([100, 125, 150] as const).map((scale) => (
+            <label key={scale}>
+              <input
+                type="radio"
+                name="scale"
+                checked={value.scale === scale}
+                value={scale}
+                onChange={() => onChange({ ...value, scale })}
+              />
+              {scale}%
+            </label>
           ))}
-        </select>
-      </label>
-      <label>
-        {t.scale}
-        <select
-          name="scale"
-          value={value.scale}
-          onChange={(e) =>
-            onChange({
-              ...value,
-              scale: Number(e.target.value) as Preferences["scale"],
-            })
-          }
-        >
-          {[100, 125, 150].map((n) => (
-            <option key={n} value={n}>
-              {n}%
-            </option>
-          ))}
-        </select>
-      </label>
+        </fieldset>
+      ) : (
+        <label>
+          {t.scale}
+          <select
+            name="scale"
+            value={value.scale}
+            onChange={(e) =>
+              onChange({
+                ...value,
+                scale: Number(e.target.value) as Preferences["scale"],
+              })
+            }
+          >
+            {[100, 125, 150].map((n) => (
+              <option key={n} value={n}>
+                {n}%
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {(["senior", "low"] as const).map((k) => (
         <label className="row" key={k}>
           <input

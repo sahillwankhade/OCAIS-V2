@@ -57,7 +57,7 @@ function Links({ items }: { items: [string, SymbolName, string, string?][] }) {
 
 function Home({ preview }: { preview: boolean }) {
   const {
-    prefs: { locale },
+    prefs: { locale, senior },
     offline,
   } = usePatient();
   const c = common(locale);
@@ -132,7 +132,17 @@ function Home({ preview }: { preview: boolean }) {
           {titles.card}
         </ActionLink>
       </div>
-      {preview && <Specialties c={v} />}
+      {preview &&
+        (senior ? (
+          <details>
+            <summary>
+              {t("Browse specialties", "विशेषताएँ देखें", "विशेषज्ञ सेवा पाहा")}
+            </summary>
+            <Specialties c={v} />
+          </details>
+        ) : (
+          <Specialties c={v} />
+        ))}
       <Links
         items={[
           [
@@ -420,7 +430,7 @@ export function PatientApp({ preview }: { preview: boolean }) {
             items={primary.map((key, i) => ({
               href: "#" + key,
               label: key === "appointments" ? t("Visits", "भेंट", "भेटी") : c[key],
-              icon: <Icon name={symbols[i]} />,
+              icon: senior ? undefined : <Icon name={symbols[i]} />,
             }))}
             current={"#" + current}
           />
@@ -435,6 +445,11 @@ export function PatientApp({ preview }: { preview: boolean }) {
                 "फक्त नमुना माहिती. बुकिंग किंवा पेमेंट होणार नाही.",
               )}
             </p>
+          )}
+          {senior && (
+            <a className="low-link" href="#preferences">
+              {copy(locale).senior}
+            </a>
           )}
           {low && (
             <a className="low-link" href="#preferences">

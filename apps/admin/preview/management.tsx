@@ -1,12 +1,11 @@
-import { useText } from "./locale";
+import { useFormats, useText } from "./locale";
 import { samePerson } from "./model";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   branch,
   checks,
   roles,
   missing,
-  stamp,
   ready,
   canRemove,
   operational,
@@ -63,8 +62,9 @@ function Form({
   return (
     <>
       <p>
-        * Required · ? If applicable · Other fields optional. Use fictional
-        references only.
+        {t(
+          "* Required · ? If applicable · Other fields optional. Use fictional references only.",
+        )}
       </p>
       <div className="fields">
         {fields.split("|").map((x) => {
@@ -97,6 +97,8 @@ function Form({
 }
 export function Management({ p, page, update }: Props) {
   const t = useText();
+  const { stamp, dayLabel } = useFormats();
+  const stepTitle = useRef<HTMLHeadingElement>(null);
   const [q, Q] = useState(""),
     [change, C] = useState(""),
     [field, H] = useState("Official name"),
@@ -108,6 +110,9 @@ export function Management({ p, page, update }: Props) {
     [perm, K] = useState("Reports"),
     [reason, R] = useState(""),
     [evidence, V] = useState("");
+  useEffect(() => {
+    if (step >= 0) stepTitle.current?.focus();
+  }, [step]);
   const h = p.h,
     scope = "#" + h.id + " " + h.name,
     profile = h.profile;
@@ -149,9 +154,9 @@ export function Management({ p, page, update }: Props) {
     );
   }
   if (page !== 3 && !p.can("Onboarding") && !p.can("Roles") && page !== 10)
-    return <p>Branch oversight permission required</p>;
+    return <p>{t("Branch oversight permission required")}</p>;
   if (page === 10 && !p.can("Operator appointment") && !p.can("Permissions"))
-    return <p>Operator management permission required</p>;
+    return <p>{t("Operator management permission required")}</p>;
   if (page === 3)
     return (
       <>
@@ -161,35 +166,37 @@ export function Management({ p, page, update }: Props) {
             p.message = "Recent authentication simulated for two minutes";
           })}
         >
-          Simulate recent authentication
+          {t("Simulate recent authentication")}
         </button>
         {!p.requests.some(
           (r) => p.can(r.permission) || r.owner === p.actor.name,
-        ) && <p>No requests yet</p>}
+        ) && <p>{t("No requests yet")}</p>}
         {p.requests
           .filter((r) => p.can(r.permission) || r.owner === p.actor.name)
           .map((r, i) => (
             <article key={i}>
               <b>
-                {r.action} · {r.scope} · {p.state(r)}
+                {t(r.action)} · {r.scope} · {t(p.state(r))}
               </b>
               <p>
-                Requested by {r.owner} · {r.permission} · Reviewer {r.reviewer}
+                {t("Requested by")} {r.owner} · {t(r.permission)}{" "}
+                {t("· Reviewer")} {r.reviewer}
               </p>
               <p>
-                {r.reason} · Evidence {r.evidence} · Until {stamp(r.expires)}
+                {r.reason} {t("· Evidence")} {r.evidence} {t("· Until")}{" "}
+                {stamp(r.expires)}
               </p>
               {r.approvedUntil && r.action === "Restricted review" && (
                 <p>
-                  Review window{" "}
+                  {t("Review window")}{" "}
                   {Date.now() >= r.approvedUntil
-                    ? "expired"
-                    : "until " + stamp(r.approvedUntil)}{" "}
-                  · No access issued
+                    ? t("expired")
+                    : t("until") + " " + stamp(r.approvedUntil)}{" "}
+                  {t("· No access issued")}
                 </p>
               )}
               <details>
-                <summary>Decision history</summary>
+                <summary>{t("Decision history")}</summary>
                 <Table
                   heads="IST|Actor|Action|Scope|Reason|Result"
                   rows={p.reviewHistory(r)}
@@ -199,7 +206,7 @@ export function Management({ p, page, update }: Props) {
                 r.action === "Verify" &&
                 p.state(r) === "Pending" && (
                   <details>
-                    <summary>Review branch submission</summary>
+                    <summary>{t("Review branch submission")}</summary>
                     <Table
                       heads="Field|Value"
                       rows={Object.entries(r.tenant.profile)}
@@ -224,11 +231,17 @@ export function Management({ p, page, update }: Props) {
     return (
       <>
         <p>
-          OCAIS · Private identity and status managed by system. Contact email
-          only. Password and TOTP required.
+          {t(
+            "OCAIS · Private identity and status managed by system. Contact email only. Password and TOTP required.",
+          )}
         </p>
         {proof}
-        <Choice label="Permission" value={perm} set={K} options={permissions} />
+        <Choice
+          label="Permission"
+          value={t(perm)}
+          set={K}
+          options={permissions}
+        />
         {p.operators.map((o) => {
           const version = o.version;
           function request(
@@ -256,14 +269,14 @@ export function Management({ p, page, update }: Props) {
           return (
             <article key={o.name}>
               <b>
-                {o.name} · {o.status}
+                {o.name} · {t(o.status)}
               </b>
               <p>
-                {o.profile.Designation} {o.profile["Business email"]}{" "}
-                {o.profile["Joining date"]} ·{" "}
+                {t(o.profile.Designation)} {o.profile["Business email"]}{" "}
+                {dayLabel(o.profile["Joining date"])} ·{" "}
                 {o.profile.Timezone || "Asia/Kolkata"}
               </p>
-              <p>{o.permissions.join(", ") || "No delegations"}</p>
+              <p>{o.permissions.map(t).join(", ") || t("No delegations")}</p>
               {o.status === "Active" ? (
                 <>
                   <button
@@ -276,7 +289,7 @@ export function Management({ p, page, update }: Props) {
                         operational(p) > 1,
                     )}
                   >
-                    Suspend
+                    {t("Suspend")}
                   </button>
                   {!o.permissions.includes(perm) && (
                     <button
@@ -284,7 +297,7 @@ export function Management({ p, page, update }: Props) {
                         o.permissions.push(perm),
                       )}
                     >
-                      Request {perm}
+                      {t("Request")} {t(perm)}
                     </button>
                   )}
                 </>
@@ -296,13 +309,13 @@ export function Management({ p, page, update }: Props) {
                     () => (o.status = "Active"),
                   )}
                 >
-                  Reactivate
+                  {t("Reactivate")}
                 </button>
               )}
             </article>
           );
         })}
-        <h2>Additional operator</h2>
+        <h2>{t("Additional operator")}</h2>
         <Form fields={operator} data={data} update={update} />
         <button
           onClick={act(() => {
@@ -342,7 +355,7 @@ export function Management({ p, page, update }: Props) {
               A({});
           })}
         >
-          Request appointment
+          {t("Request appointment")}
         </button>
       </>
     );
@@ -374,7 +387,7 @@ export function Management({ p, page, update }: Props) {
               T(0);
             })}
           >
-            Register branch
+            {t("Register branch")}
           </button>
         </div>
         <Table
@@ -400,9 +413,9 @@ export function Management({ p, page, update }: Props) {
                   D(true);
                 })}
               >
-                #{x.id} {x.name || "Untitled"}
+                #{x.id} {x.name || t("Untitled")}
               </button>,
-              x.profile["Hospital type"] + " · " + x.city,
+              t(x.profile["Hospital type"]) + " · " + x.city,
               x.verified ? "Verified" : "Incomplete",
               x.status,
               7 - missing(x).length + "/7",
@@ -421,7 +434,7 @@ export function Management({ p, page, update }: Props) {
   if (step >= 0)
     return (
       <article>
-        <h2>
+        <h2 tabIndex={-1} ref={stepTitle}>
           {step + 1} / 7 · {t(steps[step])}
         </h2>
         {step === 3 && (
@@ -451,10 +464,16 @@ export function Management({ p, page, update }: Props) {
           <>
             <Table heads="Field|Value" rows={Object.entries(profile)} />
             {required.length > 0 && (
-              <p role="alert">Missing or invalid · {required.join(", ")}</p>
+              <p role="alert" id="registration-gaps">
+                {t("Missing or invalid ·")} {required.map(t).join(", ")}
+              </p>
             )}
             {proof}
             <button
+              disabled={!!required.length}
+              aria-describedby={
+                required.length ? "registration-gaps" : undefined
+              }
               onClick={act(() => {
                 if (
                   !required.length &&
@@ -478,13 +497,13 @@ export function Management({ p, page, update }: Props) {
                 }
               })}
             >
-              Submit verification
+              {t("Submit verification")}
             </button>
           </>
         )}
-        <button onClick={() => T(-1)}>Save draft</button>
-        {step > 0 && <button onClick={() => T(step - 1)}>Back</button>}
-        {step < 6 && <button onClick={() => T(step + 1)}>Next</button>}
+        <button onClick={() => T(-1)}>{t("Save draft")}</button>
+        {step > 0 && <button onClick={() => T(step - 1)}>{t("Back")}</button>}
+        {step < 6 && <button onClick={() => T(step + 1)}>{t("Next")}</button>}
       </article>
     );
   return (
@@ -495,7 +514,7 @@ export function Management({ p, page, update }: Props) {
           F("All");
         }}
       >
-        Directory
+        {t("Directory")}
       </button>
       <Choice
         label="Branch"
@@ -511,14 +530,14 @@ export function Management({ p, page, update }: Props) {
         options={p.hospitals.map((x) => "#" + x.id + " " + x.name)}
       />
       <h2>
-        {scope} · {h.status}
+        {scope} · {t(h.status)}
       </h2>
       <p>
-        {h.city} · {h.verified ? "Verified" : "Unverified"} · {h.health} ·{" "}
-        {h.stop} · Cash {h.cash ? "authorized" : "disabled"}
+        {h.city} · {t(h.verified ? "Verified" : "Unverified")} · {t(h.health)} ·{" "}
+        {t(h.stop)} {t("· Cash")} {t(h.cash ? "authorized" : "disabled")}
       </p>
       <details>
-        <summary>Profile and evidence</summary>
+        <summary>{t("Profile and evidence")}</summary>
         <Table heads="Field|Value" rows={Object.entries(profile)} />
       </details>
       {!h.verified && p.can("Onboarding") && (
@@ -531,22 +550,25 @@ export function Management({ p, page, update }: Props) {
             T(0);
           }}
         >
-          Edit draft
+          {t("Edit draft")}
         </button>
       )}
-      <h2>Activation checklist</h2>
-      <p>{missing(h).join(", ") || "Complete"} · Scan and Display optional</p>
+      <h2>{t("Activation checklist")}</h2>
+      <p>
+        {missing(h).map(t).join(", ") || t("Complete")}{" "}
+        {t("· Scan and Display optional")}
+      </p>
       {proof}
       {checks
         .filter((x) => !h.checks.includes(x))
         .map((x) => (
-          <button key={x} onClick={ask(x, () => h.checks.push(x))}>
-            Confirm {x}
+          <button key={t(x)} onClick={ask(x, () => h.checks.push(x))}>
+            {t("Confirm")} {t(x)}
           </button>
         ))}
       {h.status === "Active" ? (
         <button onClick={ask("Suspend", () => (h.status = "Suspended"))}>
-          Suspend branch
+          {t("Suspend branch")}
         </button>
       ) : (
         <button
@@ -556,7 +578,7 @@ export function Management({ p, page, update }: Props) {
             () => ready(h),
           )}
         >
-          {h.status === "Suspended" ? "Reactivate" : "Activate"}
+          {t(h.status === "Suspended" ? "Reactivate" : "Activate")}
         </button>
       )}
       {h.verified && (
@@ -573,7 +595,7 @@ export function Management({ p, page, update }: Props) {
             set={H}
           />
           <label>
-            Proposed material change
+            {t("Proposed material change")}
             <input value={change} onChange={(e) => C(e.target.value)} />
           </label>
           <button
@@ -587,28 +609,29 @@ export function Management({ p, page, update }: Props) {
               () => !!change.trim(),
             )}
           >
-            Review identity, address or licence change
+            {t("Review identity, address or licence change")}
           </button>
         </>
       )}
-      <h2>Memberships</h2>
+      <h2>{t("Memberships")}</h2>
       <p>
-        Confirm eligibility against the evidence reference before requesting a
-        role. A recovery review needs independent institutional proof and never
-        changes credentials.
+        {t(
+          "Confirm eligibility against the evidence reference before requesting a role. A recovery review needs independent institutional proof and never changes credentials.",
+        )}
       </p>
       <p>
-        One verified person may hold three independent roles. No invitations are
-        sent.
+        {t(
+          "One verified person may hold three independent roles. No invitations are sent.",
+        )}
       </p>
       {h.members.map((m) => (
         <article key={m.person + m.role}>
-          {m.person} · {m.role} · {m.status}
+          {m.person} · {t(m.role)} · {t(m.status)}
           {m.role === "Administrator" &&
             m.status === "Approved" &&
             ["Suspend", "Deactivate", "Revoke", "Recovery"].map((a) => (
               <button
-                key={a}
+                key={t(a)}
                 onClick={ask(
                   a + " · " + m.person,
                   () => {
@@ -625,13 +648,13 @@ export function Management({ p, page, update }: Props) {
                   m.person,
                 )}
               >
-                {a}
+                {t(a)}
               </button>
             ))}
         </article>
       ))}
       <label>
-        Verified person reference
+        {t("Verified person reference")}
         <input
           value={person || profile["Full name"] || ""}
           onChange={(e) => N(e.target.value)}
@@ -656,17 +679,17 @@ export function Management({ p, page, update }: Props) {
             )}
           >
             {role === "Administrator"
-              ? "Invite Administrator"
-              : "Request " + role}
+              ? t("Invite Administrator")
+              : t("Request") + " " + t(role)}
           </button>
         );
       })}
-      <h2>Cases and history</h2>
+      <h2>{t("Cases and history")}</h2>
       {p.cases
         .filter((c) => c.h === h.id)
         .map((c) => (
-          <p key={c.category}>
-            {c.category} · {c.status}
+          <p key={t(c.category)}>
+            {t(c.category)} · {t(c.status)}
           </p>
         ))}
       <Table

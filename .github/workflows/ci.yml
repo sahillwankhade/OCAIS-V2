@@ -186,6 +186,8 @@ jobs:
         run: pnpm run test:admin
       - name: Verify optional Scan and Display stations
         run: pnpm run test:stations
+      - name: Check portal reflow, localization and reading preferences
+        run: pnpm run test:accessibility
       - name: Verify shared UI with Playwright and axe
         run: pnpm run test:ui
 

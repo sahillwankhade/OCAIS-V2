@@ -4,16 +4,7 @@ export const samePerson = (a: string, b: string) =>
 export const day = 86400000;
 export const date = (t: number) =>
   new Date(t + 19800000).toISOString().slice(0, 10);
-export const stamp = (t: number) =>
-  new Date(t)
-    .toLocaleString("en-IN", {
-      timeZone: "Asia/Kolkata",
-      dateStyle: "medium",
-      timeStyle: "short",
-      hour12: true,
-    })
-    .replace(/am|pm/g, (s) => s.toUpperCase()) + " IST";
-export const money = (p: number) => "₹" + (p / 100).toLocaleString("en-IN");
+
 export type Fields = Record<string, string>;
 export const checks = ["Departments", "Schedules", "Configuration"];
 export const roles = ["Administrator", "Doctor", "Receptionist"];
@@ -176,7 +167,7 @@ export class Platform {
   }
   log(action: string, scope: string, outcome: string, reason: string) {
     this.audit.unshift([
-      stamp(Date.now()),
+      new Date().toISOString(),
       this.actor.name,
       action,
       scope,

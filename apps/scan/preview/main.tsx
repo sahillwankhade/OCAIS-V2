@@ -164,7 +164,7 @@ function Scan() {
             </form>
             <div
               role="status"
-              aria-label="Result"
+              aria-label={t("Result", "परिणाम", "निकाल")}
               aria-live="polite"
               className={
                 result && !["success", "duplicate"].includes(result)

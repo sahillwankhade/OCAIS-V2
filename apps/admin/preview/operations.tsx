@@ -1,7 +1,8 @@
+import { useText } from "./locale";
 import { useState } from "react";
 import type { Props } from "./management";
 import { Table, Choice } from "./main";
-import { money, stamp } from "./model";
+import { useFormats } from "./locale";
 const health = [
   "Recovery verified",
   "Device disconnected",
@@ -11,6 +12,8 @@ const health = [
   "Reconciliation pending",
 ];
 export function Operations({ p, page, go, update }: Props) {
+  const t = useText();
+  const { money, stamp } = useFormats();
   const [q, Q] = useState(""),
     [body, B] = useState(""),
     [audience, A] = useState("Patient"),
@@ -20,33 +23,36 @@ export function Operations({ p, page, go, update }: Props) {
     [filter, F] = useState("All");
   const search = (
     <label>
-      Search
+      {t("Search")}
       <input value={q} onChange={(e) => Q(e.target.value)} />
     </label>
   );
   const matches = (values: string[]) =>
-    values.join(" ").toLowerCase().includes(q.toLowerCase());
+    [...values, ...values.map(t)]
+      .join(" ")
+      .toLowerCase()
+      .includes(q.toLowerCase());
   function log(action: string, scope: string, status: string, reason: string) {
     p.log(action, scope, status, reason);
     update();
   }
   if (page === 9 && !p.can("Restricted access"))
-    return <p>Security permission required</p>;
+    return <p>{t("Security permission required")}</p>;
   if (page === 9)
     return (
       <>
         <p>
-          Append-only sample history · No clinical browsing. Restricted review
-          covers one masked incident field for 15 minutes at most. No data
-          released.
+          {t(
+            "Append-only sample history · No clinical browsing. Restricted review covers one masked incident field for 15 minutes at most. No data released.",
+          )}
         </p>
         <div className="fields">
           <label>
-            Incident and minimum field
+            {t("Incident and minimum field")}
             <input value={scope} onChange={(e) => S(e.target.value)} />
           </label>
           <label>
-            Justification
+            {t("Justification")}
             <input value={body} onChange={(e) => B(e.target.value)} />
           </label>
         </div>
@@ -64,7 +70,7 @@ export function Operations({ p, page, go, update }: Props) {
             update();
           }}
         >
-          Request restricted review
+          {t("Request restricted review")}
         </button>
         {search}
         <Table
@@ -74,14 +80,14 @@ export function Operations({ p, page, go, update }: Props) {
       </>
     );
   if (!p.can("Operations") && !(page === 8 && p.can("Publisher")))
-    return <p role="alert">Operations permission required</p>;
+    return <p role="alert">{t("Operations permission required")}</p>;
   if (page === 6)
     return (
       <>
         <p>
-          Routine · In-app and Web Push first. Essential · MSG91 WhatsApp and
-          SMS. Provider sample degraded. Only consented transient failures
-          qualify for up to three retries per job before expiry.
+          {t(
+            "Routine · In-app and Web Push first. Essential · MSG91 WhatsApp and SMS. Provider sample degraded. Only consented transient failures qualify for up to three retries per job before expiry.",
+          )}
         </p>
         <Table
           heads="Job / locale|Channel|Status|Estimate|Retry|Action"
@@ -99,20 +105,24 @@ export function Operations({ p, page, go, update }: Props) {
               a.retries,
               <div key={i}>
                 {a.status === "Failed" && a.retries < 3 && (
-                  <button onClick={() => transition("Retried")}>Retry</button>
+                  <button onClick={() => transition("Retried")}>
+                    {t("Retry")}
+                  </button>
                 )}
                 {["Retried", "Queued"].includes(a.status) && (
                   <>
                     <button onClick={() => transition("Delivered")}>
-                      Deliver
+                      {t("Deliver")}
                     </button>
                     <button onClick={() => transition("Failed")}>
-                      Transient failure
+                      {t("Transient failure")}
                     </button>
                   </>
                 )}
                 {["Retried", "Queued", "Failed"].includes(a.status) && (
-                  <button onClick={() => transition("Expired")}>Expire</button>
+                  <button onClick={() => transition("Expired")}>
+                    {t("Expire")}
+                  </button>
                 )}
               </div>,
             ];
@@ -142,12 +152,12 @@ export function Operations({ p, page, go, update }: Props) {
               log("Support", "#" + c.h + " " + c.category, value, c.priority);
             }
             return (
-              <article key={c.category}>
+              <article key={t(c.category)}>
                 <b>
-                  {c.category} · {c.priority} · {c.status}
+                  {t(c.category)} · {t(c.priority)} · {t(c.status)}
                 </b>
                 <p>
-                  {c.owner} · {c.history.join(" → ")}
+                  {t(c.owner)} · {c.history.map(t).join(" → ")}
                 </p>
                 <button
                   onClick={() => {
@@ -155,7 +165,8 @@ export function Operations({ p, page, go, update }: Props) {
                     go(2);
                   }}
                 >
-                  Branch #{c.h}
+                  {t("Branch #")}
+                  {c.h}
                 </button>
                 {c.status !== "Closed" && (
                   <>
@@ -165,7 +176,7 @@ export function Operations({ p, page, go, update }: Props) {
                         change("Assigned");
                       }}
                     >
-                      Assign to me
+                      {t("Assign to me")}
                     </button>
                     <button
                       onClick={() => {
@@ -174,7 +185,7 @@ export function Operations({ p, page, go, update }: Props) {
                         change(c.status);
                       }}
                     >
-                      Escalate
+                      {t("Escalate")}
                     </button>
                     <button
                       onClick={() => {
@@ -182,7 +193,7 @@ export function Operations({ p, page, go, update }: Props) {
                         change(c.status);
                       }}
                     >
-                      Close
+                      {t("Close")}
                     </button>
                   </>
                 )}
@@ -190,17 +201,19 @@ export function Operations({ p, page, go, update }: Props) {
             );
           })}
         <p>
-          Recovery and corrections require separate reviews. No medical records
-          attached.
+          {t(
+            "Recovery and corrections require separate reviews. No medical records attached.",
+          )}
         </p>
       </>
     );
   return (
     <>
-      <h2>Informational notices</h2>
+      <h2>{t("Informational notices")}</h2>
       <p>
-        No publication outside this preview. Notices never close a branch or
-        cancel appointments.
+        {t(
+          "No publication outside this preview. Notices never close a branch or cancel appointments.",
+        )}
       </p>
       {p.can("Publisher") && (
         <form
@@ -229,11 +242,11 @@ export function Operations({ p, page, go, update }: Props) {
         >
           <div className="fields">
             <label>
-              Title
+              {t("Title")}
               <input required value={q} onChange={(e) => Q(e.target.value)} />
             </label>
             <label>
-              Message
+              {t("Message")}
               <textarea
                 required
                 value={body}
@@ -262,7 +275,7 @@ export function Operations({ p, page, go, update }: Props) {
               set={S}
             />
             <label>
-              Start IST
+              {t("Start IST")}
               <input
                 required
                 type="datetime-local"
@@ -271,7 +284,7 @@ export function Operations({ p, page, go, update }: Props) {
               />
             </label>
             <label>
-              Expiry IST
+              {t("Expiry IST")}
               <input
                 required
                 type="datetime-local"
@@ -280,21 +293,21 @@ export function Operations({ p, page, go, update }: Props) {
               />
             </label>
           </div>
-          <button>Save notice</button>
+          <button>{t("Save notice")}</button>
         </form>
       )}
       {p.notices.map((n, i) => (
         <article key={i}>
           <b>
-            {n.title} · {n.audience} · {n.scope}
+            {n.title} · {t(n.audience)} · {t(n.scope)}
           </b>
           <p>{n.body}</p>
           {stamp(n.start)} – {stamp(n.end)} ·{" "}
           {Date.now() >= n.end
-            ? "Expired"
+            ? t("Expired")
             : n.status === "Published" && Date.now() < n.start
-              ? "Scheduled"
-              : n.status}
+              ? t("Scheduled")
+              : t(n.status)}
           {n.status === "Draft" && Date.now() < n.end && (
             <button
               onClick={() => {
@@ -310,16 +323,16 @@ export function Operations({ p, page, go, update }: Props) {
                 update();
               }}
             >
-              Review audience
+              {t("Review audience")}
             </button>
           )}
         </article>
       ))}
-      <h2>Connectivity · Central service degradation exercise</h2>
+      <h2>{t("Connectivity · Central service degradation exercise")}</h2>
       <p>
-        Preserve confirmed bookings. No independent offline tokens or wrongful
-        no-shows. Revalidate sessions, retrieve server state and reconcile once
-        before recovery. A single device disconnect does not suspend a branch.
+        {t(
+          "Preserve confirmed bookings. No independent offline tokens or wrongful no-shows. Revalidate sessions, retrieve server state and reconcile once before recovery. A single device disconnect does not suspend a branch.",
+        )}
       </p>
       {p.can("Operations") &&
         p.hospitals
@@ -330,7 +343,7 @@ export function Operations({ p, page, go, update }: Props) {
                 #{h.id} {h.name} · {h.city}
               </b>
               <p>
-                Last check {stamp(h.updated)} · {h.health}
+                {t("Last check")} {stamp(h.updated)} · {t(h.health)}
               </p>
               <Choice
                 label="Operational restriction"
@@ -365,7 +378,7 @@ export function Operations({ p, page, go, update }: Props) {
                   );
                 }}
               >
-                Next connectivity state
+                {t("Next connectivity state")}
               </button>
             </article>
           ))}

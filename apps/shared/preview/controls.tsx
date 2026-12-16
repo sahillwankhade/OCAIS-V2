@@ -1,5 +1,6 @@
 import { useState, useEffect, type ReactNode } from "react";
 import { station, change, time, type Portal } from "./station";
+import { ReadingControls } from "../../../packages/ui/src/reading";
 import { Brand } from "../../../packages/ui/src/components";
 import "./station.css";
 export function useStation(portal: Portal) {
@@ -47,7 +48,7 @@ export function useStation(portal: Portal) {
         {status} · {t("Synced", "अंतिम अपडेट", "शेवटचे अद्यतन")} {time(s.synced)}
       </span>
       <select
-        aria-label="Language"
+        aria-label={t("Language", "भाषा", "भाषा")}
         value={lang}
         onChange={(e) => {
           L(+e.target.value);
@@ -55,11 +56,12 @@ export function useStation(portal: Portal) {
         }}
       >
         {["English", "हिन्दी", "मराठी"].map((x, i) => (
-          <option value={i} key={i}>
+          <option value={i} key={i} lang={["en", "hi", "mr"][i]}>
             {x}
           </option>
         ))}
       </select>
+      <ReadingControls locale={lang === 0 ? "en" : lang === 1 ? "hi" : "mr"} />
     </header>
   );
   const refresh = () => move(navigator.onLine ? "online" : "offline");

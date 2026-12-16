@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ReadingControls } from "../../../../packages/ui/src/reading";
 import { Brand, Navigation } from "@ocaise/ui";
 import { Icon, type SymbolName } from "@ocaise/ui/src/icons";
 import {
@@ -75,11 +76,13 @@ const routes: Record<Role, Destination[]> = {
 };
 
 export function StaffHeader({ children }: { children?: ReactNode }) {
+  const { language } = useAuthLanguage();
   return (
     <header className="staff-head">
       <Brand />
       <div className="row">
         <AuthLanguagePicker />
+        <ReadingControls locale={language} />
         {children}
       </div>
     </header>

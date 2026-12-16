@@ -46,7 +46,7 @@
 .scan svg:not(.brand svg) {
   width: min(12rem, 80%);
 }
-.scan [aria-label="Result"] {
+.scan [aria-live="polite"] {
   order: -1;
 }
 .scan .response {

@@ -1,10 +1,11 @@
-import { Locale, useText } from "./locale";
+import { ReadingControls } from "../../../packages/ui/src/reading";
+import { Locale, useFormats, useText } from "./locale";
 import { useEffect, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { Brand } from "../../../packages/ui/src/components";
 
 import "./platform.css";
-import { Platform, date, stamp, money, day, totals, missing } from "./model";
+import { Platform, date, day, totals, missing } from "./model";
 const names = [
   "Overview|अवलोकन|आढावा",
   "Hospitals|अस्पताल|रुग्णालये",
@@ -20,6 +21,7 @@ const names = [
 ];
 export function Table({ heads, rows }: { heads: string; rows: ReactNode[][] }) {
   const t = useText();
+  const { stamp, dayLabel } = useFormats();
   return rows.length ? (
     <table>
       <thead>
@@ -36,7 +38,15 @@ export function Table({ heads, rows }: { heads: string; rows: ReactNode[][] }) {
           <tr key={i}>
             {row.map((x, j) => (
               <td key={j} data-title={t(heads.split("|")[j])}>
-                {x}
+                {typeof x === "string" && !(heads === "Field|Value" && j === 1)
+                  ? j === 0 &&
+                    (heads.startsWith("IST|") || heads.startsWith("Time|")) &&
+                    Number.isFinite(Date.parse(x))
+                    ? stamp(Date.parse(x))
+                    : j === 0 && heads.startsWith("Day|")
+                      ? dayLabel(x)
+                      : t(x)
+                  : x}
               </td>
             ))}
           </tr>
@@ -52,19 +62,21 @@ export function Choice({
   value,
   options,
   set,
+  langs,
 }: {
   label: string;
   value: string;
   options: string[];
   set: (v: string) => void;
+  langs?: readonly string[];
 }) {
   const t = useText();
   return (
     <label>
       {t(label)}
       <select value={value} onChange={(e) => set(e.target.value)}>
-        {options.map((x) => (
-          <option key={x} value={x}>
+        {options.map((x, i) => (
+          <option key={x} value={x} lang={langs?.[i]}>
             {t(x)}
           </option>
         ))}
@@ -90,6 +102,7 @@ function App() {
     [end, E] = useState(date(p.now)),
     [menu, M] = useState(false);
   const t = useText(lang);
+  const { money, stamp, dayLabel } = useFormats(lang);
   const nav = names.map((x) => x.split("|")[lang]);
   function go(i: number) {
     p.message = "";
@@ -130,16 +143,28 @@ function App() {
   return (
     <Locale.Provider value={lang}>
       <div className="oc platform">
-        <aside>
+        <aside
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && menu) {
+              M(false);
+              e.currentTarget.querySelector("button")?.focus();
+            }
+          }}
+        >
           <Brand />
           <button
             className="menu"
+            aria-controls="destinations"
             aria-expanded={menu}
             onClick={() => M(!menu)}
           >
-            Menu
+            {t("Menu")}
           </button>
-          <nav className={menu ? "open" : ""}>
+          <nav
+            id="destinations"
+            aria-label={t("Navigation")}
+            className={menu ? "open" : ""}
+          >
             {nav.map((x, i) => (
               <button
                 key={i}
@@ -165,6 +190,7 @@ function App() {
             <Choice
               label="Language"
               options={["English", "हिन्दी", "मराठी"]}
+              langs={["en", "hi", "mr"]}
               value={["English", "हिन्दी", "मराठी"][lang]}
               set={(v) => {
                 const i = ["English", "हिन्दी", "मराठी"].indexOf(v);
@@ -185,9 +211,12 @@ function App() {
                 update();
               }}
             />
+            <ReadingControls
+              locale={lang === 0 ? "en" : lang === 1 ? "hi" : "mr"}
+            />
           </header>
           <div role="status" className="feedback">
-            {p.message}
+            {t(p.message)}
           </div>
           <h1 tabIndex={-1}>{nav[page]}</h1>
           {[0, 4, 5].includes(page) && (
@@ -202,7 +231,7 @@ function App() {
                 <>
                   {[start, end].map((v, i) => (
                     <label key={i}>
-                      {i ? "Through" : "From"}
+                      {t(i ? "Through" : "From")}
                       <input
                         type="date"
                         required
@@ -212,12 +241,12 @@ function App() {
                     </label>
                   ))}
                   {(!from || !to || from > to) && (
-                    <span role="alert">Choose a valid interval</span>
+                    <span role="alert">{t("Choose a valid interval")}</span>
                   )}
                 </>
               ) : (
                 <span>
-                  {from} – {to} · IST
+                  {dayLabel(from)} – {dayLabel(to)} · IST
                 </span>
               )}
             </section>
@@ -229,15 +258,16 @@ function App() {
               </h2>
               <p>
                 {prior.length
-                  ? rows.length - prior.length + " vs previous period"
-                  : "Insufficient comparison data"}{" "}
-                · {rows.filter((v) => v.mode === "Regular").length} regular /{" "}
-                {rows.filter((v) => v.paid).length} paid /{" "}
+                  ? rows.length - prior.length + " " + t("vs previous period")
+                  : t("Insufficient comparison data")}{" "}
+                · {rows.filter((v) => v.mode === "Regular").length}{" "}
+                {t("regular /")} {rows.filter((v) => v.paid).length}{" "}
+                {t("paid /")}{" "}
                 {rows.filter((v) => !v.paid && v.mode !== "Regular").length}{" "}
-                unresolved
+                {t("unresolved")}
               </p>
               {!rows.length ? (
-                <p>No appointments in this period</p>
+                <p>{t("No appointments in this period")}</p>
               ) : (
                 links(
                   ["Completed", "Waiting", "Disrupted"].map((x) => [

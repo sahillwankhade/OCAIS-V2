@@ -1,6 +1,7 @@
+import { useFormats, useText } from "./locale";
 import { useState } from "react";
 import { Choice, Table } from "./main";
-import { totals, date, money, stamp, type Platform } from "./model";
+import { totals, date, type Platform } from "./model";
 import type { Props } from "./management";
 const exceptions = [
   "Duplicate charge",
@@ -25,12 +26,14 @@ export function Reports({
   from: string;
   to: string;
 }) {
+  const t = useText();
+  const { money, stamp, time, dayLabel } = useFormats();
   const [scope, S] = useState("All"),
     [ref, R] = useState(""),
     [issue, I] = useState(exceptions[0]),
     [file, F] = useState(""),
     [receipt, B] = useState("");
-  if (!p.can("Reports")) return <p>Reporting permission required</p>;
+  if (!p.can("Reports")) return <p>{t("Reporting permission required")}</p>;
   const h = p.h,
     vs = rows.filter((v) => scope === "All" || v.h === h.id),
     f = totals(vs),
@@ -43,9 +46,12 @@ export function Reports({
     (a, b) =>
       hours.filter((x) => x === b).length - hours.filter((x) => x === a).length,
   )[0];
+  const peakLabel = vs.length
+    ? time(Date.parse(date(p.now) + "T00:00:00+05:30") + peak * 3600000)
+    : "—";
   const mean = (ns: number[]) =>
     ns.length > 1
-      ? (ns.reduce((a, b) => a + b, 0) / ns.length).toFixed(1) + " min"
+      ? (ns.reduce((a, b) => a + b, 0) / ns.length).toFixed(1) + " " + t("min")
       : "Insufficient data";
   const stats = [
     ["Gross", money(f.gross)],
@@ -112,11 +118,11 @@ export function Reports({
       </div>
       {file && (
         <p>
-          {file} preview only · {scope} · {from} – {to} · {vs.length} masked
-          rows · no file issued
+          {file} {t("preview only ·")} {t(scope)} · {dayLabel(from)} –{" "}
+          {dayLabel(to)} · {vs.length} {t("masked rows · no file issued")}
         </p>
       )}
-      {!vs.length && <p>No appointments in this period</p>}
+      {!vs.length && <p>{t("No appointments in this period")}</p>}
       <Table heads="Reconciliation|Amount" rows={stats} />
       <Table
         heads="Day|Visits|Regular|Paid|Collected|Received"
@@ -135,16 +141,11 @@ export function Reports({
       />
       {page === 5 ? (
         <>
-          <h2>Operations</h2>
+          <h2>{t("Operations")}</h2>
           <Table
             heads="Indicator|Result"
             rows={[
-              [
-                "Peak hour IST",
-                vs.length
-                  ? (peak % 12 || 12) + (peak >= 12 ? " PM" : " AM")
-                  : "—",
-              ],
+              ["Peak hour IST", peakLabel],
               [
                 "Wait under 15 / 15–29 / 30+ min",
                 [
@@ -199,19 +200,21 @@ export function Reports({
       ) : (
         <>
           <p>
-            ₹20 inclusive · ₹0 walk-ins · No priority, surcharge, consultation
-            billing or revenue share. Ordinary cancellation and no-show do not
-            qualify for corrections.
+            {t(
+              "₹20 inclusive · ₹0 walk-ins · No priority, surcharge, consultation billing or revenue share. Ordinary cancellation and no-show do not qualify for corrections.",
+            )}
           </p>
           {scope === "All" ? (
-            <p>Select a branch to review cash permissions and exceptions.</p>
+            <p>
+              {t("Select a branch to review cash permissions and exceptions.")}
+            </p>
           ) : (
             <article>
               <h2>
-                {scope} · Cash {h.cash ? "enabled" : "disabled"}
+                {scope} {t("· Cash")} {t(h.cash ? "enabled" : "disabled")}
               </h2>
               <label>
-                Fictional evidence reference
+                {t("Fictional evidence reference")}
                 <input value={ref} onChange={(e) => R(e.target.value)} />
               </label>
               {!h.cash ? (
@@ -223,7 +226,7 @@ export function Reports({
                     () => h.status === "Active",
                   )}
                 >
-                  Authorize cash
+                  {t("Authorize cash")}
                 </button>
               ) : !h.collector ? (
                 h.members
@@ -240,11 +243,13 @@ export function Reports({
                         () => h.cash && h.status === "Active",
                       )}
                     >
-                      Authorize {m.person}
+                      {t("Authorize")} {m.person}
                     </button>
                   ))
               ) : (
-                <p>Collector · {h.collector}</p>
+                <p>
+                  {t("Collector ·")} {h.collector}
+                </p>
               )}
               <Choice
                 label="Exception"
@@ -256,7 +261,9 @@ export function Reports({
           )}
           {scope !== "All" && (
             <details>
-              <summary>Collection and remittance history · {scope}</summary>
+              <summary>
+                {t("Collection and remittance history ·")} {scope}
+              </summary>
               <Table
                 heads="Time|Operator|Activity|Branch|Reason|Outcome"
                 rows={p.audit.filter(
@@ -268,7 +275,7 @@ export function Reports({
             </details>
           )}
           <label>
-            Find payment
+            {t("Find payment")}
             <input value={receipt} onChange={(e) => B(e.target.value)} />
           </label>
           <Table
@@ -284,12 +291,12 @@ export function Reports({
                     {stamp(v.time)}
                     {v.paid > 0 && (
                       <details>
-                        <summary>Receipt</summary>SIM-R{v.id} · #{v.h} ·{" "}
-                        {money(v.paid)} inclusive · {v.mode}
+                        <summary>{t("Receipt")}</summary>SIM-R{v.id} · #{v.h} ·{" "}
+                        {money(v.paid)} {t("inclusive ·")} {t(v.mode)}
                       </details>
                     )}
                   </span>,
-                  v.mode + (v.upgrade ? " upgrade" : ""),
+                  t(v.mode) + (v.upgrade ? " " + t("upgrade") : ""),
                   money(v.paid),
                   !v.paid
                     ? v.mode === "Regular"
@@ -311,7 +318,7 @@ export function Reports({
                             update();
                           }}
                         >
-                          Record upgrade
+                          {t("Record upgrade")}
                         </button>
                       ) : (
                         <>
@@ -324,10 +331,10 @@ export function Reports({
                                 () => !v.settled,
                               )}
                             >
-                              Reconcile
+                              {t("Reconcile")}
                             </button>
                           )}
-                          {v.correction || (
+                          {t(v.correction) || (
                             <button
                               onClick={request(
                                 issue + " " + id,
@@ -336,7 +343,7 @@ export function Reports({
                                 () => !v.correction,
                               )}
                             >
-                              Request correction
+                              {t("Request correction")}
                             </button>
                           )}
                           {v.correction === "Pending reconciliation" && (
@@ -348,7 +355,7 @@ export function Reports({
                                 () => v.correction === "Pending reconciliation",
                               )}
                             >
-                              Complete
+                              {t("Complete")}
                             </button>
                           )}
                         </>
