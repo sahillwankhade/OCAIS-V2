@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, codex/phase-5-authentication-security]
+    branches: [main, codex/phase-5-authentication-security, codex/phase-6-ui-ux]
 
 concurrency:
   # Only superseded runs of this CI workflow on the same PR may be cancelled.
