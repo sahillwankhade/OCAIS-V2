@@ -53,6 +53,11 @@ Chrome DevTools MCP verified on the production Super Admin shell:
 Playwright launch coverage passed 5/5 and also rejects registration on `/login`,
 `/api/auth`, `/dashboard` and `/preview`.
 
+The final Display correction wraps destination labels and scales token
+numbers to fit narrow containers on one line. [CI run 49909496957](https://github.com/sahillwankhade/OCAIS-V2/actions/runs/49909496957)
+passed all six gates at `93ecaee`, including scoped launch and offline
+isolation browser checks.
+
 ## Physical and integrated network checklist — PENDING
 
 | Check                                                                                   | Owner                            | Result        |

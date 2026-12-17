@@ -34,6 +34,10 @@ browser. Export summaries localize their scope and day labels.
 - The twelve existing Super Admin browser cases and the complete Hospital,
   Patient, Scan/Display and shared UI suites remained green.
 
+The final Display correction wraps narrow destination labels and keeps token
+numbers on one line. [CI run 49909496957](https://github.com/sahillwankhade/OCAIS-V2/actions/runs/49909496957) passed the
+cross-portal localization and reflow suite at `93ecaee`.
+
 ## Independent Hindi review checklist — PENDING
 
 | Check                                                                   | Evidence required                         | Result        |

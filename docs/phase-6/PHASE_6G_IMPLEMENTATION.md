@@ -30,7 +30,16 @@ made. `BREAK-002`, `OFFLINE-001`, Phase 7M, backup requirements, Phase 5
 security boundaries and B01–B10 remain unchanged and open where previously
 required.
 
+The final responsive correction lets narrow Display destination labels wrap
+within their column (`a9c211e`) and fits token numbers on one line by scaling
+them with the container (`93ecaee`). The shared UI suite verifies queue geometry.
+
 ## Reports and acceptance
+
+[CI run 49909496957](https://github.com/sahillwankhade/OCAIS-V2/actions/runs/49909496957) passed all six gates for
+`93ecaee6d5e70b41d22e4c95718431dd4ea169e2`, including the 365-case regression
+baseline, 30 migrations and generated-type parity. Phase 6G engineering is
+closed. The supervisor approved Phase 6G engineering at this checkpoint.
 
 - [Localization report](PHASE_6G_LOCALIZATION_REPORT.md)
 - [Accessibility report](PHASE_6G_ACCESSIBILITY_REPORT.md)

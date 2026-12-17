@@ -178,3 +178,17 @@ Record requirement IDs, implementation scope and exclusions, dependencies, relev
 ## Phase 6F · Optional hardware
 
 [Scan and Display](../phase-6/PHASE_6F_SCAN_DISPLAY_IMPLEMENTATION.md) are isolated presentations. Preserve manual alternatives and DEPLOY-001. 7A defines station and projection contracts, 7C administers cabins and devices, 7F verifies arrivals, 7H supplies queues and call events, 7L synchronizes live state and 7M tests cameras, televisions, multiple devices and disconnections. Carry replay and race tests into Phase 8 and privacy, device security and recovery into Phase 9. B01–B10 and release gates remain open as governed. Phase 6G retains the outstanding Phase 6E translations.
+
+## Phase 6G · Engineering closure
+
+Narrow Display destination labels wrap within their column and token numbers
+scale to fit on one line. [CI run 49909496957](https://github.com/sahillwankhade/OCAIS-V2/actions/runs/49909496957) passed all
+six gates at `93ecaee6d5e70b41d22e4c95718431dd4ea169e2`, including 365 regression
+cases, 30 migrations and generated-type parity.
+[Integrated verification](../phase-6/PHASE_6G_VERIFICATION_REPORT.md)
+
+The supervisor approved Phase 6G engineering. Independent Hindi and Marathi review,
+human assistive-technology testing, physical Android/iOS and camera, television
+and installed-voice testing, and actual multi-device network recovery remain
+open. BREAK-002, OFFLINE-001, Phase 7M, backup requirements, Phase 5 security
+boundaries, B01–B10 and release gates remain in force.

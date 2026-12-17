@@ -16,7 +16,13 @@ token columns stack by container width. Reduced-motion, low-data and
 forced-colors rules retain state through text, layout and focus rather than
 animation or color alone.
 
+At narrow Display container widths, destination labels wrap within their
+column and token numbers scale to fit on one line (final commit `93ecaee`).
+
 ## Automated evidence
+
+- [CI run 49909496957](https://github.com/sahillwankhade/OCAIS-V2/actions/runs/49909496957) passed the shared UI/axe
+  and cross-portal reflow suites on the final correction.
 
 - `tools/accessibility.spec.ts`: 11 cross-portal cases covering English, Hindi
   and Marathi; 320px at 200% root text; forced-colors; dialog focus and Escape;
