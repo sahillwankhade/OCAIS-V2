@@ -192,3 +192,7 @@ human assistive-technology testing, physical Android/iOS and camera, television
 and installed-voice testing, and actual multi-device network recovery remain
 open. BREAK-002, OFFLINE-001, Phase 7M, backup requirements, Phase 5 security
 boundaries, B01–B10 and release gates remain in force.
+
+## Phase 6H · Final UI verification
+
+The [final review](../phase-6/PHASE_6H_FINAL_UI_REVIEW.md) covers five portals and three Hospital roles. [Engineering closure](../phase-6/PHASE_6_FINAL_COMPLETION_REPORT.md) requires all six CI jobs on the delivery commit. Supervisory and owner acceptance precede 7A. The [handoff](../phase-6/PHASE_7_HANDOFF.md) assigns outstanding language, assistive-technology, hardware and multi-device evidence and preserves 7M backup and recovery obligations.

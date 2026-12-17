@@ -303,3 +303,9 @@ SA-SPEC-001, HOS-SPEC-001 and FLEX-SPEC-001 map to the [review contract](../phas
 ## 6F station presentations
 
 BOOKING-001, QUEUE-001, QUEUE-002, HOLD-001, BREAK-002 and OFFLINE-001 map to the [station contract](../phase-6/PHASE_6F_STATION_AND_PUBLIC_PROJECTION_CONTRACT.md). UI-001 and QUALITY-001 map to [A–O verification](../phase-6/PHASE_6F_VERIFICATION.md). Optional hardware, separate DEPLOY-001 rollout, Phase 7M and all security gates remain unchanged.
+
+## 6H · Final engineering review
+
+- GLB-01, GLB-02, UI-001 and PAT-04 map to the [layout, localization and accessibility evidence](../phase-6/PHASE_6H_VERIFICATION_REPORT.md).
+- BOOKING-001, QUEUE-001, QUEUE-002, HOLD-001, BREAK-002, OFFLINE-001, PAY-SPEC-001 and QUALITY-001 map to the [workflow and failure review](../phase-6/PHASE_6H_FINAL_UI_REVIEW.md).
+- MOBILE-001, DEPLOY-001, B01–B10 and outstanding external acceptance remain governed by the [handoff](../phase-6/PHASE_7_HANDOFF.md). The [closure decision](../phase-6/PHASE_6_FINAL_COMPLETION_REPORT.md) requires separate supervisor and owner review before 7A.
