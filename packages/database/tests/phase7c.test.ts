@@ -2,40 +2,26 @@ import { createClient } from "@supabase/supabase-js";
 import { execFileSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getServerClient } from "../src";
+import { fixtureLiteral as quote, syntheticAuthSql } from "../../../tools/synthetic-platform";
 
-const api = process.env.NEXT_PUBLIC_SUPABASE_URL!;
-const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-const db = getServerClient();
-const container = process.env.OCAIS_TEST_PSQL_CONTAINER;
-const sql = (statement: string) => {
-  if (
-    (container && (api !== "http://127.0.0.1:54321" || container !== "supabase_db_OCAIS-V2")) ||
-    (!container && !process.env.CI && api !== "http://127.0.0.1:54321")
-  )
-    throw new Error("Phase 7C SQL tests require the isolated local stack");
-  const args = [
-    "-XqAtw",
-    "-U",
-    "postgres",
-    "-d",
-    "postgres",
-    "-v",
-    "ON_ERROR_STOP=1",
-    "-c",
-    statement,
-  ];
-  return execFileSync(
-    container ? "docker" : "psql",
-    container ? ["exec", container, "psql", ...args] : ["-h", "127.0.0.1", "-p", "54322", ...args],
-    {
-      encoding: "utf8",
-      env: { ...process.env, PGPASSWORD: "postgres" },
-      timeout: 8000,
-    },
-  ).trim();
-};
-const quote = (value: string) => "'" + value.replaceAll("'", "''") + "'";
+const { NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY } = process.env;
+const keys: { API_URL: string; ANON_KEY: string; SERVICE_ROLE_KEY: string } =
+  NEXT_PUBLIC_SUPABASE_URL && NEXT_PUBLIC_SUPABASE_ANON_KEY && SUPABASE_SERVICE_ROLE_KEY
+    ? {
+        API_URL: NEXT_PUBLIC_SUPABASE_URL,
+        ANON_KEY: NEXT_PUBLIC_SUPABASE_ANON_KEY,
+        SERVICE_ROLE_KEY: SUPABASE_SERVICE_ROLE_KEY,
+      }
+    : JSON.parse(execFileSync("supabase", ["status", "-o", "json"], {
+        encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+      }));
+const { API_URL: api, ANON_KEY: anon } = keys;
+if (api !== "http://127.0.0.1:54321")
+  throw new Error("Phase 7C SQL tests require the isolated local stack");
+const db = createClient(api, keys.SERVICE_ROLE_KEY, {
+  auth: { autoRefreshToken: false, persistSession: false },
+});
+const sql = (statement: string) => syntheticAuthSql(api, statement);
 
 type Fixture = {
   id: string;
