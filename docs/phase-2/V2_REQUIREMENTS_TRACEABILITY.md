@@ -314,3 +314,7 @@ The owner approved Phase 6 engineering. [Requirement and feature mapping](../pha
 - GLB-01, GLB-02, UI-001 and PAT-04 map to the [layout, localization and accessibility evidence](../phase-6/PHASE_6H_VERIFICATION_REPORT.md).
 - BOOKING-001, QUEUE-001, QUEUE-002, HOLD-001, BREAK-002, OFFLINE-001, PAY-SPEC-001 and QUALITY-001 map to the [workflow and failure review](../phase-6/PHASE_6H_FINAL_UI_REVIEW.md).
 - MOBILE-001, DEPLOY-001, B01–B10 and outstanding external acceptance remain governed by the [handoff](../phase-6/PHASE_7_HANDOFF.md). The [closure decision](../phase-6/PHASE_6_FINAL_COMPLETION_REPORT.md) requires separate supervisor and owner review before 7A.
+
+## Phase 7B local authority
+
+SA-02 / SA-SPEC-001 and HOS-01–02 / HOS-SPEC-001 map to [registration, review and provisioning](../phase-7/PHASE_7B_IMPLEMENTATION_REPORT.md), migrations 31–34. HA-04 setup access remains scoped to authorized departments. [Security boundaries](../phase-7/PHASE_7B_SECURITY_REVIEW.md) and [verification](../phase-7/PHASE_7B_VERIFICATION_REPORT.md) cover signed synthetic evidence only. Production verification, staffing and activation remain gated. TEST-001 and QUALITY-001 carry all unverified interactions into 8E.1. Preserve OFFLINE-001, 7M and B01–B10.
