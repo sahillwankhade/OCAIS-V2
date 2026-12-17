@@ -160,6 +160,8 @@ export async function staffRequest(
     const contract = String(input.contract ?? "staff");
     if (!["staff", "schedule", "attendance", "availability"].includes(contract))
       return denied();
+    if (input.action.startsWith("protected_") && (portal !== "admin" || contract !== "staff"))
+      return denied();
     const command = { ...input };
     if (typeof command.evidence === "string")
       command.evidence = digest(command.evidence);

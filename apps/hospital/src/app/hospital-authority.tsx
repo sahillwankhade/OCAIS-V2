@@ -5,7 +5,6 @@ import {
   useEffect,
   useRef,
   useState,
-  type FormEvent,
 } from "react";
 import { useAuthLanguage } from "@ocaise/apps-shared/auth-localization";
 
@@ -283,6 +282,19 @@ export function HospitalAuthority({
         <LeaveForm busy={busy} run={run} say={say} />
         {canManage && (
           <AttendanceForm staff={view.staff} assignments={view.assignments} busy={busy} run={run} say={say} />
+        )}
+        {canManage && (
+          <>
+            <AuthorityTable
+              headings={[say("Staff", "कर्मचारी", "कर्मचारी"), say("Date", "तारीख", "तारीख"), say("Recorded state", "दर्ज स्थिति", "नोंदवलेली स्थिती")]}
+              rows={view.attendance.map((record) => [
+                view.staff.find((member) => member.staffId === record.staffId)?.fullName ?? record.staffId,
+                record.workDate,
+                record.status,
+              ])}
+            />
+            <AttendanceCorrectionForm attendance={view.attendance} busy={busy} run={run} say={say} />
+          </>
         )}
         <AuthorityTable
           headings={[say("Staff", "कर्मचारी", "कर्मचारी"), say("Date", "तारीख", "तारीख"), say("State", "स्थिति", "स्थिती"), say("Action", "कार्रवाई", "कृती")]}
@@ -745,7 +757,7 @@ function AttendanceForm({
         void run(async () => {
           if (!await call({
             contract: "attendance",
-            action: "attendance_verify",
+            action: form.get("attendanceAction"),
             staffId: form.get("staffId"),
             assignmentId: form.get("assignmentId") || undefined,
             workDate: form.get("workDate"),
@@ -755,6 +767,12 @@ function AttendanceForm({
         }, say("Physical attendance verified", "भौतिक उपस्थिति सत्यापित", "प्रत्यक्ष हजेरी पडताळली"));
       }}
     >
+      <label>{say("Record type", "रिकॉर्ड प्रकार", "नोंदीचा प्रकार")}
+        <select name="attendanceAction">
+          <option value="attendance_verify">Verify presence</option>
+          <option value="absence_record">Unexpected absence</option>
+        </select>
+      </label>
       <label>{say("Staff", "कर्मचारी", "कर्मचारी")}
         <select name="staffId" required>
           {staff.filter((member) => member.active).map((member) => <option key={member.staffId} value={member.staffId}>{member.fullName} · {member.employeeId}</option>)}
@@ -767,6 +785,50 @@ function AttendanceForm({
       <label>{say("Physical evidence", "भौतिक प्रमाण", "प्रत्यक्ष पुरावा")}<input name="source" defaultValue="in_person_review" required /></label>
       <label>{say("Evidence reference", "प्रमाण संदर्भ", "पुरावा संदर्भ")}<input name="evidence" required autoComplete="off" /></label>
       <button className="action" disabled={busy}>{say("Verify presence", "उपस्थिति सत्यापित करें", "हजेरी पडताळा")}</button>
+    </form>
+  );
+}
+
+function AttendanceCorrectionForm({
+  attendance,
+  busy,
+  run,
+  say,
+}: {
+  attendance: View["attendance"];
+  busy: boolean;
+  run: (task: () => Promise<void>, success: string) => Promise<void>;
+  say: (en: string, hi: string, mr: string) => string;
+}) {
+  return (
+    <form
+      className="authority-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const form = new FormData(event.currentTarget);
+        void run(async () => {
+          if (!await call({
+            contract: "attendance",
+            action: "attendance_correct",
+            id: form.get("recordId"),
+            status: form.get("status"),
+            evidence: form.get("evidence"),
+            reason: form.get("reason"),
+          })) throw new Error("Denied");
+        }, say("Attendance correction recorded with independent review", "स्वतंत्र समीक्षा के साथ उपस्थिति सुधार दर्ज", "स्वतंत्र पुनरावलोकनासह हजेरी दुरुस्ती नोंदवली"));
+      }}
+    >
+      <label>{say("Attendance record", "उपस्थिति रिकॉर्ड", "हजेरी नोंद")}
+        <select name="recordId" required>
+          {attendance.map((record) => <option key={record.id} value={record.id}>{record.workDate} · {record.status}</option>)}
+        </select>
+      </label>
+      <label>{say("Corrected state", "सुधारित स्थिति", "दुरुस्त केलेली स्थिती")}
+        <select name="status"><option value="present">Present</option><option value="absent">Absent</option></select>
+      </label>
+      <label>{say("Independent evidence", "स्वतंत्र प्रमाण", "स्वतंत्र पुरावा")}<input name="evidence" required autoComplete="off" /></label>
+      <label>{say("Correction reason", "सुधार कारण", "दुरुस्तीचे कारण")}<input name="reason" required maxLength={300} /></label>
+      <button className="action secondary" disabled={busy}>{say("Record correction", "सुधार दर्ज करें", "दुरुस्ती नोंदवा")}</button>
     </form>
   );
 }

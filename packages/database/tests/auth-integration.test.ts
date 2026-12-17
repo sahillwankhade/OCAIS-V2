@@ -125,7 +125,7 @@ afterAll(async () => {
   await database.rpc('invalidate_operator_sessions', { p_account_id: staffId, p_portal: 'hospital', p_reset_mfa: false });
   removeSyntheticHospitalFactor(keys.API_URL, staffId);
   // Retain the synthetic device enrollment audit anchors; disable their issuer.
-  await database.from('staff_accounts').update({ disabled_at: new Date().toISOString() }).eq('id', staffId);
+  policyFixtureSql("UPDATE public.staff_accounts SET disabled_at=clock_timestamp() WHERE id=" + fixtureLiteral(staffId));
   if (patientUser) {
     await database.from('patients').delete().eq('user_id', patientUser);
     await database.auth.admin.deleteUser(patientUser);
@@ -899,13 +899,23 @@ describe('shared staff context (real Supabase-issued bearers)', () => {
       await ok(database.from('staff_role_grants').insert({ id, membership_id: membershipId, hospital_id: hospitalId,
         role, doctor_id: doctorId, approval_audit_id: await audit('staff_role_approved', id!, hospitalId!) }));
     }
+    policyFixtureSql("INSERT INTO ocais_private.staff_professional_verifications(" +
+      "doctor_id,hospital_id,staff_id,version,state,professional,evidence_hash,maker_text,checker_text,decided_at) VALUES (" +
+      [doctor, siteA, anchor].map(fixtureLiteral).join(",") + ",1,'verified'," +
+      fixtureLiteral(JSON.stringify({
+        professionalTitle: "Dr", primarySpecialty: "Fixture", qualifications: "MBBS",
+        registrationNumber: "SYN-AUTH", registrationAuthority: "Synthetic Council",
+        experienceYears: 0, languages: ["English"],
+      })) + "::jsonb," + fixtureLiteral("a".repeat(64)) +
+      ",'fixture:maker','fixture:checker',clock_timestamp())");
     await ok(database.from('staff_role_grants').insert({ id: adminB, membership_id: membershipB, hospital_id: siteB, role: 'admin' }));
   }, 30_000);
 
   afterAll(async () => {
     // Canonical history intentionally cannot be removed by the service role.
     // Disable the synthetic credential and invalidate its native sessions.
-    await database.from('staff_identities').update({ revoked_at: new Date().toISOString() }).in('staff_id', [anchor, secondary]);
+    policyFixtureSql("UPDATE public.staff_identities SET revoked_at=clock_timestamp() WHERE staff_id IN (" +
+      [anchor, secondary].map(fixtureLiteral).join(",") + ")");
     await database.rpc('invalidate_operator_sessions', { p_account_id: anchor, p_portal: 'hospital', p_reset_mfa: false });
     await database.rpc('invalidate_operator_sessions', { p_account_id: secondary, p_portal: 'hospital', p_reset_mfa: false });
     removeSyntheticHospitalFactor(keys.API_URL, anchor);
@@ -954,6 +964,15 @@ describe('shared staff context (real Supabase-issued bearers)', () => {
       await ok(database.from('hospitals').insert({ id: branch, ...siteDetails }));
       await ok(database.from('doctors').insert({ id: assignment, hospital_id: branch, full_name: 'Synthetic assignment',
         specialization: 'Fixture', qualifications: 'Fixture', cabin_number: 'C-1' }));
+      policyFixtureSql("INSERT INTO ocais_private.staff_professional_verifications(" +
+        "doctor_id,hospital_id,staff_id,version,state,professional,evidence_hash,maker_text,checker_text,decided_at) VALUES (" +
+        [assignment, branch, anchor].map(fixtureLiteral).join(",") + ",1,'verified'," +
+        fixtureLiteral(JSON.stringify({
+          professionalTitle: "Dr", primarySpecialty: "Fixture", qualifications: "MBBS",
+          registrationNumber: "SYN-ROLE", registrationAuthority: "Synthetic Council",
+          experienceYears: 0, languages: ["English"],
+        })) + "::jsonb," + fixtureLiteral("b".repeat(64)) +
+        ",'fixture:maker','fixture:checker',clock_timestamp())");
       await ok(database.from('staff_memberships').insert({ id: member, staff_id: anchor, hospital_id: branch,
         employee_id: 'SYN-01', approval_audit_id: await audit('staff_membership_approved', member, branch) }));
       for (const [position, role] of roleNames.entries()) {
@@ -1083,7 +1102,8 @@ describe('shared staff context (real Supabase-issued bearers)', () => {
     expect(await store.save(session!.token, 'hospital', session!)).toBe(true);
     expect(await scope(session!.accessToken)).toBe('admin');
     const stamp = new Date().toISOString();
-    await ok(database.from('staff_memberships').update({ revoked_at: stamp }).eq('id', membershipB));
+    expect((await database.from('staff_memberships').update({ revoked_at: stamp }).eq('id', membershipB)).error?.code).toBe('42501');
+    policyFixtureSql("UPDATE public.staff_memberships SET revoked_at=clock_timestamp() WHERE id=" + fixtureLiteral(membershipB));
     expect((await database.rpc('resolve_staff_login_grant', {
       p_staff_id: anchor, p_hospital_id: siteB, p_role: 'receptionist',
     })).data).toBeNull();
@@ -1091,12 +1111,15 @@ describe('shared staff context (real Supabase-issued bearers)', () => {
 
     expect((await database.from('staff_role_grants').update({ revoked_at: stamp }).eq('id', adminB)).error).not.toBeNull();
     const revocation = await audit('staff_role_revoked', adminB, siteB);
-    await ok(database.from('staff_role_grants').update({ revoked_at: stamp, revocation_audit_id: revocation }).eq('id', adminB));
+    expect((await database.from('staff_role_grants').update({ revoked_at: stamp, revocation_audit_id: revocation }).eq('id', adminB)).error?.code).toBe('42501');
+    policyFixtureSql("UPDATE public.staff_role_grants SET revoked_at=clock_timestamp(),revocation_audit_id=" +
+      fixtureLiteral(revocation) + " WHERE id=" + fixtureLiteral(adminB));
     expect((await database.rpc('resolve_staff_login_grant', {
       p_staff_id: anchor, p_hospital_id: siteA, p_role: 'doctor',
     })).data).toBe(doctorA);
     expect(await scope(session!.accessToken)).toBe('admin');
-    await ok(database.from('staff_identities').update({ revoked_at: stamp }).eq('staff_id', anchor));
+    expect((await database.from('staff_identities').update({ revoked_at: stamp }).eq('staff_id', anchor)).error?.code).toBe('42501');
+    policyFixtureSql("UPDATE public.staff_identities SET revoked_at=clock_timestamp() WHERE staff_id=" + fixtureLiteral(anchor));
     const grants = await database.rpc('resolve_staff_login_grant', { p_staff_id: anchor, p_hospital_id: siteA, p_role: 'doctor' });
     expect(grants.error).toBeNull();
     expect(grants.data).toBeNull();
@@ -2222,7 +2245,7 @@ describe('Phase 5D.6 signed key transitions', () => {
       await pendingRefresh?.catch(() => {});
       await database.rpc('invalidate_operator_sessions', { p_account_id: owner, p_portal: 'hospital', p_reset_mfa: false });
       removeSyntheticHospitalFactor(keys.API_URL, owner);
-      await database.from('staff_accounts').update({ disabled_at: new Date().toISOString() }).eq('id', owner);
+      policyFixtureSql("UPDATE public.staff_accounts SET disabled_at=clock_timestamp() WHERE id=" + fixtureLiteral(owner));
     }
   }, 40_000);
 });

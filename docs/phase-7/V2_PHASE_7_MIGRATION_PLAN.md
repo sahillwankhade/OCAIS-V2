@@ -1,6 +1,19 @@
-# Proposed migration order after 30
+# Phase 7 migration inventory and planning order
 
-Design only. Ordinals are planning groups, not filenames. Preserve every historical migration through 20261212182657_residual_acl_corrective.sql. Split into ordered timestamped changes only after approval. Hosted chain alignment is a separate B06 decision.
+Preserve migrations 1–34 byte for byte. The planning groups below describe dependencies. The inventory records the applied local migration order. Hosted chain alignment remains a separate B06 decision.
+
+| Local ordinal | Migration | Scope |
+| --- | --- | --- |
+| 31 | 20261217130000_branch_onboarding.sql | Private branch cases and command history |
+| 32 | 20261217130100_branch_provisioning.sql | Branch review, provisioning and activation |
+| 33 | 20261217130200_branch_enrollment.sql | Private Administrator enrollment and reuse |
+| 34 | 20261217130300_branch_operational_fences.sql | Branch and staff operational fences |
+| 35 | 20261217142304_authoritative_staff_management.sql | Verified staffing, role grants, enrollment and protected approvals |
+| 36 | 20261217142306_authoritative_schedules.sql | Effective periods, assignments, policies and schedule conflicts |
+| 37 | 20261217142308_attendance_and_leave.sql | Physical attendance, leave and independent corrections |
+| 38 | 20261217142310_availability_and_readiness.sql | Availability and revision-bound activation readiness |
+
+## Planning groups
 
 | Group | Dependency and additive change | Proof before enabling |
 | --- | --- | --- |

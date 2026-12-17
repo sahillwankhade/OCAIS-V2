@@ -245,6 +245,9 @@ begin
       where id=(p_input->>'assignmentId')::uuid and hospital_id=hospital and active for update;
       if not found then return null; end if;
     end if;
+    perform pg_advisory_xact_lock(hashtextextended(
+      hospital::text||':policy:'||coalesce(assignment.id::text,'default'),7490
+    ));
     select coalesce(max(revision),0) into revision_value
     from ocais_private.staff_policy_versions
     where hospital_id=hospital and assignment_id is not distinct from assignment.id;

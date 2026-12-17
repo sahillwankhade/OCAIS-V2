@@ -779,6 +779,21 @@ isOneToOne: false
 "patient_recovery_otp_destination":
 { Args: { "p_intake_hash": string,"p_invitation_hash": string }; Returns: string
                            },
+"phase7c_attendance_command":
+{ Args: { "p_actor": string,"p_input": Json }; Returns: Json
+                           },
+"phase7c_availability":
+{ Args: { "p_actor": string,"p_input": Json }; Returns: Json
+                           },
+"phase7c_command":
+{ Args: { "p_actor": string,"p_input": Json }; Returns: Json
+                           },
+"phase7c_read_doctor_profile":
+{ Args: { "p_doctor_id": string }; Returns: Json
+                           },
+"phase7c_schedule_command":
+{ Args: { "p_actor": string,"p_input": Json }; Returns: Json
+                           },
 "prepare_operator_enrollment":
 { Args: { "p_challenge_hash": string,"p_encrypted_factor": string,"p_factor_id": string,"p_invitation_hash": string,"p_portal": string }; Returns: boolean
                            },
@@ -855,6 +870,9 @@ isOneToOne: false
                            },
 "rewrap_auth_provider_state":
 { Args: { "p_native_id": string,"p_portal": string,"p_previous_sha256": string,"p_replacement": string,"p_token_hash": string }; Returns: boolean
+                           },
+"staff_enroll":
+{ Args: { "p_input": Json }; Returns: Json
                            },
 "switch_staff_context":
 { Args: { "p_access_expires_at": string,"p_encrypted_state": string,"p_grant_id": string,"p_new_native_id": string,"p_new_token_hash": string,"p_token_hash": string }; Returns: string

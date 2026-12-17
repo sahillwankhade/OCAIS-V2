@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { execFileSync } from "node:child_process";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getServerClient } from "../src";
 
@@ -35,8 +35,6 @@ const sql = (statement: string) => {
     },
   ).trim();
 };
-const hash = (value: string) =>
-  createHash("sha256").update(value).digest("hex");
 const quote = (value: string) => "'" + value.replaceAll("'", "''") + "'";
 
 type Fixture = {
@@ -50,6 +48,7 @@ type Fixture = {
 };
 
 const fixtures: Fixture[] = [];
+const platformOperators: string[] = [];
 
 async function nativeSession(email: string, password: string) {
   const client = createClient(api, anon, {
@@ -117,7 +116,9 @@ async function staffFixture(
     `insert into public.audit_logs(id,role,action,entity_type,entity_id)
      values(${quote(identityAudit)},'admin','staff_identity_verified','authentication',${quote(id)});
      insert into public.staff_identities(staff_id,verified_audit_id)
-     values(${quote(id)},${quote(identityAudit)});`,
+     values(${quote(id)},${quote(identityAudit)});
+     insert into public.auth_factors(id,portal,account_id,encrypted_secret,last_step)
+     values(gen_random_uuid(),'hospital',${quote(id)},'synthetic',0);`,
   );
   const membership = randomUUID();
   sql(
@@ -168,8 +169,41 @@ async function staffFixture(
   return fixture;
 }
 
+async function platformFixture(person = randomUUID(), delegated = true) {
+  const id = randomUUID();
+  const email = `admin-${id}@staff.ocais.invalid`;
+  const password = randomBytes(32).toString("base64url");
+  const created = await db.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    app_metadata: { ocais_reserved: "v1" },
+  });
+  expect(created.error).toBeNull();
+  const native = await nativeSession(email, password);
+  const token = randomBytes(32).toString("hex");
+  const epoch = randomUUID();
+  const mapping = randomUUID();
+  sql(
+    `insert into public.platform_operators(id,auth_user_id,password_hash,epoch)
+     values(${quote(id)},${quote(created.data.user!.id)},'synthetic-no-login',${quote(epoch)});
+     insert into public.auth_factors(id,portal,account_id,encrypted_secret,last_step)
+     values(gen_random_uuid(),'admin',${quote(id)},'synthetic',0);
+     insert into ocais_private.verified_operators(id,person_id,operator_id,ready_at)
+     values(${quote(mapping)},${quote(person)},${quote(id)},now());
+     insert into ocais_private.privileged_delegations(operator_mapping,capability)
+     select ${quote(mapping)},'staff_review' where ${delegated};
+     insert into public.app_sessions(token_hash,identity,expires_at,operator_epoch,auth_session_id,
+       last_active_at,assurance,portal,created_at)
+     values(${quote(token)},'{}'::jsonb,now()+interval '7 hours',${quote(epoch)},${quote(native)},
+       now(),'mfa','admin',now());`,
+  );
+  platformOperators.push(id);
+  return { id, person, token, mapping };
+}
+
 async function command(
-  actor: Fixture,
+  actor: Pick<Fixture, "token">,
   action: string,
   input: Record<string, unknown> = {},
 ) {
@@ -264,6 +298,16 @@ afterAll(async () => {
     sql(
       `update public.staff_accounts set disabled_at=now() where id=${quote(fixture.id)};
        delete from public.app_sessions where token_hash=${quote(fixture.token)};`,
+    );
+  for (const operator of platformOperators)
+    sql(
+      `update ocais_private.privileged_delegations set revoked_at=now()
+       where revoked_at is null and operator_mapping in
+         (select id from ocais_private.verified_operators where operator_id=${quote(operator)});
+       delete from public.app_sessions where operator_epoch=
+         (select epoch::text from public.platform_operators where id=${quote(operator)});
+       delete from auth.sessions where user_id=
+         (select auth_user_id from public.platform_operators where id=${quote(operator)});`,
     );
 });
 
@@ -674,4 +718,134 @@ describe("Phase 7C authoritative staffing", () => {
       }),
     ).toBeNull();
   });
+
+  it("requires independent platform review for a branch-specific Administrator removal", async () => {
+    const maker = await platformFixture();
+    const alias = await platformFixture(maker.person);
+    const checker = await platformFixture();
+    const unassigned = await platformFixture(undefined, false);
+    const options = {
+      hospitalId: branchA,
+      targetStaffId: reviewerA.id,
+      grantId: reviewerA.grant,
+      operation: "admin_remove",
+      reason: "Independent removal review",
+      request: randomUUID(),
+    };
+    expect(await command(adminA, "grant_revoke", options)).toBeNull();
+    expect(await command(maker, "grant_revoke", options)).toBeNull();
+    expect(await command(adminA, "protected_propose", options)).toBeNull();
+    expect(await command(unassigned, "protected_propose", options)).toBeNull();
+    expect(await command(maker, "protected_propose", { ...options, hospitalId: branchB })).toBeNull();
+    expect(await command(maker, "protected_propose", { ...options, targetStaffId: adminA.id })).toBeNull();
+
+    const proposal = await command(maker, "protected_propose", options);
+    expect(proposal).toMatchObject({ outcome: "proposed", version: 1 });
+    expect(await command(maker, "protected_propose", options)).toEqual(proposal);
+    expect(await command(maker, "protected_propose", { ...options, reason: "Changed" })).toBeNull();
+    expect(await command(maker, "protected_propose", { ...options, request: randomUUID() })).toBeNull();
+    expect((await db.from("staff_role_grants").update({ revoked_at: new Date().toISOString() })
+      .eq("id", reviewerA.grant)).error?.code).toBe("42501");
+
+    const review = {
+      hospitalId: branchA, id: proposal!.id, version: 1,
+      decision: "approve", reason: "Independent platform approval",
+    };
+    expect(await command(checker, "protected_list", { hospitalId: branchA }))
+      .toEqual(expect.arrayContaining([expect.objectContaining({ id: proposal!.id, canReview: true })]));
+    expect(await command(alias, "protected_decide", review)).toBeNull();
+    expect(await command(maker, "protected_decide", review)).toBeNull();
+    expect(await command(unassigned, "protected_decide", review)).toBeNull();
+    expect(await command(checker, "protected_decide", { ...review, version: null })).toBeNull();
+    expect(await command(checker, "protected_decide", { ...review, hospitalId: branchB })).toBeNull();
+    expect(await command(reviewerA, "list")).toMatchObject({ actor: { role: "admin" } });
+    const result = await command(checker, "protected_decide", review);
+    expect(result).toMatchObject({ outcome: "applied", action: "admin_remove", version: 2 });
+    expect(await command(reviewerA, "list")).toBeNull();
+    expect(await command(adminA, "list")).toMatchObject({ actor: { role: "admin" } });
+    expect(sql(`select count(*) from public.staff_role_grants g join public.audit_logs a on a.id=g.revocation_audit_id
+      where g.id=${quote(reviewerA.grant)} and a.user_id=${quote(checker.id)}
+      and a.metadata->>'protectedRequestId'=${quote(String(proposal!.id))}`)).toBe("1");
+  }, 30_000);
+
+  it("commits one decision and audit on concurrent shared suspension retries", async () => {
+    const target = await staffFixture(branchA, "receptionist", "suspend");
+    const maker = await platformFixture();
+    const checker = await platformFixture();
+    const alternate = await platformFixture();
+    const operation = {
+      hospitalId: branchA, targetStaffId: target.id, operation: "shared_suspend",
+      reason: "Suspend shared identity",
+    };
+    const proposal = await command(maker, "protected_propose", operation);
+    expect(proposal).toMatchObject({ outcome: "proposed" });
+    expect((await db.from("staff_identities").update({ revoked_at: new Date().toISOString() })
+      .eq("staff_id", target.id)).error?.code).toBe("42501");
+    expect((await db.rpc("deactivate_staff", { p_staff_id: target.id })).error?.code).toBe("42501");
+
+    const review = {
+      hospitalId: branchA, id: proposal!.id, version: 1, request: randomUUID(),
+      decision: "approve", reason: "Confirm shared suspension",
+    };
+    const [first, retry, conflict] = await Promise.all([
+      command(checker, "protected_decide", review),
+      command(checker, "protected_decide", review),
+      command(alternate, "protected_decide", { ...review, request: randomUUID() }),
+    ]);
+    expect(retry).toEqual(first);
+    expect([first, conflict].filter(Boolean)).toEqual([
+      expect.objectContaining({ outcome: "applied", action: "shared_suspend", version: 2 }),
+    ]);
+    expect(await command(target, "list")).toBeNull();
+    expect(sql(`select count(*) from auth.sessions n join public.staff_accounts a on a.auth_user_id=n.user_id
+      where a.id=${quote(target.id)}`)).toBe("0");
+    expect(sql(`select count(*) from ocais_private.staff_events where kind='ProtectedStaffDecided'
+      and payload->>'id'=${quote(String(proposal!.id))}`)).toBe("1");
+  }, 30_000);
+
+  it("fences the old PIN and sessions and rejects competing stale scope changes", async () => {
+    const target = await staffFixture(branchA, "receptionist", "reset");
+    const maker = await platformFixture();
+    const checker = await platformFixture();
+    const options = { hospitalId: branchA, targetStaffId: target.id, reason: "Credential incident" };
+    const reset = await command(maker, "protected_propose", { ...options, operation: "credential_reset" });
+    const suspend = await command(maker, "protected_propose", { ...options, operation: "shared_suspend" });
+    expect(reset).toMatchObject({ outcome: "proposed" });
+    expect(suspend).toMatchObject({ outcome: "proposed" });
+    const review = { hospitalId: branchA, version: 1, decision: "approve", reason: "Confirm incident" };
+    expect(await command(checker, "protected_decide", { ...review, id: reset!.id }))
+      .toMatchObject({ outcome: "applied", action: "credential_reset" });
+    expect(await command(checker, "protected_decide", { ...review, id: suspend!.id })).toBeNull();
+    expect(await command(target, "list")).toBeNull();
+    expect(sql(`select pin_hash='reset_required_phase_7c' and disabled_at is not null
+      from public.staff_accounts where id=${quote(target.id)}`)).toBe("t");
+    expect(sql(`select count(*) from public.staff_role_grants where id=${quote(target.grant)} and revoked_at is null`))
+      .toBe("1");
+  }, 30_000);
+
+  it("denies revoked proposers and durably records independent rejection", async () => {
+    const target = await staffFixture(branchA, "receptionist", "reject");
+    const retired = await platformFixture();
+    const maker = await platformFixture();
+    const checker = await platformFixture();
+    const operation = {
+      hospitalId: branchA, targetStaffId: target.id, operation: "shared_suspend",
+      reason: "Request review",
+    };
+    const prior = await command(retired, "protected_propose", operation);
+    expect(prior).toMatchObject({ outcome: "proposed" });
+    sql(`update ocais_private.privileged_delegations set revoked_at=now()
+      where operator_mapping=${quote(retired.mapping)}`);
+    const review = { hospitalId: branchA, version: 1, decision: "reject", reason: "Needs stronger evidence" };
+    expect(await command(checker, "protected_decide", { ...review, id: prior!.id })).toBeNull();
+    const proposal = await command(maker, "protected_propose", operation);
+    expect(proposal).toMatchObject({ outcome: "proposed" });
+    expect(await command(checker, "protected_decide", { ...review, id: proposal!.id }))
+      .toMatchObject({ outcome: "rejected", version: 2 });
+    expect(await command(checker, "protected_decide", { ...review, id: proposal!.id, decision: "approve" }))
+      .toBeNull();
+    expect(await command(target, "list")).toMatchObject({ actor: { role: "receptionist" } });
+    expect(sql(`select decision_reason from ocais_private.staff_protected_requests
+      where id=${quote(String(proposal!.id))}`)).toBe(review.reason);
+  }, 30_000);
 });

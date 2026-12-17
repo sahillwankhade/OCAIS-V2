@@ -587,7 +587,6 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await expect(
     doctorSession.getByRole("cell", { name: "Synthetic doctor duty", exact: true }),
   ).toBeVisible();
-  await doctorSession.close();
   expect((await post(member, { action: "status" }, hospital)).ok()).toBe(false);
   await run(page, "save", {
     profile: { ...profile, name: "Revised synthetic branch" },
@@ -605,6 +604,24 @@ test("signed branch review, private enrollment, setup and activation fences", as
   expect((await post(member, { action: "status" }, hospital)).ok()).toBe(false);
   await run(page, "reactivate");
   await run(reviewer, "decide");
+  const proposer = await browser.newPage();
+  await operator(proposer, ["staff_review"]);
+  await operator(reviewer, ["review", "staff_review"]);
+  const proposal = await staffCommand(proposer, "staff", "protected_propose", {
+    hospitalId: branch,
+    targetStaffId: doctorEnrollment.account,
+    operation: "credential_reset",
+    reason: "Synthetic credential incident",
+  }, admin);
+  const decision = {
+    action: "protected_decide", hospitalId: branch, id: proposal.id, version: proposal.version,
+    decision: "approve", reason: "Independently verified synthetic incident",
+  };
+  expect((await staffPost(proposer, decision, admin)).status()).toBe(403);
+  expect((await staffPost(reviewer, decision, admin)).status()).toBe(200);
+  expect((await staffPost(doctorSession, { action: "list" })).status()).toBe(403);
+  await doctorSession.close();
+  await proposer.close();
   sql(`update ocais_private.privileged_delegations set revoked_at=now() where operator_mapping in
     (select id from ocais_private.verified_operators where operator_id='${makerId}')`);
   expect((await post(page, { action: "read" })).ok()).toBe(false);

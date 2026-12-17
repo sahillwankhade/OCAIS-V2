@@ -138,14 +138,59 @@ create table ocais_private.staff_protected_requests (
   target_grant_id uuid references public.staff_role_grants(id) on delete restrict,
   action text not null check (action in ('credential_reset','shared_suspend','admin_remove')),
   reason text not null check (length(btrim(reason)) between 1 and 300),
-  maker_text text not null,
-  checker_text text,
+  target_version bytea not null,
+  maker_proof uuid[] not null check (cardinality(maker_proof)=4),
+  checker_proof uuid[] check (cardinality(checker_proof)=4),
+  decision_reason text check (length(btrim(decision_reason)) between 1 and 300),
   state text not null default 'proposed' check (state in ('proposed','applied','rejected')),
   version integer not null default 1,
   request_id uuid not null,
+  decision_request_id uuid,
   created_at timestamptz not null default clock_timestamp(),
-  decided_at timestamptz
+  decided_at timestamptz,
+  check ((target_grant_id is not null)=(action='admin_remove')),
+  check (checker_proof is null or
+    (maker_proof[1]<>checker_proof[1] and maker_proof[4]<>checker_proof[4])),
+  check ((state='proposed' and num_nonnulls(checker_proof,decision_reason,decision_request_id,decided_at)=0)
+    or (state<>'proposed' and num_nonnulls(checker_proof,decision_reason,decision_request_id,decided_at)=4))
 );
+create index staff_protected_requests_scope
+  on ocais_private.staff_protected_requests(hospital_id,created_at desc);
+
+-- Governed functions run as their owner. Legacy Data API writes cannot stand in for a decision.
+create function ocais_private.guard_protected_staff_write()
+returns trigger language plpgsql set search_path='' as $$
+begin
+  if current_user not in ('anon','authenticated','service_role') then return new; end if;
+  if tg_table_name='staff_accounts' then
+    if row(new.disabled_at,new.deleted_at,new.role,new.hospital_id)
+         is distinct from row(old.disabled_at,old.deleted_at,old.role,old.hospital_id)
+      and ('admin' in (old.role,new.role) or exists(select from public.staff_identities i where i.staff_id=old.id))
+      then raise insufficient_privilege using message='Staff scope requires a governed transition'; end if;
+  elsif tg_table_name='staff_identities' then
+    if new.revoked_at is distinct from old.revoked_at then
+      raise insufficient_privilege using message='Staff identity requires a governed transition';
+    end if;
+  elsif tg_table_name='staff_memberships' then
+    if row(new.revoked_at,new.approval_audit_id) is distinct from row(old.revoked_at,old.approval_audit_id)
+      and exists(select from public.staff_role_grants g where g.membership_id=old.id
+        and g.role='admin' and g.revoked_at is null)
+      then raise insufficient_privilege using message='Administrator scope requires a governed transition'; end if;
+  elsif old.role='admin' and row(new.revoked_at,new.approval_audit_id,new.revocation_audit_id)
+      is distinct from row(old.revoked_at,old.approval_audit_id,old.revocation_audit_id) then
+    raise insufficient_privilege using message='Administrator grant requires a governed transition';
+  end if;
+  return new;
+end $$;
+revoke all on function ocais_private.guard_protected_staff_write() from public,anon,authenticated,service_role;
+create trigger guard_protected_staff_write before update on public.staff_accounts
+  for each row execute function ocais_private.guard_protected_staff_write();
+create trigger guard_protected_staff_write before update on public.staff_identities
+  for each row execute function ocais_private.guard_protected_staff_write();
+create trigger guard_protected_staff_write before update on public.staff_memberships
+  for each row execute function ocais_private.guard_protected_staff_write();
+create trigger guard_protected_staff_write before update on public.staff_role_grants
+  for each row execute function ocais_private.guard_protected_staff_write();
 
 create table ocais_private.staff_streams (
   hospital_id uuid primary key references public.hospitals(id) on delete restrict,
@@ -228,7 +273,11 @@ begin
   where r.branch=new.hospital_id order by r.revision desc limit 1;
   if account.id is null then return new; end if;
   insert into ocais_private.staff_profiles(staff_id,full_name,official_email,mobile,updated_by)
-  values(account.id,account.full_name,lower(coalesce(account.email,branch_profile->>'email')),
+  values(account.id,account.full_name,lower(coalesce(
+      account.email,
+      branch_profile->>'email',
+      (select u.email from auth.users u where u.id=account.auth_user_id),
+      'staff-'||account.id::text||'@ocais.invalid')),
     nullif(branch_profile->>'mobile',''),'membership:'||new.id::text)
   on conflict(staff_id) do nothing;
   insert into ocais_private.staff_employment_history(
@@ -459,6 +508,30 @@ end $$;
 revoke all on function ocais_private.phase7c_apply_grant(uuid,uuid)
   from public,anon,authenticated,service_role;
 
+-- Capture the verified anchor and its full scope without persisting credential material.
+create function ocais_private.phase7c_protected_target_version(p_staff uuid)
+returns bytea language sql stable set search_path='' as $$
+  select extensions.digest(jsonb_build_array(a.auth_user_id,a.credential_version,a.hospital_id,
+    a.role,i.scope_version,f.id,f.encrypted_secret,b.person,b.verification_ref,v.person_id,v.version,
+    (select jsonb_agg(jsonb_build_array(m.id,m.scope_version) order by m.id)
+      from public.staff_memberships m where m.staff_id=a.id),
+    (select jsonb_agg(jsonb_build_array(g.id,g.scope_version) order by g.id)
+      from public.staff_role_grants g join public.staff_memberships m on m.id=g.membership_id
+      where m.staff_id=a.id))::text,'sha256')
+  from public.staff_accounts a
+  join public.staff_identities i on i.staff_id=a.id and i.revoked_at is null
+  join auth.users u on u.id=a.auth_user_id and u.deleted_at is null and u.banned_until is null
+    and not u.is_anonymous and u.raw_app_meta_data->>'ocais_reserved'='v1'
+    and u.email='hospital-'||a.id||'@staff.ocais.invalid'
+  join public.auth_factors f on f.account_id=a.id and f.portal='hospital'
+  left join ocais_private.branch_people b on b.staff_id=a.id
+  left join ocais_private.verified_operators v on v.staff_id=a.id
+  where a.id=p_staff and a.disabled_at is null and a.deleted_at is null
+    and (b.person is null or b.revoked_at is null)
+$$;
+revoke all on function ocais_private.phase7c_protected_target_version(uuid)
+  from public,anon,authenticated,service_role;
+
 create function public.phase7c_command(p_actor text,p_input jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
 #variable_conflict use_variable
@@ -480,13 +553,23 @@ declare
   invite ocais_private.staff_invites;
   protected ocais_private.staff_protected_requests;
   target public.staff_accounts;
+  target_version bytea;
+  protected_action text := p_input->>'operation';
+  actor_proof uuid[];
+  audit_id uuid;
   normalized text;
   department_id uuid;
   professional jsonb;
   verification_version integer;
 begin
   if p_actor is null or op is null or jsonb_typeof(p_input)<>'object' then return null; end if;
-  ctx:=ocais_private.phase7c_context(p_actor,op not in ('list','read'));
+  if op in ('protected_propose','protected_decide') then
+    perform ocais_private.lock_administrator_guard();
+    actor_proof:=ocais_private.privileged_actor(
+      ocais_private.privileged_native_session(p_actor),null,'staff_review',true);
+    if not ocais_private.branch_proof(actor_proof,'staff_review') then return null; end if;
+  end if;
+  ctx:=ocais_private.phase7c_context(p_actor,op not in ('list','read','protected_list'));
   if ctx is null then return null; end if;
   actor_key:=ctx->>'key';
   hospital:=nullif(ctx->>'hospitalId','')::uuid;
@@ -556,6 +639,17 @@ begin
       );
     end if;
     return jsonb_build_object('asOf',clock_timestamp(),'actor',ctx);
+  end if;
+  if op='protected_list' then
+    if ctx->>'kind'<>'platform' or hospital is not null then return null; end if;
+    return coalesce((select jsonb_agg(jsonb_build_object(
+      'id',r.id,'operation',r.action,'targetStaffId',r.target_staff_id,'grantId',r.target_grant_id,
+      'state',r.state,'version',r.version,'reason',r.reason,'decisionReason',r.decision_reason,
+      'proposedAt',r.created_at,'decidedAt',r.decided_at,'canReview',r.state='proposed'
+        and r.maker_proof[1]::text<>ctx->>'personId' and r.maker_proof[4]::text<>ctx->>'actorId')
+      order by r.created_at desc)
+      from (select * from ocais_private.staff_protected_requests
+        where hospital_id=(p_input->>'hospitalId')::uuid order by created_at desc limit 100) r),'[]'::jsonb);
   end if;
   if req is null then return null; end if;
   perform pg_advisory_xact_lock(hashtextextended(actor_key||':'||req::text,7487));
@@ -701,18 +795,17 @@ begin
     where g.id=(p_input->>'grantId')::uuid for update;
     if not found or grant_row.revoked_at is not null or nullif(btrim(p_input->>'reason'),'') is null
       then return null; end if;
-    if grant_row.role='admin' then
-      if ctx->>'kind'<>'platform' then return null; end if;
+    if grant_row.role='admin' then return null;
     elsif ctx->>'kind'<>'staff' or ctx->>'role'<>'admin'
       or ctx->>'hospitalId'<>grant_row.hospital_id::text then return null;
     end if;
     insert into public.audit_logs(id,hospital_id,user_id,role,action,entity_type,entity_id,request_id,metadata)
     values(gen_random_uuid(),grant_row.hospital_id,(ctx->>'actorId')::uuid,ctx->>'role',
-      'staff_role_revoked','authentication',grant_row.id,req,jsonb_build_object('reason',btrim(p_input->>'reason')));
+      'staff_role_revoked','authentication',grant_row.id,req,jsonb_build_object('reason',btrim(p_input->>'reason')))
+    returning id into audit_id;
     update public.staff_role_grants
     set revoked_at=clock_timestamp(),
-      revocation_audit_id=(select id from public.audit_logs where entity_id=grant_row.id
-        and action='staff_role_revoked' order by created_at desc limit 1)
+      revocation_audit_id=audit_id
     where id=grant_row.id returning * into grant_row;
     result:=jsonb_build_object('outcome','revoked','grantId',grant_row.id);
     perform ocais_private.phase7c_emit(grant_row.hospital_id,actor_key,req,'GrantRevoked',result);
@@ -749,41 +842,95 @@ begin
     result:=jsonb_build_object('outcome',p_input->>'state','doctorId',grant_row.doctor_id,
       'version',verification_version);
     perform ocais_private.phase7c_emit(hospital,actor_key,req,'ProfessionalVerified',result);
-  elsif op='protected_decide' then
-    if ctx->>'kind'<>'platform' then return null; end if;
-    select * into target from public.staff_accounts
-    where id=(p_input->>'targetStaffId')::uuid for update;
-    if not found or nullif(btrim(p_input->>'reason'),'') is null
-      or p_input->>'action' not in ('credential_reset','shared_suspend','admin_remove') then return null; end if;
-    if p_input->>'action'='admin_remove' then
-      select * into grant_row from public.staff_role_grants
-      where id=(p_input->>'grantId')::uuid and role='admin' and revoked_at is null for update;
-      if not found then return null; end if;
-      insert into public.audit_logs(hospital_id,user_id,role,action,entity_type,entity_id,request_id,metadata)
-      values(grant_row.hospital_id,(ctx->>'actorId')::uuid,'superadmin','staff_role_revoked',
-        'authentication',grant_row.id,req,jsonb_build_object('reason',btrim(p_input->>'reason')));
-      update public.staff_role_grants set revoked_at=clock_timestamp(),
-        revocation_audit_id=(select id from public.audit_logs where entity_id=grant_row.id
-          and action='staff_role_revoked' order by created_at desc limit 1)
-      where id=grant_row.id returning * into grant_row;
-    elsif p_input->>'action'='credential_reset' then
-      perform public.invalidate_operator_sessions(target.id,'hospital',false);
-      update public.staff_accounts set credential_version=gen_random_uuid() where id=target.id;
-    else
-      update public.staff_identities set revoked_at=clock_timestamp()
-      where staff_id=target.id and revoked_at is null;
-      update public.staff_memberships set revoked_at=clock_timestamp()
-      where staff_id=target.id and revoked_at is null;
-      update public.staff_accounts set disabled_at=clock_timestamp() where id=target.id;
+  elsif op in ('protected_propose','protected_decide') then
+    if ctx->>'kind'<>'platform' or ctx->>'actorId' is distinct from actor_proof[4]::text then return null; end if;
+    hospital:=(p_input->>'hospitalId')::uuid;
+    normalized:=btrim(p_input->>'reason');
+    if hospital is null or coalesce(length(normalized),0) not between 1 and 300 then return null; end if;
+    perform 1 from public.hospitals h where h.id=hospital and h.deleted_at is null for share;
+    if not found then return null; end if;
+    if op='protected_decide' then
+      if coalesce(p_input->>'decision','') not in ('approve','reject') then return null; end if;
+      select * into protected from ocais_private.staff_protected_requests
+      where id=(p_input->>'id')::uuid and hospital_id=hospital and state='proposed' for update;
+      if not found or protected.version is distinct from (p_input->>'version')::integer
+        or protected.created_at<=clock_timestamp()-interval '72 hours'
+        or protected.maker_proof[1]=actor_proof[1] or protected.maker_proof[4]=actor_proof[4]
+        or not ocais_private.branch_proof(protected.maker_proof,'staff_review') then return null; end if;
+      protected_action:=protected.action;
     end if;
-    insert into ocais_private.staff_protected_requests(
-      hospital_id,target_staff_id,target_grant_id,action,reason,maker_text,checker_text,
-      state,request_id,decided_at
-    ) values(target.hospital_id,target.id,case when p_input->>'action'='admin_remove' then grant_row.id end,
-      p_input->>'action',btrim(p_input->>'reason'),'platform:request','platform:'||(ctx->>'actorId'),
-      'applied',req,clock_timestamp());
-    result:=jsonb_build_object('outcome','applied','action',p_input->>'action','staffId',target.id);
-    perform ocais_private.phase7c_emit(target.hospital_id,actor_key,req,'ProtectedStaffAction',result);
+    if coalesce(protected_action,'') not in ('credential_reset','shared_suspend','admin_remove') then return null; end if;
+    select * into target from public.staff_accounts a
+    where a.id=case when op='protected_propose' then (p_input->>'targetStaffId')::uuid
+      else protected.target_staff_id end
+      and a.disabled_at is null and a.deleted_at is null for update;
+    if not found or exists(select from ocais_private.branch_people b
+        where b.staff_id=target.id and b.person=any(array[actor_proof[1],protected.maker_proof[1]]))
+      or exists(select from ocais_private.verified_operators v
+        where v.staff_id=target.id and v.person_id=any(array[actor_proof[1],protected.maker_proof[1]]))
+      then return null; end if;
+    perform 1 from auth.users u where u.id=target.auth_user_id for share;
+    if not found then return null; end if;
+    target_version:=ocais_private.phase7c_protected_target_version(target.id);
+    if target_version is null then return null; end if;
+    if protected_action='admin_remove' then
+      select g.* into grant_row from public.staff_role_grants g
+      join public.staff_memberships m on m.id=g.membership_id and m.hospital_id=g.hospital_id
+      where g.id=case when op='protected_propose' then (p_input->>'grantId')::uuid
+          else protected.target_grant_id end
+        and g.role='admin' and g.revoked_at is null and g.approval_audit_id is not null
+        and g.hospital_id=hospital and m.staff_id=target.id and m.revoked_at is null
+        and m.approval_audit_id is not null for update of g,m;
+      if not found then return null; end if;
+    elsif hospital<>target.hospital_id or p_input->>'grantId' is not null
+      or (protected_action='credential_reset' and target.pin_hash='reset_required_phase_7c') then return null;
+    end if;
+    if op='protected_propose' then
+      if exists(select from ocais_private.staff_protected_requests r
+        where r.target_staff_id=target.id and r.hospital_id=hospital and r.action=protected_action
+          and r.target_grant_id is not distinct from grant_row.id and r.state='proposed'
+          and r.target_version=target_version and r.created_at>clock_timestamp()-interval '72 hours'
+          and ocais_private.branch_proof(r.maker_proof,'staff_review')) then return null; end if;
+      insert into ocais_private.staff_protected_requests(
+        hospital_id,target_staff_id,target_grant_id,action,reason,target_version,maker_proof,request_id
+      ) values(hospital,target.id,grant_row.id,protected_action,normalized,target_version,actor_proof,req)
+      returning * into protected;
+      result:=jsonb_build_object('outcome','proposed','id',protected.id,'version',protected.version,'action',protected.action);
+      perform ocais_private.phase7c_emit(hospital,actor_key,req,'ProtectedStaffProposed',result);
+    else
+      if protected.target_version is distinct from target_version then return null; end if;
+      if p_input->>'decision'='approve' then
+        if protected_action='admin_remove' then
+          insert into public.audit_logs(hospital_id,user_id,role,action,entity_type,entity_id,request_id,metadata)
+          values(hospital,actor_proof[4],'superadmin','staff_role_revoked','authentication',grant_row.id,req,
+            jsonb_build_object('protectedRequestId',protected.id)) returning id into audit_id;
+          update public.staff_role_grants set revoked_at=clock_timestamp(),revocation_audit_id=audit_id
+          where id=grant_row.id;
+        else
+          if not ocais_private.invalidate_operator_sessions(target.id,'hospital',false) then
+            raise exception 'Unable to fence staff credential';
+          end if;
+          if protected_action='credential_reset' then
+            update public.staff_accounts
+            set pin_hash='reset_required_phase_7c',disabled_at=clock_timestamp() where id=target.id;
+          else
+            update public.staff_identities set revoked_at=clock_timestamp()
+            where staff_id=target.id and revoked_at is null;
+            update public.staff_memberships set revoked_at=clock_timestamp()
+            where staff_id=target.id and revoked_at is null;
+            update public.staff_accounts set disabled_at=clock_timestamp() where id=target.id;
+          end if;
+        end if;
+      end if;
+      update ocais_private.staff_protected_requests
+      set state=case when p_input->>'decision'='approve' then 'applied' else 'rejected' end,
+        checker_proof=actor_proof,decision_reason=normalized,decision_request_id=req,
+        version=version+1,decided_at=clock_timestamp()
+      where id=protected.id returning * into protected;
+      result:=jsonb_build_object('outcome',protected.state,'id',protected.id,
+        'version',protected.version,'action',protected.action);
+      perform ocais_private.phase7c_emit(hospital,actor_key,req,'ProtectedStaffDecided',result);
+    end if;
   elsif op='identity_conflict_create' then
     if ctx->>'kind'<>'staff' or ctx->>'role'<>'admin'
       or (p_input->>'evidence') !~ '^[a-f0-9]{64}$' then return null; end if;
