@@ -654,6 +654,12 @@ isOneToOne: false
 "begin_scoped_staff_challenge":
 { Args: { "p_credential_version": string,"p_grant_id": string,"p_hash": string,"p_staff_id": string }; Returns: boolean
                            },
+"branch_command":
+{ Args: { "p_actor": string,"p_input": Json }; Returns: Json
+                           },
+"branch_enroll":
+{ Args: { "p_input": Json }; Returns: Json
+                           },
 "claim_walk_in":
 { Args: { "p_age": number,"p_doctor_id": string,"p_full_name": string,"p_gender": Database["public"]['Enums']["gender_type"],"p_hospital_id": string,"p_notes"?: string,"p_phone": string }; Returns: {
               "appointment_id": string,"patient_id": string,"receipt": string,"token_number": number
