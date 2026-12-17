@@ -87,6 +87,7 @@ create table ocais_private.staff_invites (
   issuer_kind text,
   issuer_id uuid,
   consumed_at timestamptz,
+  enrollment_request uuid,
   foreign key (request_id, hospital_id)
     references ocais_private.staff_grant_requests(id, hospital_id)
 );
@@ -216,6 +217,36 @@ revoke all on ocais_private.staff_employment_history from public,anon,authentica
 create policy phase7c_private_deny on ocais_private.staff_employment_history
   as restrictive for all to anon,authenticated using(false) with check(false);
 
+create function ocais_private.seed_staff_profile_history()
+returns trigger language plpgsql security definer set search_path='' as $$
+declare
+  account public.staff_accounts;
+  branch_profile jsonb;
+begin
+  select * into account from public.staff_accounts where id=new.staff_id;
+  select r.profile into branch_profile from ocais_private.branch_revisions r
+  where r.branch=new.hospital_id order by r.revision desc limit 1;
+  if account.id is null then return new; end if;
+  insert into ocais_private.staff_profiles(staff_id,full_name,official_email,mobile,updated_by)
+  values(account.id,account.full_name,lower(coalesce(account.email,branch_profile->>'email')),
+    nullif(branch_profile->>'mobile',''),'membership:'||new.id::text)
+  on conflict(staff_id) do nothing;
+  insert into ocais_private.staff_employment_history(
+    hospital_id,membership_id,designation,engagement_type,joining_date,version,created_by
+  ) values(
+    new.hospital_id,new.id,coalesce(branch_profile->>'adminDesignation',account.role::text),
+    case lower(coalesce(branch_profile->>'employment','permanent'))
+      when 'owner' then 'owner' when 'visiting' then 'visiting' when 'consultant' then 'consultant'
+      when 'contract' then 'contract' when 'temporary' then 'temporary' else 'permanent' end,
+    coalesce(nullif(branch_profile->>'joining','')::date,current_date),1,'membership:'||new.id::text
+  ) on conflict do nothing;
+  return new;
+end $$;
+revoke all on function ocais_private.seed_staff_profile_history()
+  from public,anon,authenticated,service_role;
+create trigger seed_staff_profile_history after insert on public.staff_memberships
+  for each row execute function ocais_private.seed_staff_profile_history();
+
 create function ocais_private.phase7c_context(p_actor text, p_write boolean)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare
@@ -337,14 +368,15 @@ begin
   where id=p_request_id and state='approved' for update;
   if not found then return null; end if;
   select * into person from ocais_private.branch_people
-  where person=r.person_id and revoked_at is null for update;
+  where branch_people.person=r.person_id and revoked_at is null for update;
   select * into account from public.staff_accounts
   where id=person.staff_id and hospital_id=r.hospital_id and disabled_at is null and deleted_at is null
   for update;
   if person.staff_id is null or account.id is null then return null; end if;
   if exists(select from public.staff_role_grants
-    join public.staff_memberships m on m.id=membership_id
-    where m.staff_id=account.id and m.hospital_id=r.hospital_id and role=r.role and revoked_at is null)
+    join public.staff_memberships m on m.id=staff_role_grants.membership_id
+    where m.staff_id=account.id and m.hospital_id=r.hospital_id
+      and staff_role_grants.role=r.role and staff_role_grants.revoked_at is null)
     then return null; end if;
 
   select id into membership from public.staff_memberships
@@ -373,7 +405,7 @@ begin
     shift_reference,counter_reference,version,effective_from,created_by
   ) values(
     r.hospital_id,membership,department,
-    case when r.role='doctor' then r.employment->>'professionalTitle'||' · '||r.employment->>'primarySpecialty'
+    case when r.role='doctor' then (r.employment->>'professionalTitle')||' · '||(r.employment->>'primarySpecialty')
       else r.employment->>'designation' end,
     r.employment->>'engagementType',(r.employment->>'joiningDate')::date,
     nullif(r.employment->>'endDate','')::date,r.employment->>'shift',r.employment->>'counter',
@@ -472,8 +504,55 @@ begin
           coalesce((select jsonb_agg(to_jsonb(p)) from ocais_private.staff_policy_versions p
             where hospital_id=hospital),'[]'::jsonb)
           else '[]'::jsonb end,
+        'staff',coalesce((select jsonb_agg(jsonb_build_object(
+            'membershipId',m.id,'staffId',a.id,'employeeId',m.employee_id,
+            'fullName',sp.full_name,'officialEmail',sp.official_email,
+            'active',m.revoked_at is null and a.disabled_at is null,
+            'roles',coalesce((select jsonb_agg(jsonb_build_object(
+              'grantId',g.id,'role',g.role,'doctorId',g.doctor_id,'active',g.revoked_at is null)
+              order by g.role) from public.staff_role_grants g where g.membership_id=m.id),'[]'::jsonb))
+          order by sp.full_name)
+          from public.staff_memberships m
+          join public.staff_accounts a on a.id=m.staff_id
+          join ocais_private.staff_profiles sp on sp.staff_id=a.id
+          where m.hospital_id=hospital
+            and (ctx->>'role'='admin' or m.staff_id=(ctx->>'actorId')::uuid)),'[]'::jsonb),
+        'requests',case when ctx->>'role'='admin' then
+          coalesce((select jsonb_agg(jsonb_build_object(
+            'id',r.id,'role',r.role,'state',r.state,'version',r.version,
+            'fullName',bp.full_name,'officialEmail',bp.email,
+            'appliedGrantId',r.applied_grant_id,'doctorId',r.doctor_id)
+            order by r.created_at desc)
+            from ocais_private.staff_grant_requests r
+            join ocais_private.branch_people bp on bp.person=r.person_id
+            where r.hospital_id=hospital and r.state in ('proposed','approved')),'[]'::jsonb)
+          else '[]'::jsonb end,
+        'assignments',coalesce((select jsonb_agg(jsonb_build_object(
+            'id',sa.id,'grantId',sa.grant_id,'role',sa.role,'title',sa.title,'active',sa.active,
+            'doctorId',g.doctor_id,
+            'periods',coalesce((select jsonb_agg(jsonb_build_object(
+              'id',p.id,'weekdays',p.weekdays,'startsAt',p.starts_at,'endsAt',p.ends_at,
+              'effectiveFrom',p.effective_from,'effectiveTo',p.effective_to,
+              'cabinReference',p.cabin_reference,'breaks',p.breaks)
+              order by p.created_at) from ocais_private.staff_schedule_periods p
+              where p.assignment_id=sa.id and p.active),'[]'::jsonb))
+          order by sa.role,sa.created_at)
+          from ocais_private.staff_assignments sa
+          join public.staff_role_grants g on g.id=sa.grant_id
+          where sa.hospital_id=hospital and sa.active
+            and (ctx->>'role'='admin' or g.membership_id in
+              (select id from public.staff_memberships where staff_id=(ctx->>'actorId')::uuid))
+          ),'[]'::jsonb),
         'leave',coalesce((select jsonb_agg(to_jsonb(l)) from ocais_private.staff_leave_requests l
-          where hospital_id=hospital and ((ctx->>'role'='admin') or l.staff_id=(ctx->>'actorId')::uuid)),'[]'::jsonb)
+          where hospital_id=hospital and ((ctx->>'role'='admin') or l.staff_id=(ctx->>'actorId')::uuid)),'[]'::jsonb),
+        'attendance',coalesce((select jsonb_agg(jsonb_build_object(
+            'id',ar.id,'staffId',ar.staff_id,'assignmentId',ar.assignment_id,'workDate',ar.work_date,
+            'status',ar.status,'source',ar.source,'verifiedAt',ar.verified_at,
+            'correctionOf',ar.correction_of)
+          order by ar.work_date desc,ar.created_at desc)
+          from ocais_private.staff_attendance_records ar
+          where ar.hospital_id=hospital and ar.superseded_at is null
+            and ((ctx->>'role'='admin') or ar.staff_id=(ctx->>'actorId')::uuid)),'[]'::jsonb)
       );
     end if;
     return jsonb_build_object('asOf',clock_timestamp(),'actor',ctx);
@@ -528,7 +607,16 @@ begin
     if ctx->>'kind'<>'staff' or ctx->>'role'<>'admin' then return null; end if;
     select * into person from ocais_private.branch_people
     where email=lower(btrim(p_input->>'email')) and revoked_at is null for update;
-    if not found then return null; end if;
+    if not found then
+      if nullif(btrim(p_input->>'fullName'),'') is null
+        or (p_input->>'verificationEvidence') !~ '^[a-f0-9]{64}$' then return null; end if;
+      insert into ocais_private.branch_people(person,email,full_name,verification_ref)
+      values(gen_random_uuid(),lower(btrim(p_input->>'email')),btrim(p_input->>'fullName'),gen_random_uuid())
+      returning * into person;
+      insert into public.audit_logs(hospital_id,user_id,role,action,entity_type,entity_id,request_id,metadata)
+      values(hospital,(ctx->>'actorId')::uuid,'admin','staff_identity_evidence_recorded',
+        'staff_identity',person.person,req,jsonb_build_object('evidenceDigest',p_input->>'verificationEvidence'));
+    end if;
     if exists(select from ocais_private.staff_profiles
       where official_email=person.email and staff_id is distinct from person.staff_id) then
       insert into ocais_private.staff_identity_conflicts(
@@ -575,7 +663,7 @@ begin
     where id=request_row.id returning * into request_row;
     if request_row.state='approved' then
       select * into person from ocais_private.branch_people
-      where person=request_row.person_id and revoked_at is null;
+      where branch_people.person=request_row.person_id and revoked_at is null;
       if not found then return null; end if;
       insert into ocais_private.staff_invites(request_id,hospital_id,account_id)
       values(request_row.id,request_row.hospital_id,
@@ -605,7 +693,8 @@ begin
       issuer_kind=ctx->>'kind',issuer_id=(ctx->>'actorId')::uuid
     where request_id=request_row.id and state in ('approved','issued','prepared') returning * into invite;
     if not found then return null; end if;
-    result:=jsonb_build_object('outcome','issued','id',request_row.id,'expiresAt',invite.expires_at);
+    result:=jsonb_build_object('outcome','issued','id',request_row.id,'expiresAt',invite.expires_at,
+      'invitationDigest',invite.invitation_hash);
     perform ocais_private.phase7c_emit(request_row.hospital_id,actor_key,req,'StaffInvited',result);
   elsif op='grant_revoke' then
     select g.* into grant_row from public.staff_role_grants g
@@ -747,7 +836,15 @@ declare
   applied jsonb;
   result jsonb;
 begin
-  if op not in ('prepare','challenge','finish') or req is null then return null; end if;
+  if op not in ('prepare','challenge','finish','recover') or req is null then return null; end if;
+  if op='recover' then
+    select * into invite from ocais_private.staff_invites
+    where enrollment_hash=p_input->>'enrollment' and state='consumed' for share;
+    if found then
+      return jsonb_build_object('account',invite.account_id,'hospital',invite.hospital_id);
+    end if;
+    return null;
+  end if;
   if op='prepare' then
     select * into invite from ocais_private.staff_invites
     where invitation_hash=p_input->>'invitation' and state='issued' for update;
@@ -760,7 +857,7 @@ begin
   select * into r from ocais_private.staff_grant_requests
   where id=invite.request_id and hospital_id=invite.hospital_id and state='approved' for update;
   select * into person from ocais_private.branch_people
-  where person=r.person_id and revoked_at is null for update;
+  where branch_people.person=r.person_id and revoked_at is null for update;
   if r.id is null or person.person is null
     or not ocais_private.branch_complete((select profile from ocais_private.branch_revisions
       where branch=r.hospital_id order by revision desc limit 1)) then return null; end if;
@@ -774,7 +871,7 @@ begin
     set state='prepared',invitation_hash=null,enrollment_hash=p_input->>'enrollment',
       factor_id=(p_input->>'factor')::uuid,encrypted_secret=p_input->>'envelope',
       pin_digest=p_input->>'pin',expires_at=least(expires_at,clock_timestamp()+interval '5 minutes'),
-      request_id=req
+      enrollment_request=req
     where request_id=invite.request_id returning * into invite;
     return jsonb_build_object('prepared',true,'request',invite.request_id);
   elsif op='challenge' then
@@ -820,13 +917,14 @@ begin
     nullif(p_input->'profile'->>'photoReference',''),p_input->'profile'->>'preferredLanguage',
     p_input->'profile'->>'theme','enrollment:'||req
   );
-  update ocais_private.branch_people set staff_id=invite.account_id where person=person.person;
+  update ocais_private.branch_people set staff_id=invite.account_id
+  where branch_people.person=person.person;
   insert into ocais_private.verified_operators(staff_id,person_id,ready_at)
   values(invite.account_id,person.person,clock_timestamp());
   applied:=ocais_private.phase7c_apply_grant(r.id,req);
   if applied is null then raise exception 'Staff grant could not be applied'; end if;
   update ocais_private.staff_invites
-  set state='consumed',consumed_at=clock_timestamp(),enrollment_hash=null,
+  set state='consumed',consumed_at=clock_timestamp(),
     encrypted_secret=null,pin_digest=null
   where request_id=invite.request_id;
   result:=jsonb_build_object('account',invite.account_id,'hospital',invite.hospital_id,

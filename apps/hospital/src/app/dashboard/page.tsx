@@ -16,7 +16,12 @@ export default function Dashboard() {
       <PortalDashboard
         portal="hospital"
         hospitalContent={({ role, hospitalName }, switcher) => (
-          <Workspace role={role} hospital={hospitalName} controls={switcher} />
+          <Workspace
+            role={role}
+            hospital={hospitalName}
+            controls={switcher}
+            authority
+          />
         )}
       />
     </div>

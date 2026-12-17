@@ -10,7 +10,8 @@ export function fixtureLiteral(value: string) {
 
 function syntheticSqlCommand(api: string, sql: string) {
   const container = process.env.OCAIS_TEST_PSQL_CONTAINER;
-  const localFixture = (api === 'http://127.0.0.1:54321' && container === 'supabase_db_ocais7baf2b404')
+  const localFixture = (api === 'http://127.0.0.1:54321' && container === 'supabase_db_OCAIS-V2')
+    || (api === 'http://127.0.0.1:54321' && container === 'supabase_db_ocais7baf2b404')
     || (api === 'http://127.0.0.1:57321' && container === 'supabase_db_ocais-phase5c2-proof-17af2c3d')
     || (api === 'http://127.0.0.1:59321' && container === 'supabase_db_ocais-phase5d5-proof-7e48b0c')
     || (api === 'http://127.0.0.1:59421' && container === 'supabase_db_ocais-phase5d5-final-7e48b0c')

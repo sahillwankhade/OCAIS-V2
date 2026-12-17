@@ -8,6 +8,7 @@ import {
   useAuthLanguage,
   type AuthLanguage,
 } from "@ocaise/apps-shared/auth-localization";
+import { HospitalAuthority } from "./hospital-authority";
 
 const headings = {
   admin: "Hospital administration",
@@ -95,12 +96,14 @@ export function Workspace({
   controls,
   children,
   showCollections = false,
+  authority = false,
 }: {
   role: Role;
   hospital: string;
   controls: ReactNode;
   children?: ReactNode | ((page: string) => ReactNode);
   showCollections?: boolean;
+  authority?: boolean;
 }) {
   const { language, t } = useAuthLanguage(),
     say = words(language);
@@ -124,6 +127,7 @@ export function Workspace({
     typeof children === "function";
   const current =
     items.find((i) => i.href === (arrival ? "#visits" : hash)) ?? items[0];
+  const pageKey = arrival ? "arrival" : current.href.slice(1);
   const overview = current === items[0];
   useEffect(() => {
     const change = () => {
@@ -206,8 +210,10 @@ export function Workspace({
               ? t(headings[role])
               : current.label}
         </h1>
-        {typeof children === "function" ? (
-          children(arrival ? "arrival" : current.href.slice(1))
+        {authority ? (
+          <HospitalAuthority role={role} page={pageKey} />
+        ) : typeof children === "function" ? (
+          children(pageKey)
         ) : overview && children ? (
           children
         ) : (

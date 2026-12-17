@@ -46,7 +46,7 @@ async function operator(page: Page, roles: string[]) {
   );
   sql(`insert into ocais_private.verified_operators(operator_id,person_id,ready_at) values ('${id}',gen_random_uuid(),now());
     insert into ocais_private.privileged_delegations(operator_mapping,capability)
-    select id,unnest(array[${roles.map((role) => "'branch_" + role + "'").join(",")}]) from ocais_private.verified_operators where operator_id='${id}'`);
+    select id,unnest(array[${roles.map((role) => "'" + (role.startsWith("branch_") || role === "staff_review" ? role : "branch_" + role) + "'").join(",")}]) from ocais_private.verified_operators where operator_id='${id}'`);
   await page.goto(admin + "/login");
   await page.getByLabel("Administrator account ID").fill(id);
   await page.getByLabel("Password", { exact: true }).fill(password);
@@ -103,13 +103,135 @@ test("signed branch review, private enrollment, setup and activation fences", as
     values(gen_random_uuid(),'${email}','Test Admin',gen_random_uuid())`);
   const [makerId] = await Promise.all([
     operator(page, ["request", "issue", "review"]),
-    operator(reviewer, ["review"]),
+    operator(reviewer, ["review", "staff_review"]),
   ]);
   const post = (p: Page, body: object, origin = admin) =>
     p.request.post(origin + "/api/branch", {
       headers: { origin, "x-ocais-request": "1" },
       data: { request: randomUUID(), branch, ...body },
     });
+  const staffPost = (p: Page, body: object, origin = hospital) =>
+    p.request.post(origin + "/api/staff", {
+      headers: { origin, "x-ocais-request": "1" },
+      data: { request: randomUUID(), ...body },
+    });
+  async function staffCommand(
+    p: Page,
+    contract: "staff" | "schedule" | "attendance",
+    action: string,
+    extra: object = {},
+    origin = hospital,
+  ) {
+    const response = await staffPost(
+      p,
+      { contract, action, ...extra },
+      origin,
+    );
+    expect(response.status(), action).toBe(200);
+    return response.json();
+  }
+  async function staffEnrollment(
+    invitation: string,
+    pin: string,
+    pageToUse: Page,
+  ) {
+    await pageToUse.goto(hospital + "/enroll?kind=staff");
+    await pageToUse.getByLabel("Invitation").fill(invitation);
+    await pageToUse.getByLabel("New PIN").fill(pin);
+    await pageToUse.getByRole("button", { name: "Set up authenticator" }).click();
+    const secret = await pageToUse.locator("code").innerText();
+    const bits = [...secret]
+      .map((character) =>
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+          .indexOf(character)
+          .toString(2)
+          .padStart(5, "0"),
+      )
+      .join("");
+    const seed = Buffer.from(
+      bits.match(/.{8}/g)!.map((byte) => parseInt(byte, 2)),
+    );
+    await pageToUse.getByLabel("Six-digit code").fill(otp(seed));
+    const finished = pageToUse.waitForResponse(
+      (response) =>
+        response.url() === hospital + "/api/staff" &&
+        response.request().postDataJSON()?.action === "enrollment_finish",
+    );
+    await pageToUse.getByRole("button", { name: "Complete enrollment" }).click();
+    const result = await (await finished).json();
+    await expect(pageToUse.getByText(result.account, { exact: true })).toBeVisible();
+    return { ...result, seed } as {
+      account: string;
+      hospital: string;
+      grant: string;
+      seed: Buffer;
+    };
+  }
+  async function registerAndInvite(
+    role: "doctor" | "receptionist",
+    staffEmail: string,
+    name: string,
+    employee: string,
+    departmentName: string,
+  ) {
+    const proposal = await staffCommand(member, "staff", "staff_register", {
+      email: staffEmail,
+      fullName: name,
+      verificationEvidence: randomUUID(),
+      role,
+      employment: {
+        employeeId: employee,
+        designation: role === "doctor" ? "Consultant" : "Receptionist",
+        engagementType: "consultant",
+        joiningDate: "2026-01-01",
+        authorizedConfirmation: true,
+        department: departmentName,
+        ...(role === "doctor"
+          ? {
+              professionalTitle: "Dr",
+              primarySpecialty: "General Medicine",
+              qualifications: "MBBS",
+              registrationNumber: "SYN-" + employee,
+              registrationAuthority: "Synthetic Council",
+            }
+          : {}),
+      },
+    });
+    expect(proposal.outcome, role + " proposal").toBe("proposed");
+    await operator(reviewer, ["review", "staff_review"]);
+    await staffCommand(
+      reviewer,
+      "staff",
+      "grant_decide",
+      {
+        id: proposal.id,
+        version: proposal.version,
+        decision: "approve",
+        reason: "Independent synthetic platform review",
+      },
+      admin,
+    );
+    const invitationRequest = randomUUID();
+    const issued = await member.request.post(hospital + "/api/staff", {
+      headers: { origin: hospital, "x-ocais-request": "1" },
+      data: {
+        request: invitationRequest,
+        contract: "staff",
+        action: "staff_invite",
+        id: proposal.id,
+      },
+    });
+    expect(issued.status()).toBe(200);
+    return JSON.parse(
+      readFileSync(
+        join(
+          process.env.OCAIS_BRANCH_TEST_MAILBOX!,
+          "staff-" + invitationRequest,
+        ),
+        "utf8",
+      ),
+    ).invitation as string;
+  }
   let version = 0;
   async function run(
     p: Page,
@@ -311,6 +433,113 @@ test("signed branch review, private enrollment, setup and activation fences", as
     ).ok(),
   ).toBe(false);
   await run(member, "setup", { departments: ["General"] }, hospital);
+  await run(page, "activate");
+  expect(
+    (
+      await post(reviewer, { action: "decide", version, reason: "Incomplete" })
+    ).ok(),
+  ).toBe(false);
+  expect(sql(`select ocais_private.branch_live('${branch}')`)).toBe("f");
+  const doctorEmail = randomUUID() + "@example.test";
+  const receptionEmail = randomUUID() + "@example.test";
+  const doctorInvitation = await registerAndInvite(
+    "doctor",
+    doctorEmail,
+    "Synthetic Doctor",
+    "D-7C",
+    "General",
+  );
+  const receptionInvitation = await registerAndInvite(
+    "receptionist",
+    receptionEmail,
+    "Synthetic Receptionist",
+    "R-7C",
+    "General",
+  );
+  const doctorBrowser = await browser.newPage();
+  const receptionBrowser = await browser.newPage();
+  const doctorEnrollment = await staffEnrollment(
+    doctorInvitation,
+    "74829163",
+    doctorBrowser,
+  );
+  const receptionEnrollment = await staffEnrollment(
+    receptionInvitation,
+    "74829164",
+    receptionBrowser,
+  );
+  await doctorBrowser.close();
+  await receptionBrowser.close();
+
+  const staffListView = await (
+    await member.request.post(hospital + "/api/staff", {
+      headers: { origin: hospital, "x-ocais-request": "1" },
+      data: { request: randomUUID(), contract: "staff", action: "list" },
+    })
+  ).json();
+  const doctorRecord = staffListView.staff.find(
+    (item: { officialEmail: string }) => item.officialEmail === doctorEmail,
+  );
+  const doctorRole = doctorRecord.roles.find(
+    (item: { role: string }) => item.role === "doctor",
+  );
+  await staffCommand(member, "staff", "professional_verify", {
+    doctorId: doctorRole.doctorId,
+    state: "verified",
+    evidence: randomUUID(),
+    reason: "Independent synthetic professional verification",
+    professional: {
+      professionalTitle: "Dr",
+      primarySpecialty: "General Medicine",
+      qualifications: "MBBS",
+      registrationNumber: "SYN-D-7C",
+      registrationAuthority: "Synthetic Council",
+      experienceYears: 8,
+      languages: ["English", "Hindi"],
+      additionalSpecialties: [],
+      certifications: [],
+    },
+  });
+  const doctorAssignment = await staffCommand(
+    member,
+    "schedule",
+    "assignment_create",
+    { grantId: doctorEnrollment.grant, title: "Synthetic doctor duty" },
+  );
+  const receptionAssignment = await staffCommand(
+    member,
+    "schedule",
+    "assignment_create",
+    {
+      grantId: receptionEnrollment.grant,
+      title: "Synthetic reception duty",
+    },
+  );
+  await staffCommand(member, "schedule", "policy_set", {
+    version: 0,
+    maxVisits: 30,
+    cutoffMinutes: 60,
+    walkinPercent: 30,
+    openingLeadMinutes: 120,
+    durationMinutes: 5,
+  });
+  for (const assignment of [doctorAssignment, receptionAssignment])
+    await staffCommand(member, "schedule", "period_add", {
+      assignmentId: assignment.id,
+      weekdays: [1, 2, 3, 4, 5, 6, 7],
+      startsAt: "08:00",
+      endsAt: "18:00",
+      effectiveFrom: "2026-01-01",
+    });
+  await member.goto(hospital + "/dashboard#departments");
+  await member.getByLabel("Department name").fill("Synthetic UI Department");
+  await member.getByRole("button", { name: "Add department" }).click();
+  await expect(member.getByText("Department created", { exact: true })).toBeVisible();
+  expect(
+    sql(
+      `select active from ocais_private.staff_departments where hospital_id='${branch}' and name='Synthetic UI Department'`,
+    ),
+  ).toBe("t");
   const original = branch;
   const originalVersion = version;
   branch = randomUUID();
@@ -338,17 +567,27 @@ test("signed branch review, private enrollment, setup and activation fences", as
   ).toBe("2");
   branch = original;
   version = originalVersion;
-  await run(page, "activate");
-  expect(
-    (
-      await post(reviewer, { action: "decide", version, reason: "Incomplete" })
-    ).ok(),
-  ).toBe(false);
-  expect(sql(`select ocais_private.branch_live('${branch}')`)).toBe("f");
-  sql(
-    `insert into ocais_private.branch_readiness select id,revision,gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),gen_random_uuid(),now()+interval '1 day' from ocais_private.branch_cases where id='${branch}'`,
-  );
   await run(reviewer, "decide");
+  const doctorSession = await browser.newPage();
+  await doctorSession.goto(hospital + "/login");
+  await doctorSession.getByLabel("Setup branch ID").fill(branch);
+  await doctorSession.getByLabel("Role", { exact: true }).selectOption("doctor");
+  await doctorSession.getByLabel("Staff account ID").fill(doctorEnrollment.account);
+  await doctorSession.getByLabel("PIN", { exact: true }).fill("74829163");
+  await doctorSession.getByRole("button", { name: "Continue" }).click();
+  await doctorSession.getByLabel("Six-digit code").fill(otp(doctorEnrollment.seed, 1));
+  await doctorSession.getByRole("button", { name: "Verify code" }).click();
+  await expect(
+    doctorSession.getByRole("heading", { name: "Doctor dashboard" }),
+  ).toBeVisible();
+  await doctorSession.goto(hospital + "/dashboard#schedule");
+  await expect(
+    doctorSession.getByRole("heading", { name: "My schedule" }).first(),
+  ).toBeVisible();
+  await expect(
+    doctorSession.getByRole("cell", { name: "Synthetic doctor duty", exact: true }),
+  ).toBeVisible();
+  await doctorSession.close();
   expect((await post(member, { action: "status" }, hospital)).ok()).toBe(false);
   await run(page, "save", {
     profile: { ...profile, name: "Revised synthetic branch" },
@@ -364,9 +603,6 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await run(page, "suspend");
   await run(reviewer, "decide");
   expect((await post(member, { action: "status" }, hospital)).ok()).toBe(false);
-  sql(
-    `update ocais_private.branch_readiness set revision=(select revision from ocais_private.branch_cases where id='${branch}') where branch='${branch}'`,
-  );
   await run(page, "reactivate");
   await run(reviewer, "decide");
   sql(`update ocais_private.privileged_delegations set revoked_at=now() where operator_mapping in

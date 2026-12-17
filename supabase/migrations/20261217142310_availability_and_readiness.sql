@@ -38,6 +38,28 @@ from public.staff_memberships m
 join public.staff_accounts a on a.id=m.staff_id
 where not exists(select from ocais_private.staff_employment_history e where e.membership_id=m.id);
 
+create function ocais_private.seed_setup_departments()
+returns trigger language plpgsql security definer set search_path='' as $$
+declare department text;
+begin
+  if new.departments is null
+    or not exists(select from ocais_private.branch_cases b where b.id=new.id and b.stage='setup')
+    then return new; end if;
+  foreach department in array new.departments loop
+    if nullif(btrim(department),'') is not null then
+      insert into ocais_private.staff_departments(hospital_id,name,created_by,updated_by)
+      values(new.id,btrim(department),'branch_setup','branch_setup')
+      on conflict do nothing;
+    end if;
+  end loop;
+  return new;
+end $$;
+revoke all on function ocais_private.seed_setup_departments()
+  from public,anon,authenticated,service_role;
+create trigger seed_setup_departments after update of departments on public.hospitals
+  for each row when (old.departments is distinct from new.departments)
+  execute function ocais_private.seed_setup_departments();
+
 create table ocais_private.readiness_decisions (
   id uuid primary key default gen_random_uuid(),
   branch_id uuid not null references ocais_private.branch_cases(id) on delete restrict,
