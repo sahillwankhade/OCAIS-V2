@@ -222,6 +222,13 @@ revoke all on function ocais_private.branch_readiness_change_trigger()
 create trigger branch_readiness_change after update on ocais_private.branch_cases
   for each row execute function ocais_private.branch_readiness_change_trigger();
 
+create function ocais_private.phase7c_before_boundary(p_at timestamptz,p_boundary timestamptz)
+returns boolean language sql immutable set search_path='' as $$
+  select p_at<p_boundary
+$$;
+revoke all on function ocais_private.phase7c_before_boundary(timestamptz,timestamptz)
+  from public,anon,authenticated,service_role;
+
 do $$
 declare t text;
 begin
@@ -276,7 +283,7 @@ begin
   where id=assignment.membership_id and revoked_at is null;
   if not found then return null; end if;
   if ctx->>'role'<>'admin' and not (
-    (ctx->>'role'=assignment.role and ctx->>'actorId'=membership.staff_id::text)
+    (ctx->>'role'=assignment.role::text and ctx->>'actorId'=membership.staff_id::text)
   ) then return null; end if;
   select * into hospital from public.hospitals where id=assignment.hospital_id and deleted_at is null;
   if hospital.id is null or not ocais_private.branch_live(hospital.id) then return null; end if;
@@ -336,7 +343,8 @@ begin
   if booking_stop then reasons:=array_append(reasons,'booking_stop'); end if;
   if active_break then reasons:=array_append(reasons,'break'); end if;
   if has_period and target_day=local_now::date and
-    (local_now<(opening_at at time zone hospital.timezone) or local_now>=(cutoff_at at time zone hospital.timezone)) then
+    (clock_timestamp()<opening_at or
+      not ocais_private.phase7c_before_boundary(clock_timestamp(),cutoff_at)) then
     reasons:=array_append(reasons,'outside_opening_window');
   end if;
   booking_allowed:=cardinality(reasons)=0;

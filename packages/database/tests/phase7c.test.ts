@@ -44,6 +44,9 @@ type Fixture = {
   hospital: string;
   token: string;
   email: string;
+  membership: string;
+  grant: string;
+  doctor: string | null;
 };
 
 const fixtures: Fixture[] = [];
@@ -101,6 +104,7 @@ async function staffFixture(
           full_name: `Synthetic ${slot}`,
           specialization: "General",
           qualifications: "MBBS",
+          cabin_number: "SYN",
         })
       ).error,
     ).toBeNull();
@@ -159,8 +163,9 @@ async function staffFixture(
        values(${quote(native)},${quote(native)},${quote(grant)},
          string_to_array(${quote(versions)},',')::uuid[]);`,
   );
-  fixtures.push({ id, hospital, token, email });
-  return { id, hospital, token, email };
+  const fixture = { id, hospital, token, email, membership, grant, doctor };
+  fixtures.push(fixture);
+  return fixture;
 }
 
 async function command(
@@ -185,7 +190,41 @@ const branchB = randomUUID();
 let adminA: Fixture;
 let reviewerA: Fixture;
 let adminB: Fixture;
+let doctorA: Fixture;
+let receptionA: Fixture;
 let doctorPerson: string;
+let doctorEmail: string;
+
+const scheduleCommand = async (
+  actor: Fixture,
+  action: string,
+  input: Record<string, unknown> = {},
+) => {
+  const { data, error } = await db.rpc("phase7c_schedule_command", {
+    p_actor: actor.token,
+    p_input: { action, request: randomUUID(), ...input },
+  });
+  expect(error).toBeNull();
+  return data as Record<string, unknown> | null;
+};
+
+const attendanceCommand = async (
+  actor: Fixture,
+  action: string,
+  input: Record<string, unknown> = {},
+) => {
+  const { data, error } = await db.rpc("phase7c_attendance_command", {
+    p_actor: actor.token,
+    p_input: { action, request: randomUUID(), ...input },
+  });
+  expect(error).toBeNull();
+  return data as Record<string, unknown> | null;
+};
+
+const localDate = (offset = 0) =>
+  sql(
+    `select ((clock_timestamp() at time zone 'Asia/Kolkata')::date + ${offset})::text`,
+  );
 
 beforeAll(async () => {
   for (const id of [branchA, branchB])
@@ -200,6 +239,8 @@ beforeAll(async () => {
           pincode: "411001",
           phone: "9000000000",
           email: `${id}@example.test`,
+          opening_time: "00:00",
+          closing_time: "23:59",
           timezone: "Asia/Kolkata",
         })
       ).error,
@@ -207,10 +248,13 @@ beforeAll(async () => {
   adminA = await staffFixture(branchA, "admin", "admin-a");
   reviewerA = await staffFixture(branchA, "admin", "reviewer-a");
   adminB = await staffFixture(branchB, "admin", "admin-b");
+  doctorA = await staffFixture(branchA, "doctor", "doctor-a");
+  receptionA = await staffFixture(branchA, "receptionist", "reception-a");
   doctorPerson = randomUUID();
+  doctorEmail = `phase7c-doctor-${doctorPerson}@example.test`;
   sql(
     `insert into ocais_private.branch_people(person,email,full_name,verification_ref)
-     values(${quote(doctorPerson)},'phase7c-doctor@example.test','Synthetic Doctor',
+     values(${quote(doctorPerson)},${quote(doctorEmail)},'Synthetic Doctor',
        gen_random_uuid());`,
   );
 }, 60_000);
@@ -335,7 +379,7 @@ describe("Phase 7C authoritative staffing", () => {
     const request = randomUUID();
     const proposal = await command(adminA, "staff_register", {
       request,
-      email: "phase7c-doctor@example.test",
+      email: doctorEmail,
       role: "doctor",
       employment: {
         employeeId: "D-001",
@@ -363,5 +407,271 @@ describe("Phase 7C authoritative staffing", () => {
     expect(
       sql(`select state from ocais_private.staff_grant_requests where id=${quote(String(proposal!.id))}`),
     ).toBe("proposed");
+  });
+
+  it("versions policy persistently and allows only one concurrent update", async () => {
+    const first = await scheduleCommand(adminA, "policy_set", {
+      version: 0,
+      maxVisits: 30,
+      cutoffMinutes: 0,
+      walkinPercent: 30,
+      openingLeadMinutes: 0,
+      durationMinutes: 5,
+    });
+    expect(first).toMatchObject({ outcome: "saved", revision: 1 });
+    const read = await command(adminA, "list");
+    expect(
+      (read!.policies as Array<Record<string, unknown>>).some(
+        (policy) => policy.revision === 1 && policy.max_visits === 30,
+      ),
+    ).toBe(true);
+    const race = await Promise.all([
+      scheduleCommand(adminA, "policy_set", {
+        version: 1,
+        maxVisits: 24,
+        cutoffMinutes: 0,
+        walkinPercent: 30,
+        openingLeadMinutes: 0,
+      }),
+      scheduleCommand(adminA, "policy_set", {
+        version: 1,
+        maxVisits: 20,
+        cutoffMinutes: 0,
+        walkinPercent: 30,
+        openingLeadMinutes: 0,
+      }),
+    ]);
+    expect(race.filter(Boolean)).toHaveLength(1);
+    expect(
+      sql(`select max(revision) from ocais_private.staff_policy_versions
+        where hospital_id=${quote(branchA)} and assignment_id is null`),
+    ).toBe("2");
+    expect(
+      sql(`select max_visits from ocais_private.staff_policy_versions
+        where hospital_id=${quote(branchA)} and assignment_id is null and superseded_at is null`),
+    ).not.toBe("30");
+  });
+
+  it("supports multiple role schedules while denying cross-hospital overlap without leaking it", async () => {
+    const doctorAssignment = await scheduleCommand(adminA, "assignment_create", {
+      grantId: doctorA.grant,
+      title: "Consultation duty",
+    });
+    expect(doctorAssignment).toMatchObject({ outcome: "created" });
+    const receptionAssignment = await scheduleCommand(
+      adminA,
+      "assignment_create",
+      {
+        grantId: receptionA.grant,
+        title: "Reception duty",
+      },
+    );
+    expect(receptionAssignment).toMatchObject({ outcome: "created" });
+    const day = localDate();
+    expect(
+      await scheduleCommand(adminA, "period_add", {
+        assignmentId: doctorAssignment!.id,
+        weekdays: [1, 2, 3, 4, 5, 6, 7],
+        startsAt: "00:00",
+        endsAt: "01:00",
+        effectiveFrom: day,
+        cabinReference: "C-7",
+        breaks: [{ startsAt: "00:10", endsAt: "00:20" }],
+      }),
+    ).toMatchObject({ outcome: "created" });
+    expect(
+      await scheduleCommand(adminA, "period_add", {
+        assignmentId: receptionAssignment!.id,
+        weekdays: [1, 2, 3, 4, 5, 6, 7],
+        startsAt: "08:00",
+        endsAt: "12:00",
+        effectiveFrom: day,
+      }),
+    ).toMatchObject({ outcome: "created" });
+
+    const crossMembership = randomUUID();
+    const crossDoctor = randomUUID();
+    const crossGrant = randomUUID();
+    const membershipAudit = randomUUID();
+    const grantAudit = randomUUID();
+    sql(
+      `insert into public.doctors(id,hospital_id,full_name,specialization,qualifications,cabin_number)
+       values(${quote(crossDoctor)},${quote(branchB)},'Synthetic cross doctor','General','MBBS','SYN');
+       insert into public.audit_logs(id,hospital_id,user_id,role,action,entity_type,entity_id)
+       values(${quote(membershipAudit)},${quote(branchB)},${quote(adminB.id)},'admin',
+         'staff_membership_approved','authentication',${quote(crossMembership)});
+       insert into public.staff_memberships(id,hospital_id,staff_id,employee_id,approval_audit_id)
+       values(${quote(crossMembership)},${quote(branchB)},${quote(doctorA.id)},'CROSS-7C',${quote(membershipAudit)});
+       insert into public.audit_logs(id,hospital_id,user_id,role,action,entity_type,entity_id)
+       values(${quote(grantAudit)},${quote(branchB)},${quote(adminB.id)},'admin',
+         'staff_role_approved','authentication',${quote(crossGrant)});
+       insert into public.staff_role_grants(id,membership_id,hospital_id,role,doctor_id,approval_audit_id)
+       values(${quote(crossGrant)},${quote(crossMembership)},${quote(branchB)},'doctor',
+         ${quote(crossDoctor)},${quote(grantAudit)});`,
+    );
+    const crossAssignment = await scheduleCommand(
+      adminB,
+      "assignment_create",
+      {
+        grantId: crossGrant,
+        title: "Foreign duty",
+      },
+    );
+    expect(crossAssignment).toMatchObject({ outcome: "created" });
+    expect(
+      await scheduleCommand(adminB, "period_add", {
+        assignmentId: crossAssignment!.id,
+        weekdays: [1, 2, 3, 4, 5, 6, 7],
+        startsAt: "00:30",
+        endsAt: "01:30",
+        effectiveFrom: day,
+      }),
+    ).toBeNull();
+    expect(
+      await scheduleCommand(adminB, "period_add", {
+        assignmentId: crossAssignment!.id,
+        weekdays: [1, 2, 3, 4, 5, 6, 7],
+        startsAt: "01:00",
+        endsAt: "01:30",
+        effectiveFrom: day,
+      }),
+    ).toMatchObject({ outcome: "created" });
+    const doctorAssignmentId = String(doctorAssignment!.id);
+    const receptionAssignmentId = String(receptionAssignment!.id);
+    expect(
+      sql(`select count(*) from ocais_private.staff_schedule_periods
+        where hospital_id=${quote(branchA)} and assignment_id=${quote(doctorAssignmentId)}`),
+    ).toBe("1");
+    expect(
+      sql(`select count(*) from ocais_private.staff_schedule_periods
+        where hospital_id=${quote(branchA)} and assignment_id=${quote(receptionAssignmentId)}`),
+    ).toBe("1");
+  });
+
+  it("treats exact closing boundaries as closed", () => {
+    expect(
+      sql(`select ocais_private.phase7c_before_boundary(
+        '2026-12-17 10:00:00+00','2026-12-17 10:00:00+00')`),
+    ).toBe("f");
+    expect(
+      sql(`select ocais_private.phase7c_before_boundary(
+        '2026-12-17 09:59:59.999999+00','2026-12-17 10:00:00+00')`),
+    ).toBe("t");
+  });
+
+  it("requires physical evidence, independent leave decisions and audited corrections", async () => {
+    const day = localDate();
+    const tomorrow = localDate(1);
+    const doctorAssignment = sql(
+      `select id from ocais_private.staff_assignments where hospital_id=${quote(branchA)}
+        and grant_id=${quote(doctorA.grant)}`,
+    ).trim();
+    expect(
+      await command(adminA, "professional_verify", {
+        doctorId: doctorA.doctor,
+        state: "verified",
+        evidence: "a".repeat(64),
+        reason: "Synthetic independent verification",
+        professional: {
+          professionalTitle: "Dr",
+          primarySpecialty: "General Medicine",
+          qualifications: "MBBS",
+          registrationNumber: "SYN-REG-7C",
+          registrationAuthority: "Synthetic Council",
+          experienceYears: 8,
+          languages: ["English", "Hindi"],
+        },
+      }),
+    ).toMatchObject({ outcome: "verified" });
+    expect(
+      await attendanceCommand(doctorA, "attendance_verify", {
+        staffId: doctorA.id,
+        assignmentId: doctorAssignment,
+        workDate: day,
+        source: "physical_scan",
+        evidence: "b".repeat(64),
+      }),
+    ).toBeNull();
+    const attendance = await attendanceCommand(
+      adminA,
+      "attendance_verify",
+      {
+        staffId: doctorA.id,
+        assignmentId: doctorAssignment,
+        workDate: day,
+        source: "physical_scan",
+        evidence: "b".repeat(64),
+      },
+    );
+    expect(attendance).toMatchObject({ outcome: "present", workDate: day });
+    expect(
+      await attendanceCommand(adminA, "attendance_correct", {
+        id: attendance!.id,
+        status: "absent",
+        evidence: "c".repeat(64),
+        reason: "Verifier cannot review own record",
+      }),
+    ).toBeNull();
+    expect(
+      await attendanceCommand(reviewerA, "attendance_correct", {
+        id: attendance!.id,
+        status: "present",
+        evidence: "d".repeat(64),
+        reason: "Independent synthetic verification",
+      }),
+    ).toMatchObject({ outcome: "corrected" });
+    expect(
+      sql(`select count(*) from ocais_private.staff_attendance_records
+        where staff_id=${quote(doctorA.id)} and work_date=${quote(day)}`),
+    ).toBe("2");
+
+    const leave = await attendanceCommand(doctorA, "leave_request", {
+      startsOn: tomorrow,
+      endsOn: tomorrow,
+      reason: "Synthetic future clinic leave",
+    });
+    expect(leave).toMatchObject({ outcome: "pending", version: 1 });
+    expect(
+      await attendanceCommand(doctorA, "leave_decide", {
+        id: leave!.id,
+        version: 1,
+        decision: "approve",
+        reason: "Self approval must fail",
+      }),
+    ).toBeNull();
+    expect(
+      await attendanceCommand(reviewerA, "leave_decide", {
+        id: leave!.id,
+        version: 1,
+        decision: "approve",
+        reason: "Independent approval",
+      }),
+    ).toMatchObject({ outcome: "approved", version: 2 });
+    const availability = await db.rpc("phase7c_availability", {
+      p_actor: adminA.token,
+      p_input: { assignmentId: doctorAssignment, date: tomorrow },
+    });
+    expect(availability.error).toBeNull();
+    expect(availability.data).toMatchObject({
+      allowed: { booking: false, entry: false },
+    });
+    expect((availability.data as { reasons: string[] }).reasons).toContain(
+      "approved_leave",
+    );
+  });
+
+  it("rejects revoked grants on an old session", async () => {
+    const revoked = await command(adminA, "grant_revoke", {
+      grantId: doctorA.grant,
+      reason: "Synthetic revocation",
+    });
+    expect(revoked).toMatchObject({ outcome: "revoked" });
+    expect(
+      await attendanceCommand(doctorA, "leave_request", {
+        startsOn: localDate(2),
+        endsOn: localDate(2),
+        reason: "Stale session must fail",
+      }),
+    ).toBeNull();
   });
 });

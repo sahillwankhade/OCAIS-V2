@@ -270,7 +270,7 @@ begin
     if not found then return null; end if;
     select m.* into membership from public.staff_memberships m where m.id=assignment.membership_id;
     if ctx->>'role'<>'admin'
-      and (ctx->>'role'<>assignment.role or ctx->>'actorId'<>membership.staff_id::text) then return null; end if;
+      and (ctx->>'role'<>assignment.role::text or ctx->>'actorId'<>membership.staff_id::text) then return null; end if;
     select array_agg(distinct value::smallint) into weekdays
     from jsonb_array_elements_text(p_input->'weekdays');
     start_time:=nullif(p_input->>'startsAt','')::time;
@@ -330,7 +330,7 @@ begin
         if not found then return null; end if;
         select * into membership from public.staff_memberships where id=assignment.membership_id;
         if ctx->>'role'<>'admin'
-          and (ctx->>'role'<>assignment.role or ctx->>'actorId'<>membership.staff_id::text) then return null; end if;
+          and (ctx->>'role'<>assignment.role::text or ctx->>'actorId'<>membership.staff_id::text) then return null; end if;
       elsif ctx->>'role'<>'admin' then return null;
       end if;
       if p_input->>'kind' not in ('booking_stop','break')

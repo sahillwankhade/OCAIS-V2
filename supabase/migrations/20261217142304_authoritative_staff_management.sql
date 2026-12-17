@@ -385,7 +385,7 @@ begin
     doctor := gen_random_uuid();
     insert into public.doctors(id,hospital_id,full_name,specialization,qualifications,experience_years,cabin_number)
     values(doctor,r.hospital_id,account.full_name,r.employment->>'primarySpecialty',
-      r.employment->>'qualifications',coalesce((r.employment->>'experienceYears')::integer,0),null);
+      r.employment->>'qualifications',coalesce((r.employment->>'experienceYears')::integer,0),'UNASSIGNED');
   end if;
   if r.role='doctor' then
     professional := jsonb_build_object(
@@ -649,7 +649,7 @@ begin
     insert into ocais_private.staff_professional_verifications(
       doctor_id,hospital_id,staff_id,version,state,professional,evidence_hash,reason,maker_text,
       checker_text,decided_at
-    ) select doctor_id,hospital_id,staff_id,verification_version,p_input->>'state',
+    ) select g.doctor_id,g.hospital_id,m.staff_id,verification_version,p_input->>'state',
         professional,p_input->>'evidence',btrim(p_input->>'reason'),
         coalesce((select maker_text from ocais_private.staff_professional_verifications
           where doctor_id=grant_row.doctor_id and hospital_id=hospital order by version desc limit 1),
@@ -791,10 +791,10 @@ begin
   if r.role='doctor' then
     doctor:=gen_random_uuid();
     insert into public.doctors(
-      id,hospital_id,full_name,specialization,qualifications,experience_years
+      id,hospital_id,full_name,specialization,qualifications,experience_years,cabin_number
     ) values(
       doctor,invite.hospital_id,person.full_name,r.employment->>'primarySpecialty',
-      r.employment->>'qualifications',coalesce((r.employment->>'experienceYears')::integer,0)
+      r.employment->>'qualifications',coalesce((r.employment->>'experienceYears')::integer,0),'UNASSIGNED'
     );
     update ocais_private.staff_grant_requests set doctor_id=doctor where id=r.id;
   end if;
