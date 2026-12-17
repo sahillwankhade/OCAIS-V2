@@ -124,7 +124,7 @@ jobs:
 
       - name: Run database integration tests
         working-directory: ./packages/database
-        run: pnpm vitest run tests/database.test.ts tests/database-security.test.ts tests/auth-integration.test.ts tests/access-rpc-security.test.ts tests/access-rpc-transport.test.ts tests/residual-acl.test.ts
+        run: pnpm vitest run tests/database.test.ts tests/database-security.test.ts tests/auth-integration.test.ts tests/access-rpc-security.test.ts tests/access-rpc-transport.test.ts tests/residual-acl.test.ts tests/onboarding.test.ts
 
       - name: Generate TypeScript types
         working-directory: ./packages/database

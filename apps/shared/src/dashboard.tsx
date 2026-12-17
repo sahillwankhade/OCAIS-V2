@@ -1,3 +1,5 @@
+import { BranchRegister, BranchSetup } from './branch-forms';
+import { localBranches } from './branch-api';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { loadPortalSession, loadStaffContexts, staffContextVersion, type HumanPortal } from './portal-auth';
@@ -37,13 +39,14 @@ export async function PortalDashboard({ portal, patientContent, hospitalContent 
     const version = staffContextVersion(current.nativeId);
     return <StaffSession key={version} version={version}>
       {match && hospitalContent
-        ? hospitalContent({ role: active[0].role, hospitalName: active[0].hospitalName }, <StaffContextSwitcher contexts={contexts} />)
+        ? hospitalContent({ role: active[0].role, hospitalName: active[0].hospitalName }, <><StaffContextSwitcher contexts={contexts} />{localBranches() && identity.role==='admin' && <BranchSetup key={identity.hospitalId} branch={identity.hospitalId}/>}</>)
         : <main><LocalizedText value="This request could not be completed. Try again." /> <a href="/dashboard"><LocalizedText value="Try again" /></a></main>}
     </StaffSession>;
   }
   const content = <>
     <h1 className="mt-5 text-2xl font-semibold tracking-tight"><LocalizedText value={headings[current.session.identity.role]} /></h1>
     {current.session.identity.role === 'patient' && <PatientMfaSettings />}
+    {portal==='admin' && localBranches() && <BranchRegister/>}
   </>;
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-4 text-[0.9375rem] text-slate-950 sm:px-6 sm:py-5">

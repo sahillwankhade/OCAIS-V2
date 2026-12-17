@@ -24,6 +24,8 @@
   },
   "exports": {
     "./admission":"./src/admission.ts",
+    "./branch-api": "./src/branch-api.ts",
+    "./branch-forms": "./src/branch-forms.tsx",
     "./portal-auth": "./src/portal-auth.ts",
     "./auth-screen": "./src/auth-screen.tsx",
     "./auth-localization": "./src/auth-localization.tsx",

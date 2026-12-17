@@ -33,7 +33,7 @@ export function AuthScreen({ portal, expired, patientBrand, patientIntent }: {
   patientBrand?: ReactNode;
   patientIntent?: 'find' | 'doctors' | 'hospitals';
 }) {
-  const { t, ready } = useAuthLanguage();
+  const { t, ready, language } = useAuthLanguage();
   const patient = portal === 'patient';
   const [step, setStep] = useState<Step>(portal === 'patient' ? 'phone' : 'begin');
   const heading = useRef<HTMLHeadingElement>(null);
@@ -52,6 +52,7 @@ export function AuthScreen({ portal, expired, patientBrand, patientIntent }: {
   const [recoveryReference, setRecoveryReference] = useState('');
   const [recoveryProof, setRecoveryProof] = useState('');
   const [hospitals, setHospitals] = useState<Hospital[] | null>(null);
+  const [setupId, setSetupId] = useState('');
   const [directoryError, setDirectoryError] = useState(false);
   const [retry, setRetry] = useState(0);
 
@@ -167,7 +168,7 @@ export function AuthScreen({ portal, expired, patientBrand, patientIntent }: {
       enrollment: recoveryProof, code: form.get('code') });
     if (step === 'profile') void submit({ action: 'register', name: form.get('name'), age: Number(form.get('age')), gender: form.get('gender') });
     if (step === 'begin') void submit({ action: 'begin', account: form.get('account'), credential: form.get('credential'),
-      role: form.get('role'), hospital: form.get('hospital'), invitation: form.get('invitation') });
+      role: form.get('role'), hospital: setupId || form.get('hospital'), invitation: form.get('invitation') });
   }
 
   const portalName = { patient: 'Patient portal', hospital: 'Hospital portal', admin: 'Platform administration' }[portal];
@@ -208,11 +209,17 @@ export function AuthScreen({ portal, expired, patientBrand, patientIntent }: {
           {(step === 'begin' || step === 'appointment') && <>
             {portal === 'hospital' && <>
               <div className={label}><label htmlFor="auth-hospital">{t('Hospital')}</label>
-                <select id="auth-hospital" name="hospital" required defaultValue="" className={field} disabled={!hospitals}>
+                <select id="auth-hospital" name="hospital" required={!setupId} defaultValue="" className={field} disabled={!hospitals}>
                   <option value="">{hospitals ? t('Select your hospital') : t('Loading hospitals')}</option>
                   {hospitals?.map((hospital) => <option key={hospital.id} value={hospital.id}>{hospital.name} · {hospital.city}</option>)}
                 </select>
               </div>
+              {process.env.NODE_ENV === 'development' && <>
+                <label className={label}>{language==='hi'?'सेटअप शाखा आईडी':language==='mr'?'सेटअप शाखा क्रमांक':'Setup branch ID'}
+                  <input className={field} value={setupId} onChange={event=>setSetupId(event.target.value.trim())} maxLength={36}/>
+                </label>
+                <a href="/enroll" className={link}>{language==='hi'?'प्रशासक निमंत्रण':language==='mr'?'प्रशासक निमंत्रण':'Administrator invitation'}</a>
+              </>}
               {directoryError && <button className={link} type="button" onClick={() => setRetry(retry + 1)}>{t('Retry hospital directory')}</button>}
               <div className={label}><label htmlFor="auth-role">{t('Role')}</label>
                 <select id="auth-role" className={field} name="role" defaultValue="doctor">

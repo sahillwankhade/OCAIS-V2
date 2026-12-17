@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import "@fontsource-variable/geist/wght.css";
 import "@fontsource/instrument-serif/latin-400-italic.css";
 import "./globals.css";
+import "../../../shared/src/branch.css";
 
 export const metadata: Metadata = {
   title: "OCAIS V2 | Admin Portal",

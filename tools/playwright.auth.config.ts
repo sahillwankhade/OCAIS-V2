@@ -3,7 +3,7 @@ import { defineConfig } from '@playwright/test';
 const portals = { patient: 4390, hospital: 4391, admin: 4392, display: 4393 } as const;
 export default defineConfig({
   testDir: '.',
-  testMatch: 'auth.browser.ts',
+  testMatch: ['auth.browser.ts', 'onboarding.browser.ts'],
   workers: 1,
   fullyParallel: false,
   timeout: 75_000,
