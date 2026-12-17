@@ -1,0 +1,361 @@
+import { createClient } from "@supabase/supabase-js";
+import { execFileSync } from "node:child_process";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { getServerClient } from "../src";
+
+const api = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
+const db = getServerClient();
+const container = process.env.OCAIS_TEST_PSQL_CONTAINER;
+const sql = (statement: string) => {
+  if (
+    (container && (api !== "http://127.0.0.1:54321" || container !== "supabase_db_OCAIS-V2")) ||
+    (!container && !process.env.CI && api !== "http://127.0.0.1:54321")
+  )
+    throw new Error("Phase 7C SQL tests require the isolated local stack");
+  const args = [
+    "-XqAtw",
+    "-U",
+    "postgres",
+    "-d",
+    "postgres",
+    "-v",
+    "ON_ERROR_STOP=1",
+    "-c",
+    statement,
+  ];
+  return execFileSync(
+    container ? "docker" : "psql",
+    container ? ["exec", container, "psql", ...args] : ["-h", "127.0.0.1", "-p", "54322", ...args],
+    {
+      encoding: "utf8",
+      env: { ...process.env, PGPASSWORD: "postgres" },
+      timeout: 8000,
+    },
+  ).trim();
+};
+const hash = (value: string) =>
+  createHash("sha256").update(value).digest("hex");
+const quote = (value: string) => "'" + value.replaceAll("'", "''") + "'";
+
+type Fixture = {
+  id: string;
+  hospital: string;
+  token: string;
+  email: string;
+};
+
+const fixtures: Fixture[] = [];
+
+async function nativeSession(email: string, password: string) {
+  const client = createClient(api, anon, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+  const { data, error } = await client.auth.signInWithPassword({
+    email,
+    password,
+  });
+  expect(error).toBeNull();
+  const payload = JSON.parse(
+    Buffer.from(data.session!.access_token.split(".")[1], "base64url").toString(
+      "utf8",
+    ),
+  ) as { session_id: string };
+  return payload.session_id;
+}
+
+async function staffFixture(
+  hospital: string,
+  role: "admin" | "doctor" | "receptionist",
+  slot: string,
+): Promise<Fixture> {
+  const id = randomUUID();
+  const email = `hospital-${id}@staff.ocais.invalid`;
+  const password = randomBytes(32).toString("base64url");
+  const { data, error } = await db.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+    app_metadata: { ocais_reserved: "v1" },
+  });
+  expect(error).toBeNull();
+  const native = await nativeSession(email, password);
+  const token = randomBytes(32).toString("hex");
+  const platformId = randomUUID();
+  const operatorEmail = `admin-${platformId}@staff.ocais.invalid`;
+  const operator = await db.auth.admin.createUser({
+    email: operatorEmail,
+    password: randomBytes(32).toString("base64url"),
+    email_confirm: true,
+    app_metadata: { ocais_reserved: "v1" },
+  });
+  expect(operator.error).toBeNull();
+  const doctor = role === "doctor" ? randomUUID() : null;
+  if (doctor)
+    expect(
+      (
+        await db.from("doctors").insert({
+          id: doctor,
+          hospital_id: hospital,
+          full_name: `Synthetic ${slot}`,
+          specialization: "General",
+          qualifications: "MBBS",
+        })
+      ).error,
+    ).toBeNull();
+  sql(
+    `insert into public.staff_accounts(id,hospital_id,doctor_id,role,auth_user_id,full_name,email,pin_hash)
+     values(${quote(id)},${quote(hospital)},${doctor ? quote(doctor) : "null"},${quote(role)},${quote(data.user!.id)},'Synthetic ${slot}',${quote(email)},'synthetic-no-login');`,
+  );
+  const identityAudit = randomUUID();
+  sql(
+    `insert into public.audit_logs(id,role,action,entity_type,entity_id)
+     values(${quote(identityAudit)},'admin','staff_identity_verified','authentication',${quote(id)});
+     insert into public.staff_identities(staff_id,verified_audit_id)
+     values(${quote(id)},${quote(identityAudit)});`,
+  );
+  const membership = randomUUID();
+  sql(
+    `insert into public.platform_operators(id,auth_user_id,password_hash)
+     values(${quote(platformId)},${quote(operator.data.user!.id)},'synthetic-no-login')
+     on conflict do nothing;
+     insert into public.audit_logs(id,hospital_id,user_id,role,action,entity_type,entity_id)
+     values(gen_random_uuid(),${quote(hospital)},${quote(platformId)},'superadmin',
+       'staff_membership_approved','authentication',${quote(membership)});`,
+  );
+  const membershipAudit = sql(
+    `select id from public.audit_logs where entity_id=${quote(membership)}
+      and action='staff_membership_approved' order by created_at desc limit 1;`,
+  ).trim();
+  sql(
+    `insert into public.staff_memberships(id,staff_id,hospital_id,employee_id,approval_audit_id)
+     values(${quote(membership)},${quote(id)},${quote(hospital)},${quote(`E-${slot}-${id.slice(0, 6)}`)},${quote(membershipAudit)});`,
+  );
+  const grant = randomUUID();
+  sql(
+    `insert into public.audit_logs(id,hospital_id,user_id,role,action,entity_type,entity_id)
+     values(${quote(grant)},${quote(hospital)},${quote(platformId)},'superadmin',
+       'staff_role_approved','authentication',${quote(grant)});
+     insert into public.staff_role_grants(id,membership_id,hospital_id,role,doctor_id,approval_audit_id)
+     values(${quote(grant)},${quote(membership)},${quote(hospital)},${quote(role)},${doctor ? quote(doctor) : "null"},${quote(grant)});`,
+  );
+  const versions = sql(
+    `select array_to_string(array[
+       (select scope_version from public.staff_identities where staff_id=${quote(id)}),
+       (select scope_version from public.staff_memberships where id=${quote(membership)}),
+       (select scope_version from public.staff_role_grants where id=${quote(grant)})],',');
+     `,
+  ).trim();
+  sql(
+    `insert into public.app_sessions(token_hash,identity,expires_at,staff_id,staff_version,auth_session_id,
+       last_active_at,assurance,portal,created_at)
+     select ${quote(token)},'{}'::jsonb,now()+interval '7 hours',${quote(id)},credential_version,
+       ${quote(native)},now(),'mfa','hospital',now()-interval '2 minutes'
+     from public.staff_accounts where id=${quote(id)};
+     insert into ocais_private.staff_context_families(id,token_hash)
+       values(${quote(native)},${quote(token)});
+     insert into ocais_private.staff_session_contexts(native_id,family_id,grant_id,scope_versions)
+       values(${quote(native)},${quote(native)},${quote(grant)},
+         string_to_array(${quote(versions)},',')::uuid[]);`,
+  );
+  fixtures.push({ id, hospital, token, email });
+  return { id, hospital, token, email };
+}
+
+async function command(
+  actor: Fixture,
+  action: string,
+  input: Record<string, unknown> = {},
+) {
+  const { data, error } = await db.rpc("phase7c_command", {
+    p_actor: actor.token,
+    p_input: {
+      action,
+      request: randomUUID(),
+      ...input,
+    },
+  });
+  expect(error).toBeNull();
+  return data as Record<string, unknown> | null;
+}
+
+const branchA = randomUUID();
+const branchB = randomUUID();
+let adminA: Fixture;
+let reviewerA: Fixture;
+let adminB: Fixture;
+let doctorPerson: string;
+
+beforeAll(async () => {
+  for (const id of [branchA, branchB])
+    expect(
+      (
+        await db.from("hospitals").insert({
+          id,
+          name: `Synthetic Phase 7C ${id.slice(0, 6)}`,
+          address: "Synthetic",
+          city: "Pune",
+          state: "MH",
+          pincode: "411001",
+          phone: "9000000000",
+          email: `${id}@example.test`,
+          timezone: "Asia/Kolkata",
+        })
+      ).error,
+    ).toBeNull();
+  adminA = await staffFixture(branchA, "admin", "admin-a");
+  reviewerA = await staffFixture(branchA, "admin", "reviewer-a");
+  adminB = await staffFixture(branchB, "admin", "admin-b");
+  doctorPerson = randomUUID();
+  sql(
+    `insert into ocais_private.branch_people(person,email,full_name,verification_ref)
+     values(${quote(doctorPerson)},'phase7c-doctor@example.test','Synthetic Doctor',
+       gen_random_uuid());`,
+  );
+}, 60_000);
+
+afterAll(async () => {
+  for (const fixture of fixtures)
+    sql(
+      `update public.staff_accounts set disabled_at=now() where id=${quote(fixture.id)};
+       delete from public.app_sessions where token_hash=${quote(fixture.token)};`,
+    );
+});
+
+describe("Phase 7C authoritative staffing", () => {
+  it("keeps all new authority private and service-command-only", () => {
+    expect(
+      sql(`select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
+        where n.nspname='ocais_private' and c.relname in
+          ('staff_departments','staff_profiles','staff_employment_history',
+           'staff_grant_requests','staff_invites','staff_professional_verifications',
+           'staff_commands','staff_events')
+        and c.relrowsecurity
+        and not has_table_privilege('authenticated',c.oid,'SELECT')
+        and not has_table_privilege('service_role',c.oid,'SELECT')`),
+    ).toBe("8");
+    expect(
+      sql(`select has_function_privilege('authenticated',
+        'public.phase7c_command(text,jsonb)','execute')`),
+    ).toBe("f");
+    expect(
+      sql(`select has_function_privilege('service_role',
+        'public.phase7c_command(text,jsonb)','execute')`),
+    ).toBe("t");
+  });
+
+  it("persists departments, rejects duplicate names and deactivates without deletion", async () => {
+    const created = await command(adminA, "department_upsert", {
+      version: 0,
+      name: " General Medicine ",
+    });
+    expect(created).toMatchObject({ outcome: "saved", name: "General Medicine" });
+    const department = String(created!.id);
+    expect(
+      await command(adminA, "department_upsert", {
+        version: 0,
+        name: "general medicine",
+      }),
+    ).toBeNull();
+    const updated = await command(adminA, "department_upsert", {
+      id: department,
+      version: 1,
+      name: "Internal Medicine",
+    });
+    expect(updated).toMatchObject({ version: 2, name: "Internal Medicine" });
+    expect(
+      await command(adminA, "department_deactivate", {
+        id: department,
+        version: 2,
+      }),
+    ).toMatchObject({ outcome: "deactivated", version: 3 });
+    expect(
+      sql(`select active||'|'||version from ocais_private.staff_departments
+        where id=${quote(department)}`),
+    ).toBe("false|3");
+  });
+
+  it("returns a stored result for a matching retry and rejects payload reuse", async () => {
+    const request = randomUUID();
+    const first = await db.rpc("phase7c_command", {
+      p_actor: adminA.token,
+      p_input: {
+        action: "department_upsert",
+        request,
+        version: 0,
+        name: "Diagnostics",
+      },
+    });
+    expect(first.error).toBeNull();
+    const retry = await db.rpc("phase7c_command", {
+      p_actor: adminA.token,
+      p_input: {
+        action: "department_upsert",
+        request,
+        version: 0,
+        name: "Diagnostics",
+      },
+    });
+    expect(retry.data).toEqual(first.data);
+    const conflict = await db.rpc("phase7c_command", {
+      p_actor: adminA.token,
+      p_input: {
+        action: "department_upsert",
+        request,
+        version: 0,
+        name: "Different",
+      },
+    });
+    expect(conflict.data).toBeNull();
+  });
+
+  it("denies cross-hospital and unauthenticated commands", async () => {
+    expect(
+      await command(adminB, "department_upsert", {
+        version: 0,
+        hospitalId: branchA,
+        name: "Foreign department",
+      }),
+    ).toBeNull();
+    const denied = await db.rpc("phase7c_command", {
+      p_actor: null,
+      p_input: { action: "list", request: randomUUID() },
+    });
+    expect(denied.data).toBeNull();
+  });
+
+  it("requires an independent reviewer for role proposals", async () => {
+    const request = randomUUID();
+    const proposal = await command(adminA, "staff_register", {
+      request,
+      email: "phase7c-doctor@example.test",
+      role: "doctor",
+      employment: {
+        employeeId: "D-001",
+        designation: "Consultant",
+        engagementType: "consultant",
+        joiningDate: "2026-01-01",
+        authorizedConfirmation: true,
+        department: "Internal Medicine",
+        professionalTitle: "Dr",
+        primarySpecialty: "General Medicine",
+        qualifications: "MBBS",
+        registrationNumber: "SYN-REG-001",
+        registrationAuthority: "Synthetic Council",
+      },
+    });
+    expect(proposal).toMatchObject({ outcome: "proposed", role: "doctor" });
+    expect(
+      await command(adminA, "grant_decide", {
+        id: proposal!.id,
+        version: 1,
+        decision: "approve",
+        reason: "Synthetic verification",
+      }),
+    ).toBeNull();
+    expect(
+      sql(`select state from ocais_private.staff_grant_requests where id=${quote(String(proposal!.id))}`),
+    ).toBe("proposed");
+  });
+});
