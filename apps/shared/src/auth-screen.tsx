@@ -287,7 +287,7 @@ export function AuthScreen({ portal, expired, patientBrand, patientIntent }: {
             <small id="gender-note">{t('“Prefer not to say” is not available yet. You can ask for help at the hospital.')}</small>
             <p>{t('OCAIS uses these details and your verified mobile number to create your profile.')} <a href="/#privacy" target="_blank" rel="noopener">{t('Privacy')}</a></p>
           </>}
-          <button className={primary} type="submit" disabled={pending || (patient && !ready) || (portal === 'hospital' && step === 'begin' && !hospitals?.length)}>
+          <button className={primary} type="submit" disabled={pending || (patient && !ready) || (portal === 'hospital' && step === 'begin' && !setupId && !hospitals?.length)}>
             {t(pending ? 'Please wait…' : step === 'phone' || step === 'recovery' ? 'Send code' : step === 'profile' ? 'Create profile'
               : step === 'begin' || step === 'appointment' ? 'Continue' : 'Verify code')}
           </button>

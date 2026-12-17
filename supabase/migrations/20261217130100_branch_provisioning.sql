@@ -95,7 +95,10 @@ begin
     if b.stage not in ('setup','active') then return null; end if;
     return jsonb_build_object('stage',b.stage,'version',b.version,'departments',b.setup_departments);
   elsif op='read' then
-    return jsonb_build_object('branch',target,'profile',profile,'version',b.version,'revision',b.revision,
+    insert into public.audit_logs(user_id,role,action,entity_type,entity_id,request_id)
+      values(v_actor,'superadmin','branch_read','branch',target,req);
+    return jsonb_build_object('branch',target,'profile',case when capability_name='branch_issue'
+      then jsonb_build_object('name',profile->>'name') else profile end,'version',b.version,'revision',b.revision,
       'status',b.status,'stage',b.stage,'reason',b.reason,'pending',b.pending_action,'admin',i.state,
       'reuse',i.reuse,'expires',i.expires_at,'departments',b.setup_departments);
   end if;
@@ -163,7 +166,8 @@ begin
   elsif op='invite' and i.state in ('approved','issued','prepared') and b.status='verified'
     and b.stage='setup' and proof[1]<>i.person and ocais_private.branch_proof(i.maker,'branch_request')
     and ocais_private.branch_proof(i.checker,'branch_review') and (p_input->>'invitation') ~ '^[a-f0-9]{64}$'
-    and exists(select from ocais_private.branch_people where branch_people.person=i.person and revoked_at is null) then
+    and exists(select from ocais_private.branch_people where branch_people.person=i.person and revoked_at is null)
+    and ocais_private.branch_proof(b.reviewer,'branch_review') and ocais_private.branch_proof(b.maker,'branch_request') then
     update ocais_private.branch_invites set state='issued',invitation=p_input->>'invitation',
       expires_at=clock_timestamp()+interval '15 minutes',enrollment=null,pin_digest=null,envelope=null where branch=target;
   elsif op='revoke' and i.state in ('proposed','approved','issued','prepared') then
@@ -179,7 +183,8 @@ begin
     if b.pending_action='suspend' then
       b.stage := 'suspended';
     else
-      if b.status<>'verified' or not ocais_private.branch_complete(profile) or b.setup_departments is null
+      if b.status<>'verified' or not ocais_private.branch_proof(b.reviewer,'branch_review')
+        or not ocais_private.branch_proof(b.maker,'branch_request') or not ocais_private.branch_complete(profile) or b.setup_departments is null
         or i.state is distinct from 'consumed' or not exists (
           select from ocais_private.branch_readiness r where r.branch=target and r.revision=b.revision and r.valid_until>clock_timestamp())
         or not exists(select from public.staff_role_grants g

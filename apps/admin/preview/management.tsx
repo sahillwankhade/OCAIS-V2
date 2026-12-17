@@ -1,3 +1,4 @@
+import { BranchSearch, steps } from "../../shared/src/branch-navigation";
 import { useFormats, useText } from "./locale";
 import { samePerson } from "./model";
 import { useEffect, useRef, useState } from "react";
@@ -20,15 +21,6 @@ export type Props = {
   go: (i: number) => void;
   update: () => void;
 };
-const steps = [
-  "Identity",
-  "Contact",
-  "Representative",
-  "Evidence",
-  "Profile",
-  "Administrator",
-  "Review",
-];
 const groups = [
   "Official name|Hospital type|Ownership type|?Parent organization",
   "Address line 1|Locality|City|District|State|PIN code|Country|Primary contact number|Official email|?Village or taluka|?Emergency contact",
@@ -363,10 +355,7 @@ export function Management({ p, page, update }: Props) {
     return (
       <>
         <div className="bar">
-          <label>
-            {t("Search branches")}
-            <input value={q} onChange={(e) => Q(e.target.value)} />
-          </label>
+          <BranchSearch label={t("Search branches")} query={q} change={Q} />
           <Choice
             label="Lifecycle"
             options={["All", ...new Set(p.hospitals.map((x) => x.status))]}

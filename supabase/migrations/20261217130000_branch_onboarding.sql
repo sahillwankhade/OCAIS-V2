@@ -101,15 +101,22 @@ begin
     if nullif(p->>k,'') is not null and regexp_replace(p->>k,'[ +()-]','','g') !~ '^[0-9]{7,15}$'
       then return false; end if;
   end loop;
-  if p->>'country'='India' and p->>'pin' !~ '^[1-9][0-9]{5}$' then return false; end if;
+  if lower(p->>'country')='india' and p->>'pin' !~ '^[1-9][0-9]{5}$' then return false; end if;
+  if exists(select from jsonb_each_text(p) f where (f.key like '%Proof' or f.key in ('adminAuthority','exemption'))
+    and lower(btrim(f.value)) in ('missing','unverified','conflicting','unknown','pending','rejected')) then return false; end if;
   if p->>'license' not in ('required','exempt') then return false; end if;
   if p->>'license'='required' then
-    foreach k in array array['registration','authority','issued','expires','licenceProof'] loop
+    foreach k in array array['registration','authority','licenceProof'] loop
       if nullif(btrim(p->>k),'') is null then return false; end if;
     end loop;
-    if (p->>'issued')::date > current_date or (p->>'expires')::date < current_date then return false; end if;
+    if (nullif(p->>'issued','') is null or nullif(p->>'expires','') is null)
+      and nullif(btrim(p->>'dateException'),'') is null then return false; end if;
+    if nullif(p->>'issued','')::date > current_date or nullif(p->>'expires','')::date < current_date
+      or nullif(p->>'issued','')::date > nullif(p->>'expires','')::date
+      or nullif(p->>'exemption','') is not null then return false; end if;
   elsif nullif(btrim(p->>'exemption'),'') is null or nullif(p->>'registration','') is not null
-     or nullif(p->>'licenceProof','') is not null then return false;
+     or nullif(p->>'authority','') is not null or nullif(p->>'issued','') is not null
+     or nullif(p->>'expires','') is not null or nullif(p->>'licenceProof','') is not null then return false;
   end if;
   if nullif(p->>'parent','') is not null and nullif(btrim(p->>'organizationProof'),'') is null then return false; end if;
   if nullif(p->>'endDate','')::date < (p->>'joining')::date then return false; end if;
@@ -146,7 +153,7 @@ begin
   insert into ocais_private.branch_events(branch,version,actor,request_id,kind)
     values(b.id,b.version,actor,req,action);
   insert into public.audit_logs(user_id,role,action,entity_type,entity_id,request_id,metadata)
-    values(actor,case when action='setup' then 'admin' else 'superadmin' end,
+    values(actor,case when action in ('setup','enrolled') then 'admin' when action='prepare' then 'nominee' else 'superadmin' end,
       'branch_'||action,'branch',b.id,req,jsonb_build_object('version',b.version,'revision',b.revision));
 end $$;
 revoke all on function ocais_private.branch_record(ocais_private.branch_cases,uuid,uuid,text)

@@ -1,5 +1,5 @@
-import { branchRequest } from '@ocaise/apps-shared/branch-api';
+import { branchRequest } from "@ocaise/apps-shared/branch-api";
 
 export function POST(request: Request) {
-  return branchRequest(request, 'admin');
+  return branchRequest(request, "admin");
 }
