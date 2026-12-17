@@ -411,7 +411,8 @@ for (const account of staff) {
     await expect(page.getByRole('heading', { name: account.heading })).toBeVisible();
     await expect(page.locator('.staff-context')).toContainText('Batch B synthetic hospital');
     await expect(page.locator('.sample-tools,.metrics,a[href="#collections"]')).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Operational data unavailable' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Hospital authority' })).toBeVisible();
+    await expect(page.getByText('Booking, queue and financial operations remain closed', { exact: false })).toBeVisible();
     expect((await page.request.get(admin + '/api/auth')).status()).toBe(401);
     const headers = { Origin: hospital, 'X-OCAIS-Request': '1' };
     const recovery = { action: 'reset-pin', target: staff[1].id, confirmation: credential, newPin: '63819527' };
@@ -617,6 +618,13 @@ test('switches the approved hospital context across browser tabs without restori
       id: assignment, hospital_id: hospitalId, full_name: 'Synthetic shared staff',
       specialization: 'Fixture', qualifications: 'Fixture', cabin_number: 'B-02',
     }));
+    syntheticAuthSql(browserApi, `
+      INSERT INTO ocais_private.staff_professional_verifications
+        (doctor_id,hospital_id,staff_id,version,state,professional,evidence_hash,maker_text,checker_text,decided_at)
+      VALUES ('${assignment}','${hospitalId}','${id}',1,'verified',
+        '{"professionalTitle":"Dr","primarySpecialty":"Fixture","qualifications":"MBBS","registrationNumber":"SYN-BROWSER","registrationAuthority":"Synthetic Council","experienceYears":0,"languages":["English"]}',
+        repeat('a',64),'fixture:maker','fixture:reviewer',clock_timestamp());
+    `);
     for (const [branch, role] of [[hospitalId, 'receptionist'], [foreignHospitalId, 'admin']]) {
       const membership = randomUUID();
       const grant = randomUUID();
@@ -724,9 +732,8 @@ test('switches the approved hospital context across browser tabs without restori
       try {
         expect(await newLive.next()).toMatchObject({ type: 'snapshot', sequence: 1 });
         const revocation = await evidence('staff_role_revoked', foreignGrant!, foreignHospitalId);
-        await ok(database.from('staff_role_grants').update({
-          revoked_at: new Date().toISOString(), revocation_audit_id: revocation,
-        }).eq('id', foreignGrant!));
+        syntheticAuthSql(browserApi, `UPDATE public.staff_role_grants
+          SET revoked_at=clock_timestamp(), revocation_audit_id='${revocation}' WHERE id='${foreignGrant}'`);
         await expectLiveCutoff(newLive);
       } finally {
         newLive.close();
@@ -742,7 +749,8 @@ test('switches the approved hospital context across browser tabs without restori
   } finally {
     await database.from('appointments').delete().eq('id', appointment);
     await database.from('patients').delete().eq('id', patientId);
-    await database.from('staff_identities').update({ revoked_at: new Date().toISOString() }).eq('staff_id', id);
+    syntheticAuthSql(browserApi, `UPDATE public.staff_identities
+      SET revoked_at=clock_timestamp() WHERE staff_id='${id}' AND revoked_at IS NULL`);
     await database.rpc('invalidate_operator_sessions', { p_account_id: id, p_portal: 'hospital', p_reset_mfa: false });
     removeSyntheticHospitalFactor(browserApi, id);
   }
@@ -835,7 +843,7 @@ for (const reason of ['account', 'membership', 'expiration', 'authorized contain
         expect(admitted).toMatchObject({ type: 'snapshot', sequence: 1 });
         const now = new Date().toISOString();
         if (reason === 'account') {
-          await ok(database.from('staff_identities').update({ revoked_at: now }).eq('staff_id', id));
+          syntheticAuthSql(browserApi, `UPDATE public.staff_identities SET revoked_at=clock_timestamp() WHERE staff_id='${id}'`);
         } else if (reason === 'membership') {
           await ok(database.from('staff_memberships').update({ revoked_at: now }).eq('id', membership));
         } else if (reason === 'expiration') {
@@ -878,7 +886,8 @@ for (const reason of ['account', 'membership', 'expiration', 'authorized contain
         removeSyntheticPlatformOperator(browserApi, responder);
         if (actor.data?.auth_user_id) await database.auth.admin.deleteUser(actor.data.auth_user_id);
       }
-      await database.from('staff_identities').update({ revoked_at: new Date().toISOString() }).eq('staff_id', id);
+      syntheticAuthSql(browserApi, `UPDATE public.staff_identities
+      SET revoked_at=clock_timestamp() WHERE staff_id='${id}' AND revoked_at IS NULL`);
       await database.rpc('invalidate_operator_sessions', { p_account_id: id, p_portal: 'hospital', p_reset_mfa: false });
       removeSyntheticHospitalFactor(browserApi, id);
     }
