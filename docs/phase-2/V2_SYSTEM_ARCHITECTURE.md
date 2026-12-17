@@ -105,17 +105,19 @@ graph TB
     shared -->|Auth| hospital_app
     shared -->|Auth| admin_app
     
-    patient_app -.->|Build: NEXT_PUBLIC_APP_PORTAL=patient| patient_build[patient.ocais.in]
+    patient_app -.->|Build: NEXT_PUBLIC_APP_PORTAL=patient| patient_build[ocais.in]
     hospital_app -.->|Build: NEXT_PUBLIC_APP_PORTAL=hospital| hospital_build[hospital.ocais.in]
     admin_app -.->|Build: NEXT_PUBLIC_APP_PORTAL=admin| admin_build[admin.ocais.in]
 ```
 
-**Portal Builds:**
+**Portal builds (the preceding historical diagram covers the initial three only)**
 | Portal | Origin | Purpose |
 |--------|--------|---------|
-| Patient | `https://patient.ocais.in` | Booking, queue, profile, search |
+| Patient | `https://ocais.in` | Booking, queue, profile, search |
 | Hospital | `https://hospital.ocais.in` | Dashboard, console, staff admin |
 | Admin | `https://admin.ocais.in` | Hospital onboarding, system monitoring |
+| Display | `https://display.ocais.in` | Token projection, deployment deferred |
+| Scan | `https://scan.ocais.in` | Station arrival, deployment deferred |
 
 **Shared Code:**
 - `src/lib/*` - Business logic, database, auth, utilities
@@ -328,6 +330,10 @@ sequenceDiagram
 ---
 
 ## 8. Deployment Topology
+
+DEPLOY-001 governs the origins above, subject to availability and ownership. Build and test five independent applications and Docker images. Run one isolated container per deployed application with exact Nginx host routing. Keep separate authentication boundaries, host-only cookies and portal-specific session validation. Never share a parent-domain login or cache protected responses across origins. Activate only Patient, Hospital and Super Admin initially. Keep manual check-in and announcements operational without Scan or Display.
+
+PILOT-001 requires representative load and recovery measurements before choosing KVM 2. Use synthetic data on Supabase Free and plan Pro for real operations. COST-001 requires measured query, transport and provider budgets with essential fallback independent of spend. QUALITY-001 requires authoritative atomic writes and durable deduplication across processes. Client locks only limit accidental repeat interaction. MOBILE-001 retains portal-scoped public PWA caches and requires separate native security review. BRAND-001 leaves internal names intact.
 
 The [HOST-001 topology](./HOST_001_ARCHITECTURE_AMENDMENT.md#proposed-deployment-topology) replaces the earlier Vercel proposal. Its candidate stack is a Hostinger VPS running five private Node/Next.js services under Docker Compose behind Nginx with Let's Encrypt TLS. Map five exact HTTPS hostnames per environment to separate listeners; only the proxy exposes application ingress. Hostnames and platform details remain proposed.
 

@@ -80,7 +80,7 @@ export async function hospitalLive(request: Request) {
   }
 }
 
-export async function loadStaffContexts(header: string): Promise<StaffContextOption[]> {
+export async function loadStaffContexts(header: string, identity: Pick<StaffContextOption, 'hospitalId' | 'role'>): Promise<StaffContextOption[]> {
   try {
     const { db, transport } = runtime('hospital');
     const token = readSessionToken(header, 'hospital', transport);
@@ -88,6 +88,15 @@ export async function loadStaffContexts(header: string): Promise<StaffContextOpt
     if (!digest) return [];
     const { data, error } = await db.rpc('list_staff_contexts', { p_token_hash: digest });
     if (error || !Array.isArray(data)) return [];
+    // An existing single-assignment session has no switchable grant rows.
+    // Resolve only its validated hospital's public label, never another role.
+    if (data.length === 0) {
+      const { data: hospital, error: lookupError } = await createIsolatedAuthClient().from('hospitals')
+        .select('name').eq('id', identity.hospitalId).is('deleted_at', null).maybeSingle();
+      return !lookupError && hospital?.name
+        ? [{ hospitalId: identity.hospitalId, hospitalName: hospital.name, role: identity.role, active: true }]
+        : [];
+    }
     return data.filter((item: unknown): item is StaffContextOption => {
       if (!item || typeof item !== 'object') return false;
       const { hospitalId, hospitalName, role, active } = item as Partial<StaffContextOption>;

@@ -1,14 +1,27 @@
+"use client";
+import { ActionLink } from "@ocaise/ui";
+import { useAuthLanguage } from "@ocaise/apps-shared/auth-localization";
+import { StaffHeader, words } from "./workspace";
+
 export default function HospitalHomePage() {
+  const { language, t } = useAuthLanguage();
+  const say = words(language);
   return (
-    <main className="min-h-screen flex items-center justify-center">
-      <div className="text-center">
-        <h1 className="text-3xl font-bold">OCAIS V2</h1>
-        <p className="text-slate-600 mt-2">Hospital Portal - Foundation</p>
-        <p className="text-sm text-slate-500 mt-4">
-          Secure access to your account.
+    <div className="oc hospital">
+      <StaffHeader />
+      <main className="entry stack">
+        <h1>
+          {say("Hospital workspace", "अस्पताल कार्यक्षेत्र", "रुग्णालय कार्यक्षेत्र")}
+        </h1>
+        <p>
+          {say(
+            "Sign in with your staff account and authenticator to open your assigned workspace.",
+            "अपने कार्यक्षेत्र के लिए कर्मचारी खाते और प्रमाणक से साइन इन करें।",
+            "तुमचे कार्यक्षेत्र उघडण्यासाठी कर्मचारी खाते आणि प्रमाणक वापरून साइन इन करा.",
+          )}
         </p>
-        <a className="mt-4 inline-block rounded-lg bg-teal-800 px-5 py-3 text-sm font-semibold text-white hover:bg-teal-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700" href="/login">Sign in</a>
-      </div>
-    </main>
+        <ActionLink href="/login">{t("Sign in")}</ActionLink>
+      </main>
+    </div>
   );
 }

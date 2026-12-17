@@ -22,13 +22,13 @@ export function StaffContextSwitcher({ contexts }: { contexts: StaffContextOptio
   useEffect(() => {
     if (typeof BroadcastChannel === 'undefined') return;
     const channel = new BroadcastChannel(channelName);
-    channel.onmessage = () => window.location.reload();
+    channel.onmessage = () => window.location.replace('/dashboard');
     return () => channel.close();
   }, []);
 
   const alternatives = contexts.filter((context) => !context.active);
+  if (!alternatives.length) return null;
   return <section className="mt-6 space-y-3" aria-label={t('Hospital and role')}>
-    <p className="text-sm font-medium">{contexts.find((context) => context.active)?.hospitalName}</p>
     {alternatives.length > 0 && <form className="flex flex-wrap items-end gap-3" onSubmit={async (event) => {
       event.preventDefault();
       const target = alternatives.find((context) => context.hospitalId + ':' + context.role === selected);

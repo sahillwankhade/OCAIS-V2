@@ -6,6 +6,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'OCAIS V2 | Display Board',
   description: 'Public waiting room queue display',
+  icons: { icon: '/ocais-192.png' },
 };
 
 export default function RootLayout({

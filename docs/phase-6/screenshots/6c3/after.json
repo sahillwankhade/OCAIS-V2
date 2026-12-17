@@ -1,0 +1,82 @@
+[
+  {
+    "id": "home",
+    "width": 360,
+    "title": "Patient dashboard",
+    "overflow": 0,
+    "header": 55,
+    "ticket": 225.453125,
+    "page": 1121,
+    "action": 367.890625
+  },
+  {
+    "id": "book",
+    "width": 360,
+    "title": "Review booking",
+    "overflow": 0,
+    "header": 55,
+    "summary": 72.578125,
+    "page": 1037,
+    "action": 605.453125
+  },
+  {
+    "id": "home",
+    "width": 390,
+    "title": "Patient dashboard",
+    "overflow": 0,
+    "header": 55,
+    "ticket": 225.453125,
+    "page": 1121,
+    "action": 368.140625
+  },
+  {
+    "id": "book",
+    "width": 390,
+    "title": "Review booking",
+    "overflow": 0,
+    "header": 55,
+    "summary": 72.578125,
+    "page": 1015,
+    "action": 583.953125
+  },
+  {
+    "id": "home",
+    "width": 768,
+    "title": "Patient dashboard",
+    "overflow": 0,
+    "header": 69,
+    "ticket": 182.890625,
+    "page": 1024,
+    "action": 354.765625
+  },
+  {
+    "id": "book",
+    "width": 768,
+    "title": "Review booking",
+    "overflow": 0,
+    "header": 69,
+    "summary": 72.578125,
+    "page": 1024,
+    "action": 546.796875
+  },
+  {
+    "id": "home",
+    "width": 1280,
+    "title": "Patient dashboard",
+    "overflow": 0,
+    "header": 69,
+    "ticket": 186.546875,
+    "page": 940,
+    "action": 369.734375
+  },
+  {
+    "id": "book",
+    "width": 1280,
+    "title": "Review booking",
+    "overflow": 0,
+    "header": 69,
+    "summary": 72.578125,
+    "page": 900,
+    "action": 558.109375
+  }
+]

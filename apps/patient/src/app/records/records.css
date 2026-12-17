@@ -1,0 +1,221 @@
+.patient-records {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--lg);
+  max-width: 45rem;
+}
+.patient-records p {
+  max-width: 65ch;
+}
+.patient-records .record-text-link {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  gap: var(--sm);
+  min-height: 48px;
+  min-width: min(48px, 100%);
+  justify-self: start;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+}
+.patient-records .record-text-link:hover {
+  text-decoration-thickness: 2px;
+}
+.patient-records .record-text-link svg {
+  flex: none;
+}
+.record-current,
+.record-receipt,
+.record-id {
+  display: grid;
+  gap: var(--gap);
+  padding: var(--card);
+  border-radius: 12px;
+  box-shadow: var(--elevation);
+  background: var(--surface);
+}
+.record-current {
+  background: var(--surface-muted);
+}
+.record-current .bar strong {
+  color: var(--primary-strong);
+  font-size: 1.05em;
+}
+.record-current + h2 {
+  padding-top: var(--sm);
+}
+.record-line {
+  padding-block: var(--gap);
+  border-block: 1px solid var(--line);
+}
+.record-line p,
+.record-details p + p {
+  color: var(--ink-muted);
+}
+.record-id {
+  gap: var(--lg);
+  max-width: 28rem;
+  color: var(--surface);
+  background: var(--primary-strong);
+}
+.patient-records .record-id .brand,
+.patient-records .record-id p {
+  color: var(--display-token);
+}
+.record-id div + div strong {
+  display: block;
+  font-size: 1.375em;
+  margin-bottom: var(--sm);
+}
+.record-receipt {
+  border: 1px solid var(--line);
+  max-width: 36rem;
+}
+.record-receipt dl > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--xs) var(--md);
+  padding-block: var(--sm);
+}
+.record-receipt dt {
+  color: var(--ink-muted);
+}
+.record-receipt dd {
+  font-weight: 600;
+}
+.record-receipt dl > div:last-child {
+  margin-top: var(--sm);
+  border-top: 1px dashed var(--ink-muted);
+  font-size: 1.05em;
+  padding-top: var(--gap);
+}
+.record-receipt dl > div:last-child dd {
+  color: var(--primary-strong);
+}
+.record-details {
+  padding-inline: var(--gap);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.record-details details + details {
+  border-top: 1px solid var(--line);
+}
+.record-details summary {
+  cursor: pointer;
+  display: list-item;
+  min-height: 48px;
+  padding-block: var(--gap);
+  font-weight: 600;
+  color: var(--primary-strong);
+  list-style-position: inside;
+}
+.record-details summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.record-details details[open] {
+  padding-bottom: var(--gap);
+}
+.record-details details[open] > * + * {
+  margin-top: var(--xs);
+}
+
+.walk-in-guidance {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--gap);
+  padding: var(--gap);
+  border-radius: 12px;
+  background: var(--info-bg);
+}
+.walk-in-guidance svg {
+  color: var(--primary);
+}
+.walk-in-guidance p {
+  margin-top: 4px;
+  color: var(--ink-muted);
+}
+.walk-in-form {
+  display: grid;
+  gap: var(--xs);
+}
+.walk-in-form label {
+  font-weight: 650;
+}
+.walk-in-form p,
+.walk-in-linker > small {
+  color: var(--ink-muted);
+}
+.walk-in-result {
+  display: grid;
+  gap: var(--xs);
+  padding: var(--gap);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-muted);
+}
+.walk-in-result.is-invalid,
+.walk-in-result.is-unavailable {
+  border-color: color-mix(in srgb, var(--warning) 55%, var(--line));
+  background: var(--warning-bg);
+}
+.walk-in-result.is-linked {
+  border-color: #85b39b;
+  background: var(--success-bg);
+}
+.walk-in-result > strong {
+  color: var(--primary-strong);
+}
+.walk-in-result.is-invalid > strong,
+.walk-in-result.is-unavailable > strong {
+  color: var(--warning);
+}
+.walk-in-linked {
+  display: grid;
+  gap: var(--xs);
+  margin-top: var(--sm);
+  padding-top: var(--gap);
+  border-top: 1px dashed var(--ink-muted);
+}
+.walk-in-linked > span {
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.walk-in-verification {
+  padding-top: var(--gap);
+  border-top: 1px solid var(--line);
+}
+.walk-in-verification ol {
+  display: grid;
+  gap: var(--sm);
+  margin-top: var(--sm);
+  padding-left: 1.4em;
+}
+.walk-in-samples {
+  padding-inline: var(--gap);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.walk-in-samples summary {
+  cursor: pointer;
+  min-height: 48px;
+  padding-block: var(--gap);
+  font-weight: 600;
+  color: var(--primary-strong);
+}
+.walk-in-samples[open] {
+  padding-bottom: var(--gap);
+}
+.walk-in-samples .row {
+  align-items: stretch;
+}
+@media (max-width: 26em) {
+  .walk-in-samples .row > button,
+  .walk-in-form button {
+    width: 100%;
+  }
+}

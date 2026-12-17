@@ -1,0 +1,580 @@
+.oc .visit-flow {
+  display: grid;
+  gap: var(--lg);
+  max-width: 45rem;
+  grid-template-columns: minmax(0, 1fr);
+  container: visit / inline-size;
+
+  & svg {
+    flex: none;
+  }
+  & .action {
+    gap: var(--sm);
+  }
+  & p {
+    max-width: 65ch;
+  }
+  & .visit-intro {
+    display: grid;
+    gap: var(--sm);
+    align-content: center;
+  }
+  & .visit-intro strong {
+    font-size: 1.05em;
+    color: var(--primary-strong);
+  }
+  & :is(.visit-intro span, .visit-line) {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+  & .visit-line svg,
+  & .visit-intro svg {
+    color: var(--primary);
+  }
+  & small.visit-line {
+    margin-top: var(--md);
+  }
+}
+
+.visit-search {
+  & > div {
+    position: relative;
+    margin-top: var(--sm);
+  }
+  & svg {
+    position: absolute;
+    left: var(--gap);
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--primary);
+    pointer-events: none;
+  }
+}
+.oc .visit-search input {
+  padding-left: calc(var(--gap) + 2rem);
+  min-height: 44px;
+  border-radius: 12px;
+}
+.oc .visit-tabs {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  background: var(--surface-muted);
+  border-radius: 10px;
+  & a {
+    flex: 1 1 auto;
+    border-radius: 9px;
+    padding: 10px 4px;
+    min-width: 48px;
+    min-height: 44px;
+    display: grid;
+    place-items: center;
+    font-weight: 600;
+    color: var(--ink-muted);
+    text-decoration: none;
+  }
+  & a[aria-current] {
+    color: var(--surface);
+    background: var(--primary);
+    font-weight: 700;
+  }
+  & a:hover {
+    text-decoration: underline;
+  }
+}
+.visit-list {
+  display: grid;
+  gap: var(--sm);
+}
+.oc .visit-result {
+  display: grid;
+  align-items: start;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--sm);
+  padding: var(--card);
+  text-decoration: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--elevation);
+  color: var(--ink-muted);
+  & strong {
+    color: var(--ink);
+    font-size: 1.05em;
+  }
+  & small {
+    display: block;
+  }
+  &:hover {
+    background: var(--surface-muted);
+  }
+  &:hover strong {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+}
+
+.visit-facts,
+.visit-notes {
+  border-top: 1px solid var(--line);
+  margin: 0;
+}
+.visit-facts > div,
+.visit-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--xs) var(--lg);
+  padding-block: var(--gap);
+  border-bottom: 1px solid var(--line);
+}
+.visit-facts dt {
+  color: var(--ink-muted);
+}
+.visit-facts dd {
+  font-weight: 600;
+  margin: 0;
+}
+.visit-total {
+  border-top: 1px solid var(--line);
+  & small {
+    display: block;
+  }
+  & > strong {
+    font-size: 1.25em;
+    color: var(--primary-strong);
+  }
+}
+.oc .visit-notes {
+  padding-top: var(--lg);
+  display: grid;
+  gap: var(--sm);
+  color: var(--ink-muted);
+  & h2 {
+    color: var(--ink);
+    font-size: 1.125em;
+  }
+}
+.oc .booking-availability {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--md);
+  padding: var(--gap);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-muted);
+}
+.oc .booking-availability svg {
+  color: var(--success);
+}
+.oc .booking-availability[data-state="stale"] svg,
+.oc .booking-availability[data-state="full"] svg,
+.oc .booking-availability[data-state="absence"] svg {
+  color: var(--warning);
+}
+.oc .booking-availability[data-state="offline"] svg,
+.oc .booking-availability[data-state="closed"] svg {
+  color: var(--danger);
+}
+.booking-availability strong {
+  display: block;
+  color: var(--ink);
+  font-size: 1.1em;
+}
+.booking-availability p {
+  margin-top: var(--xs);
+}
+.booking-queue-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6em), 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--line);
+}
+.booking-queue-facts > div {
+  display: grid;
+  align-content: start;
+  gap: 0;
+  min-width: 0;
+  padding: var(--sm);
+  background: var(--surface);
+}
+.booking-queue-facts span {
+  font-size: 0.85em;
+  color: var(--ink-muted);
+}
+.booking-queue-facts strong {
+  color: var(--primary-strong);
+  font-size: 1.1em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.oc .booking-beneficiary {
+  padding: 0;
+  border: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr));
+  display: grid;
+  gap: var(--sm);
+}
+.booking-beneficiary legend {
+  padding-inline: 0;
+  margin-bottom: var(--xs);
+  font-weight: 650;
+}
+.oc .booking-beneficiary label {
+  display: flex;
+  align-items: center;
+  gap: var(--sm);
+  font-size: 0.94em;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.oc .booking-beneficiary label:has(:checked) {
+  font-weight: 650;
+  box-shadow: inset 0 0 0 1px var(--primary);
+  border-color: var(--primary);
+  background: var(--selected);
+}
+.booking-fee {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--xs) var(--lg);
+  padding: var(--xs) var(--sm);
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.booking-fee > strong:last-child {
+  color: var(--primary-strong);
+  font-size: 1.25em;
+}
+.oc .booking-states {
+  padding-inline: var(--gap);
+  border-radius: 12px;
+  background: var(--surface-muted);
+}
+.booking-states summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: var(--gap);
+  color: var(--primary-strong);
+  font-weight: 650;
+}
+.booking-states[open] {
+  padding-bottom: var(--gap);
+}
+.oc .visit-warning {
+  padding: var(--md) var(--gap);
+  background: var(--warning-bg);
+  color: var(--warning);
+  border-radius: 8px;
+}
+.visit-live,
+.visit-summary,
+.visit-token {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--gap) var(--lg);
+}
+.visit-summary {
+  padding: var(--card);
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px #bedbca;
+  border-radius: 12px;
+  justify-content: space-between;
+}
+.oc :is(.today-visit, .visit-live, .visit-summary:has(.visit-token)) {
+  padding: var(--card);
+  border-radius: 12px;
+  background: linear-gradient(
+    115deg,
+    var(--primary-strong),
+    #103d2e 72%,
+    #185742
+  );
+  color: var(--surface);
+  box-shadow: 0 4px 12px rgb(16 61 46 / 0.14);
+  & .visit-intro {
+    flex: 1 1 12em;
+  }
+  & .visit-intro strong {
+    color: inherit;
+  }
+  & .visit-intro :is(span, svg) {
+    color: var(--display-token);
+  }
+}
+.visit-token {
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.3;
+  padding: 8px 10px;
+  border-radius: 9px;
+  color: var(--display-token);
+  background: rgb(220 255 235 / 0.1);
+  border: 1px solid rgb(220 255 235 / 0.35);
+  font-size: 0.9em;
+  font-weight: 550;
+  & b {
+    color: var(--surface);
+    font-size: clamp(3.3em, 8cqi, 4.6em);
+    line-height: 1.05;
+    letter-spacing: -0.035em;
+  }
+}
+.visit-live .visit-intro {
+  gap: var(--xs);
+}
+.visit-live-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5em), 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--line);
+}
+.visit-live-facts > div {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: var(--gap);
+  background: var(--surface);
+}
+.visit-live-facts span,
+.visit-live-facts small {
+  color: var(--ink-muted);
+}
+.visit-live-facts strong {
+  font-size: 1.2em;
+  color: var(--primary-strong);
+  overflow-wrap: anywhere;
+}
+.visit-live-facts small {
+  font-variant-numeric: tabular-nums;
+}
+.visit-departure {
+  display: grid;
+  gap: var(--gap);
+  padding: var(--gap);
+  border-radius: 12px;
+  background: var(--info-bg);
+}
+.visit-departure-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--md);
+}
+.visit-departure-heading svg {
+  flex: none;
+  color: var(--primary);
+}
+.visit-departure-heading h2 {
+  font-size: 1em;
+}
+.visit-departure-heading output {
+  display: block;
+  margin-top: 2px;
+  color: var(--primary-strong);
+  font-size: 1.65em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.visit-departure-controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9em), 1fr));
+  gap: var(--md);
+}
+.visit-departure-controls label {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+}
+.visit-departure-controls select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px var(--md);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+.visit-status-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--md);
+  padding: var(--md) var(--gap);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.visit-status-note svg {
+  flex: none;
+  color: var(--primary);
+}
+.visit-recall {
+  padding-inline: var(--gap);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.visit-recall summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: var(--gap);
+  color: var(--primary-strong);
+  font-weight: 650;
+}
+.visit-recall[open] {
+  padding-bottom: var(--gap);
+}
+
+@container visit (width < 23em) {
+  .oc .visit-flow .visit-result {
+    padding: var(--gap) var(--md);
+    gap: var(--md);
+  }
+  .oc .visit-flow .action,
+  .oc .visit-flow button {
+    width: 100%;
+  }
+  .oc .visit-flow .visit-summary {
+    padding: var(--gap);
+  }
+}
+@container visit (width < 17em) {
+  .oc .visit-flow .visit-tabs {
+    display: grid;
+  }
+}
+
+.oc [data-page="book"] .visit-flow {
+  gap: var(--sm);
+}
+.oc [data-page="book"] .bar > strong {
+  color: var(--primary-strong);
+  background: var(--selected);
+  padding: 2px 8px;
+  border-radius: 8px;
+  font-size: 0.9em;
+}
+.oc [data-page="book"] .visit-intro {
+  gap: var(--xs);
+}
+.oc .booking-availability[data-state="available"] {
+  padding: 0;
+  background: transparent;
+  border: 0;
+  align-items: center;
+  gap: var(--sm);
+}
+.booking-availability[data-state="available"] strong {
+  color: var(--success);
+  font-size: 1em;
+}
+.oc [data-page="book"] .visit-warning {
+  padding: 8px 10px;
+}
+.oc [data-page="book"] .primary {
+  width: 100%;
+}
+.oc .workspace-home section {
+  padding-bottom: 0;
+}
+.oc .specialties {
+  --specialty-lavender: #f1edfa;
+  --specialty-rose: #fcecef;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.5em), 1fr));
+  gap: var(--sm);
+  margin-top: var(--sm);
+}
+.oc .specialties a,
+.oc .remove-filter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-weight: 550;
+  font-size: 0.93em;
+  text-decoration: none;
+}
+.oc .specialties a:hover,
+.oc .remove-filter:hover {
+  text-decoration: underline;
+  background: var(--surface-muted);
+}
+.oc .doctor-row > div > a {
+  display: block;
+  min-height: 44px;
+  text-decoration: none;
+}
+.oc .doctor-row .bar {
+  gap: 4px;
+  margin-top: 4px;
+}
+.oc .visit-flow .doctor-row .bar .action {
+  padding-inline: 12px;
+  min-height: 44px;
+  width: auto;
+}
+
+.oc :is(.visit-result, .specialties a) > svg {
+  background: var(--success-bg);
+  color: var(--primary);
+  width: 30px;
+  height: 30px;
+  padding: 5px;
+  border-radius: 8px;
+}
+.oc :is(.doctor-row, .specialties a:nth-child(4n + 2)) > svg {
+  background: var(--info-bg);
+  color: var(--info);
+}
+.oc .specialties a:nth-child(4n + 3) > svg {
+  background: var(--specialty-lavender);
+  color: #63438f;
+}
+.oc .specialties a:nth-child(4n) > svg {
+  background: var(--specialty-rose);
+  color: #993e59;
+}
+.oc .specialties a {
+  color: var(--ink);
+  padding: 4px 5px;
+  gap: 4px;
+}
+.oc .hospital-row b {
+  font-weight: 600;
+  display: inline-block;
+  margin-top: 4px;
+  color: var(--primary);
+}
+.oc .visit-result .availability {
+  color: var(--success);
+  font-weight: 600;
+}
+.oc .doctor-row .bar small {
+  color: var(--ink);
+  font-weight: 550;
+}
+.booking-queue-facts > div:last-child {
+  background: var(--info-bg);
+}

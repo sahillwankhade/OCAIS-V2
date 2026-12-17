@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    branches: [main, codex/phase-5-authentication-security]
 
 concurrency:
   # Only superseded runs of this CI workflow on the same PR may be cancelled.
@@ -182,6 +182,14 @@ jobs:
 
       - name: Smoke-test the five portals
         run: pnpm run test:smoke
+      - name: Verify isolated Super Admin workflows
+        run: pnpm run test:admin
+      - name: Verify optional Scan and Display stations
+        run: pnpm run test:stations
+      - name: Check portal reflow, localization and reading preferences
+        run: pnpm run test:accessibility
+      - name: Verify shared UI with Playwright and axe
+        run: pnpm run test:ui
 
   dependency-review:
     name: Dependency Review

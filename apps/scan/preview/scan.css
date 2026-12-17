@@ -1,0 +1,78 @@
+.scan main {
+  max-width: 55rem;
+  margin: auto;
+  padding: clamp(1rem, 3vw, 2rem);
+}
+.scan .eyebrow {
+  font-size: 0.875rem;
+  color: var(--primary);
+  font-weight: 650;
+}
+.scan h1 {
+  font-size: clamp(1.65rem, 4vw, 2.25rem);
+  margin: 0.35rem 0;
+}
+.scan h2 {
+  font-size: 1.2rem;
+}
+.scan .panels {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  gap: 1rem;
+  margin: 1rem 0;
+}
+.scan :is(section, form) {
+  display: grid;
+  align-content: start;
+  gap: 0.85rem;
+}
+.scan section {
+  background: white;
+  padding: 1rem;
+  border-radius: 1rem;
+  border: 1px solid var(--line);
+}
+.scan .camera {
+  display: grid;
+  place-items: center;
+  gap: 0.8rem;
+  color: white;
+  background: var(--forest);
+  border-radius: 0.7rem;
+  text-align: center;
+  padding: 1rem;
+  min-height: 16rem;
+}
+.scan svg:not(.brand svg) {
+  width: min(12rem, 80%);
+}
+.scan [aria-live="polite"] {
+  order: -1;
+}
+.scan .response {
+  padding: 1rem;
+  background: #e0f2e5;
+  color: #174632;
+  font-weight: 650;
+  border-radius: 0.5rem;
+}
+.scan .tools button {
+  flex: 1;
+}
+.scan .notice {
+  margin-top: 0.5rem;
+}
+@media (max-width: 40rem) {
+  .scan .panels {
+    grid-template-columns: 1fr;
+  }
+  .scan .camera {
+    min-height: 9rem;
+  }
+  .scan svg:not(.brand svg) {
+    width: 7rem;
+  }
+  .scan section {
+    padding: 0.75rem;
+  }
+}

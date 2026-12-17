@@ -2,7 +2,11 @@ openapi: 3.0.3
 info:
   title: OCAIS V2 API Specification
   version: 2.0.0
-  description: Complete OpenAPI specification for OCAIS V2 healthcare management platform
+  description: >-
+    Draft OpenAPI specification for the OCAIS V2 healthcare management platform.
+    BOOKING-001 supersedes patient-selectable appointment slots: Phase 7A must
+    reconcile these draft contracts with same-day queue-first scheduling,
+    eligible-session selection, capacity and atomic sequential token allocation.
   contact:
     name: OCAIS Team
     email: api@ocais.in
@@ -108,10 +112,10 @@ components:
           type: string
         openingTime:
           type: string
-          pattern: '^([01]?[0-9]|2[0-3]):[0-5][0-9]$'
+          pattern: "^([01]?[0-9]|2[0-3]):[0-5][0-9]$"
         closingTime:
           type: string
-          pattern: '^([01]?[0-9]|2[0-3]):[0-5][0-9]$'
+          pattern: "^([01]?[0-9]|2[0-3]):[0-5][0-9]$"
         departments:
           type: array
           items:
@@ -174,10 +178,10 @@ components:
       properties:
         openingTime:
           type: string
-          pattern: '^([01]?[0-9]|2[0-3]):[0-5][0-9]$'
+          pattern: "^([01]?[0-9]|2[0-3]):[0-5][0-9]$"
         closingTime:
           type: string
-          pattern: '^([01]?[0-9]|2[0-3]):[0-5][0-9]$'
+          pattern: "^([01]?[0-9]|2[0-3]):[0-5][0-9]$"
         address:
           type: string
           maxLength: 500
@@ -329,10 +333,10 @@ components:
           maximum: 6
         shiftStart:
           type: string
-          pattern: '^([01]?[0-9]|2[0-3]):[0-5][0-9]$'
+          pattern: "^([01]?[0-9]|2[0-3]):[0-5][0-9]$"
         shiftEnd:
           type: string
-          pattern: '^([01]?[0-9]|2[0-3]):[0-5][0-9]$'
+          pattern: "^([01]?[0-9]|2[0-3]):[0-5][0-9]$"
         slotDurationMinutes:
           type: integer
           default: 15
@@ -507,13 +511,22 @@ components:
           format: date
         slotStartTime:
           type: string
-          pattern: '^([01]?[0-9]|2[0-3]):[0-5][0-9]$'
+          pattern: "^([01]?[0-9]|2[0-3]):[0-5][0-9]$"
         slotEndTime:
           type: string
-          pattern: '^([01]?[0-9]|2[0-3]):[0-5][0-9]$'
+          pattern: "^([01]?[0-9]|2[0-3]):[0-5][0-9]$"
         state:
           type: string
-          enum: [BOOKED, CHECKED_IN, IN_CONSULT, COMPLETED, CANCELLED, NO_SHOW, SKIPPED]
+          enum:
+            [
+              BOOKED,
+              CHECKED_IN,
+              IN_CONSULT,
+              COMPLETED,
+              CANCELLED,
+              NO_SHOW,
+              SKIPPED,
+            ]
         isWalkIn:
           type: boolean
         source:
@@ -543,7 +556,7 @@ components:
         notes:
           type: string
         prescription:
-          $ref: '#/components/schemas/Prescription'
+          $ref: "#/components/schemas/Prescription"
         createdAt:
           type: string
           format: date-time
@@ -581,10 +594,28 @@ components:
       properties:
         state:
           type: string
-          enum: [BOOKED, CHECKED_IN, IN_CONSULT, COMPLETED, CANCELLED, NO_SHOW, SKIPPED]
+          enum:
+            [
+              BOOKED,
+              CHECKED_IN,
+              IN_CONSULT,
+              COMPLETED,
+              CANCELLED,
+              NO_SHOW,
+              SKIPPED,
+            ]
         expectedState:
           type: string
-          enum: [BOOKED, CHECKED_IN, IN_CONSULT, COMPLETED, CANCELLED, NO_SHOW, SKIPPED]
+          enum:
+            [
+              BOOKED,
+              CHECKED_IN,
+              IN_CONSULT,
+              COMPLETED,
+              CANCELLED,
+              NO_SHOW,
+              SKIPPED,
+            ]
         notes:
           type: string
           maxLength: 2000
@@ -601,10 +632,10 @@ components:
           format: date
         slotStartTime:
           type: string
-          pattern: '^([01]?[0-9]|2[0-3]):[0-5][0-9]$'
+          pattern: "^([01]?[0-9]|2[0-3]):[0-5][0-9]$"
         slotEndTime:
           type: string
-          pattern: '^([01]?[0-9]|2[0-3]):[0-5][0-9]$'
+          pattern: "^([01]?[0-9]|2[0-3]):[0-5][0-9]$"
 
     Prescription:
       type: object
@@ -652,10 +683,10 @@ components:
           type: integer
         estimatedCallTime:
           type: string
-          pattern: '^([01]?[0-9]|2[0-3]):[0-5][0-9]$'
+          pattern: "^([01]?[0-9]|2[0-3]):[0-5][0-9]$"
         leaveHomeByTime:
           type: string
-          pattern: '^([01]?[0-9]|2[0-3]):[0-5][0-9]$'
+          pattern: "^([01]?[0-9]|2[0-3]):[0-5][0-9]$"
         doctorStatus:
           type: string
           enum: [ACTIVE, DELAYED, PAUSED, OFFLINE]
@@ -928,7 +959,15 @@ components:
           format: uuid
         type:
           type: string
-          enum: [BOOKING_CONFIRMATION, QUEUE_UPDATE, DELAY_ALERT, FOLLOW_UP_REMINDER, PAYMENT_RECEIPT, WALKIN_RECEIPT]
+          enum:
+            [
+              BOOKING_CONFIRMATION,
+              QUEUE_UPDATE,
+              DELAY_ALERT,
+              FOLLOW_UP_REMINDER,
+              PAYMENT_RECEIPT,
+              WALKIN_RECEIPT,
+            ]
         templateId:
           type: string
         variables:
@@ -968,7 +1007,7 @@ components:
         message:
           type: string
         appointment:
-          $ref: '#/components/schemas/Appointment'
+          $ref: "#/components/schemas/Appointment"
 
     DashboardMetrics:
       type: object
@@ -990,7 +1029,7 @@ components:
       type: object
       properties:
         doctor:
-          $ref: '#/components/schemas/Doctor'
+          $ref: "#/components/schemas/Doctor"
         totalToday:
           type: integer
         currentServing:
@@ -1026,16 +1065,16 @@ components:
       type: object
       properties:
         hospital:
-          $ref: '#/components/schemas/Hospital'
+          $ref: "#/components/schemas/Hospital"
         date:
           type: string
           format: date
         metrics:
-          $ref: '#/components/schemas/DashboardMetrics'
+          $ref: "#/components/schemas/DashboardMetrics"
         doctorQueues:
           type: array
           items:
-            $ref: '#/components/schemas/DoctorQueueSummary'
+            $ref: "#/components/schemas/DoctorQueueSummary"
 
     HospitalSearchResult:
       type: object
@@ -1043,11 +1082,11 @@ components:
         hospitals:
           type: array
           items:
-            $ref: '#/components/schemas/Hospital'
+            $ref: "#/components/schemas/Hospital"
         doctors:
           type: array
           items:
-            $ref: '#/components/schemas/Doctor'
+            $ref: "#/components/schemas/Doctor"
 
     PatientDirectorySearch:
       type: object
@@ -1058,9 +1097,9 @@ components:
             type: object
             properties:
               doctor:
-                $ref: '#/components/schemas/Doctor'
+                $ref: "#/components/schemas/Doctor"
               hospital:
-                $ref: '#/components/schemas/Hospital'
+                $ref: "#/components/schemas/Hospital"
 
 paths:
   /api/auth/session:
@@ -1069,7 +1108,7 @@ paths:
       tags:
         - Authentication
       responses:
-        '200':
+        "200":
           description: Session information
           content:
             application/json:
@@ -1077,19 +1116,19 @@ paths:
                 type: object
                 properties:
                   session:
-                    $ref: '#/components/schemas/AuthSession'
-        '401':
+                    $ref: "#/components/schemas/AuthSession"
+        "401":
           description: No valid session
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                $ref: "#/components/schemas/Error"
     delete:
       summary: Logout (revoke session)
       tags:
         - Authentication
       responses:
-        '200':
+        "200":
           description: Session revoked
           content:
             application/json:
@@ -1109,32 +1148,32 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PatientOtpRequest'
+              $ref: "#/components/schemas/PatientOtpRequest"
       responses:
-        '200':
+        "200":
           description: Success
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthResponse'
-        '400':
+                $ref: "#/components/schemas/AuthResponse"
+        "400":
           description: Invalid request
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
-        '401':
+                $ref: "#/components/schemas/Error"
+        "401":
           description: Invalid OTP
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
-        '503':
+                $ref: "#/components/schemas/Error"
+        "503":
           description: Service unavailable
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                $ref: "#/components/schemas/Error"
 
   /api/hospital/auth:
     get:
@@ -1142,9 +1181,9 @@ paths:
       tags:
         - Authentication
       parameters:
-        - $ref: '#/components/parameters/hospitalId'
+        - $ref: "#/components/parameters/hospitalId"
       responses:
-        '200':
+        "200":
           description: Staff list
           content:
             application/json:
@@ -1163,12 +1202,12 @@ paths:
                           type: string
                         role:
                           type: string
-        '400':
+        "400":
           description: Hospital ID required
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                $ref: "#/components/schemas/Error"
     post:
       summary: Staff PIN login
       tags:
@@ -1178,9 +1217,9 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/StaffLoginRequest'
+              $ref: "#/components/schemas/StaffLoginRequest"
       responses:
-        '200':
+        "200":
           description: Login successful
           content:
             application/json:
@@ -1193,18 +1232,18 @@ paths:
                     type: string
                   hospitalId:
                     type: string
-        '401':
+        "401":
           description: Invalid credentials
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
-        '429':
+                $ref: "#/components/schemas/Error"
+        "429":
           description: Rate limited
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                $ref: "#/components/schemas/Error"
 
   /api/admin/auth:
     post:
@@ -1216,9 +1255,9 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AdminLoginRequest'
+              $ref: "#/components/schemas/AdminLoginRequest"
       responses:
-        '200':
+        "200":
           description: Login successful
           content:
             application/json:
@@ -1227,12 +1266,12 @@ paths:
                 properties:
                   success:
                     type: boolean
-        '401':
+        "401":
           description: Invalid credentials
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                $ref: "#/components/schemas/Error"
 
   /api/hospitals:
     get:
@@ -1248,14 +1287,14 @@ paths:
           in: query
           schema:
             type: string
-        - $ref: '#/components/parameters/hospitalId'
+        - $ref: "#/components/parameters/hospitalId"
       responses:
-        '200':
+        "200":
           description: Hospital search results
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/HospitalSearchResult'
+                $ref: "#/components/schemas/HospitalSearchResult"
     patch:
       summary: Update hospital (admin)
       tags:
@@ -1267,9 +1306,9 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/HospitalUpdate'
+              $ref: "#/components/schemas/HospitalUpdate"
       responses:
-        '200':
+        "200":
           description: Hospital updated
           content:
             application/json:
@@ -1277,18 +1316,18 @@ paths:
                 type: object
                 properties:
                   hospital:
-                    $ref: '#/components/schemas/Hospital'
+                    $ref: "#/components/schemas/Hospital"
                   holidays:
                     type: array
                     items:
                       type: string
                       format: date
-        '403':
+        "403":
           description: Hospital access denied
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                $ref: "#/components/schemas/Error"
     post:
       summary: Register new hospital (superadmin)
       tags:
@@ -1300,9 +1339,9 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/HospitalCreate'
+              $ref: "#/components/schemas/HospitalCreate"
       responses:
-        '201':
+        "201":
           description: Hospital created
           content:
             application/json:
@@ -1310,22 +1349,22 @@ paths:
                 type: object
                 properties:
                   hospital:
-                    $ref: '#/components/schemas/Hospital'
+                    $ref: "#/components/schemas/Hospital"
                   adminStaffId:
                     type: string
                     format: uuid
-        '400':
+        "400":
           description: Invalid input
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
-        '409':
+                $ref: "#/components/schemas/Error"
+        "409":
           description: Hospital already exists
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                $ref: "#/components/schemas/Error"
 
   /api/doctors:
     get:
@@ -1333,9 +1372,9 @@ paths:
       tags:
         - Doctors
       parameters:
-        - $ref: '#/components/parameters/hospitalId'
+        - $ref: "#/components/parameters/hospitalId"
       responses:
-        '200':
+        "200":
           description: List of doctors
           content:
             application/json:
@@ -1345,7 +1384,7 @@ paths:
                   doctors:
                     type: array
                     items:
-                      $ref: '#/components/schemas/Doctor'
+                      $ref: "#/components/schemas/Doctor"
     post:
       summary: Create doctor + staff account (admin)
       tags:
@@ -1357,9 +1396,9 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/DoctorCreate'
+              $ref: "#/components/schemas/DoctorCreate"
       responses:
-        '201':
+        "201":
           description: Doctor created
           content:
             application/json:
@@ -1367,7 +1406,7 @@ paths:
                 type: object
                 properties:
                   doctor:
-                    $ref: '#/components/schemas/Doctor'
+                    $ref: "#/components/schemas/Doctor"
 
   /api/doctors/{doctorId}:
     get:
@@ -1382,12 +1421,12 @@ paths:
             type: string
             format: uuid
       responses:
-        '200':
+        "200":
           description: Doctor details
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Doctor'
+                $ref: "#/components/schemas/Doctor"
     patch:
       summary: Update doctor (admin)
       tags:
@@ -1406,14 +1445,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/DoctorUpdate'
+              $ref: "#/components/schemas/DoctorUpdate"
       responses:
-        '200':
+        "200":
           description: Doctor updated
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Doctor'
+                $ref: "#/components/schemas/Doctor"
     delete:
       summary: Delete doctor (admin)
       tags:
@@ -1428,14 +1467,14 @@ paths:
             type: string
             format: uuid
       responses:
-        '200':
+        "200":
           description: Doctor deleted
-        '403':
+        "403":
           description: Access denied
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                $ref: "#/components/schemas/Error"
 
   /api/doctors/{doctorId}/schedule:
     get:
@@ -1450,7 +1489,7 @@ paths:
             type: string
             format: uuid
       responses:
-        '200':
+        "200":
           description: Doctor schedule
           content:
             application/json:
@@ -1460,7 +1499,7 @@ paths:
                   schedule:
                     type: array
                     items:
-                      $ref: '#/components/schemas/DoctorSchedule'
+                      $ref: "#/components/schemas/DoctorSchedule"
     patch:
       summary: Update doctor schedule (admin)
       tags:
@@ -1484,19 +1523,23 @@ paths:
                 shifts:
                   type: array
                   items:
-                    $ref: '#/components/schemas/DoctorSchedule'
+                    $ref: "#/components/schemas/DoctorSchedule"
                 holidays:
                   type: array
                   items:
                     type: string
                     format: date
       responses:
-        '200':
+        "200":
           description: Schedule updated
 
   /api/doctors/{doctorId}/slots:
     get:
-      summary: Get available slots for doctor/date
+      summary: Get draft internal schedule detail for doctor/date
+      description: >-
+        Legacy draft contract. BOOKING-001 does not permit the Patient surface to
+        expose or accept selectable consultation slots. Phase 7A must replace or
+        narrow this contract before implementation.
       tags:
         - Doctors
       parameters:
@@ -1513,8 +1556,8 @@ paths:
             type: string
             format: date
       responses:
-        '200':
-          description: Available slots
+        "200":
+          description: Draft internal schedule detail; not patient-selectable slots
           content:
             application/json:
               schema:
@@ -1568,10 +1611,10 @@ paths:
           schema:
             type: string
             format: date
-        - $ref: '#/components/parameters/offset'
-        - $ref: '#/components/parameters/limit'
+        - $ref: "#/components/parameters/offset"
+        - $ref: "#/components/parameters/limit"
       responses:
-        '200':
+        "200":
           description: Paginated appointments
           content:
             application/json:
@@ -1583,13 +1626,13 @@ paths:
                     items:
                       type: object
                       allOf:
-                        - $ref: '#/components/schemas/Appointment'
+                        - $ref: "#/components/schemas/Appointment"
                         - type: object
                           properties:
                             doctor:
-                              $ref: '#/components/schemas/Doctor'
+                              $ref: "#/components/schemas/Doctor"
                             hospital:
-                              $ref: '#/components/schemas/Hospital'
+                              $ref: "#/components/schemas/Hospital"
                   nextOffset:
                     type: integer
                     nullable: true
@@ -1604,9 +1647,9 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AppointmentCreate'
+              $ref: "#/components/schemas/AppointmentCreate"
       responses:
-        '200':
+        "200":
           description: Appointment created or payment initiated
           content:
             application/json:
@@ -1616,21 +1659,21 @@ paths:
                   success:
                     type: boolean
                   appointment:
-                    $ref: '#/components/schemas/Appointment'
+                    $ref: "#/components/schemas/Appointment"
                   checkout:
                     type: object
-        '409':
+        "409":
           description: Slot unavailable
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
-        '429':
+                $ref: "#/components/schemas/Error"
+        "429":
           description: Too many pending payments
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                $ref: "#/components/schemas/Error"
 
   /api/appointments/{id}:
     get:
@@ -1647,7 +1690,7 @@ paths:
             type: string
             format: uuid
       responses:
-        '200':
+        "200":
           description: Appointment details
           content:
             application/json:
@@ -1657,13 +1700,13 @@ paths:
                   appointment:
                     type: object
                     allOf:
-                      - $ref: '#/components/schemas/Appointment'
+                      - $ref: "#/components/schemas/Appointment"
                       - type: object
                         properties:
                           doctor:
-                            $ref: '#/components/schemas/Doctor'
+                            $ref: "#/components/schemas/Doctor"
                           hospital:
-                            $ref: '#/components/schemas/Hospital'
+                            $ref: "#/components/schemas/Hospital"
     patch:
       summary: Update appointment state
       tags:
@@ -1682,26 +1725,26 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/AppointmentStateUpdate'
+              $ref: "#/components/schemas/AppointmentStateUpdate"
       responses:
-        '200':
+        "200":
           description: Appointment updated
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Appointment'
-        '400':
+                $ref: "#/components/schemas/Appointment"
+        "400":
           description: Invalid state transition
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
-        '409':
+                $ref: "#/components/schemas/Error"
+        "409":
           description: Conflict
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Error'
+                $ref: "#/components/schemas/Error"
 
   /api/appointments/{id}/travel:
     get:
@@ -1718,7 +1761,7 @@ paths:
             type: string
             format: uuid
       responses:
-        '200':
+        "200":
           description: Travel estimate
           content:
             application/json:
@@ -1740,19 +1783,19 @@ paths:
       security:
         - SessionAuth: []
       parameters:
-        - $ref: '#/components/parameters/hospitalId'
+        - $ref: "#/components/parameters/hospitalId"
         - name: date
           in: query
           schema:
             type: string
             format: date
       responses:
-        '200':
+        "200":
           description: Dashboard overview
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/DashboardOverview'
+                $ref: "#/components/schemas/DashboardOverview"
 
   /api/dashboard/devices:
     get:
@@ -1762,7 +1805,7 @@ paths:
       security:
         - SessionAuth: []
       responses:
-        '200':
+        "200":
           description: Device statuses
           content:
             application/json:
@@ -1772,7 +1815,7 @@ paths:
                   devices:
                     type: array
                     items:
-                      $ref: '#/components/schemas/DeviceStatus'
+                      $ref: "#/components/schemas/DeviceStatus"
 
   /api/dashboard/doctor/queue-action:
     post:
@@ -1790,7 +1833,16 @@ paths:
               properties:
                 action:
                   type: string
-                  enum: [START_CONSULT, COMPLETE, SKIP, NO_SHOW, RECALL, PAUSE, DELAY]
+                  enum:
+                    [
+                      START_CONSULT,
+                      COMPLETE,
+                      SKIP,
+                      NO_SHOW,
+                      RECALL,
+                      PAUSE,
+                      DELAY,
+                    ]
                 doctorId:
                   type: string
                   format: uuid
@@ -1800,7 +1852,7 @@ paths:
                 delayMinutes:
                   type: integer
       responses:
-        '200':
+        "200":
           description: Action completed
           content:
             application/json:
@@ -1810,7 +1862,7 @@ paths:
                   success:
                     type: boolean
                   appointment:
-                    $ref: '#/components/schemas/Appointment'
+                    $ref: "#/components/schemas/Appointment"
 
   /api/dashboard/reception/walk-in:
     post:
@@ -1824,9 +1876,9 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/WalkInCreate'
+              $ref: "#/components/schemas/WalkInCreate"
       responses:
-        '200':
+        "200":
           description: Walk-in created
           content:
             application/json:
@@ -1834,9 +1886,9 @@ paths:
                 type: object
                 properties:
                   patient:
-                    $ref: '#/components/schemas/Patient'
+                    $ref: "#/components/schemas/Patient"
                   appointment:
-                    $ref: '#/components/schemas/Appointment'
+                    $ref: "#/components/schemas/Appointment"
                   replayed:
                     type: boolean
 
@@ -1848,9 +1900,9 @@ paths:
       security:
         - SessionAuth: []
       parameters:
-        - $ref: '#/components/parameters/hospitalId'
+        - $ref: "#/components/parameters/hospitalId"
       responses:
-        '200':
+        "200":
           description: Digital forms
           content:
             application/json:
@@ -1882,9 +1934,9 @@ paths:
       security:
         - SessionAuth: []
       parameters:
-        - $ref: '#/components/parameters/hospitalId'
+        - $ref: "#/components/parameters/hospitalId"
       responses:
-        '200':
+        "200":
           description: Staff list
           content:
             application/json:
@@ -1894,7 +1946,7 @@ paths:
                   staff:
                     type: array
                     items:
-                      $ref: '#/components/schemas/StaffMember'
+                      $ref: "#/components/schemas/StaffMember"
     post:
       summary: Add staff (admin)
       tags:
@@ -1906,14 +1958,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/StaffCreate'
+              $ref: "#/components/schemas/StaffCreate"
       responses:
-        '201':
+        "201":
           description: Staff created
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/StaffMember'
+                $ref: "#/components/schemas/StaffMember"
     patch:
       summary: Update staff (admin)
       tags:
@@ -1931,14 +1983,14 @@ paths:
                   type: string
                   format: uuid
                 updates:
-                  $ref: '#/components/schemas/StaffUpdate'
+                  $ref: "#/components/schemas/StaffUpdate"
       responses:
-        '200':
+        "200":
           description: Staff updated
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/StaffMember'
+                $ref: "#/components/schemas/StaffMember"
 
   /api/dashboard/patients:
     get:
@@ -1948,8 +2000,8 @@ paths:
       security:
         - SessionAuth: []
       parameters:
-        - $ref: '#/components/parameters/hospitalId'
-        - $ref: '#/components/parameters/doctorId'
+        - $ref: "#/components/parameters/hospitalId"
+        - $ref: "#/components/parameters/doctorId"
         - name: lookup
           in: query
           schema:
@@ -1958,10 +2010,10 @@ paths:
           in: query
           schema:
             type: string
-        - $ref: '#/components/parameters/offset'
-        - $ref: '#/components/parameters/limit'
+        - $ref: "#/components/parameters/offset"
+        - $ref: "#/components/parameters/limit"
       responses:
-        '200':
+        "200":
           description: Paginated patients
           content:
             application/json:
@@ -1971,7 +2023,7 @@ paths:
                   patients:
                     type: array
                     items:
-                      $ref: '#/components/schemas/Patient'
+                      $ref: "#/components/schemas/Patient"
                   nextOffset:
                     type: integer
                     nullable: true
@@ -1984,9 +2036,9 @@ paths:
       security:
         - SessionAuth: []
       parameters:
-        - $ref: '#/components/parameters/hospitalId'
+        - $ref: "#/components/parameters/hospitalId"
       responses:
-        '200':
+        "200":
           description: Settings
           content:
             application/json:
@@ -1994,7 +2046,7 @@ paths:
                 type: object
                 properties:
                   hospital:
-                    $ref: '#/components/schemas/Hospital'
+                    $ref: "#/components/schemas/Hospital"
                   holidays:
                     type: array
                     items:
@@ -2013,9 +2065,9 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/HospitalUpdate'
+              $ref: "#/components/schemas/HospitalUpdate"
       responses:
-        '200':
+        "200":
           description: Settings updated
           content:
             application/json:
@@ -2023,7 +2075,7 @@ paths:
                 type: object
                 properties:
                   hospital:
-                    $ref: '#/components/schemas/Hospital'
+                    $ref: "#/components/schemas/Hospital"
                   holidays:
                     type: array
                     items:
@@ -2047,12 +2099,12 @@ paths:
           schema:
             type: integer
       responses:
-        '200':
+        "200":
           description: Queue estimate
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/QueueEstimate'
+                $ref: "#/components/schemas/QueueEstimate"
 
   /api/device/heartbeat:
     post:
@@ -2078,12 +2130,12 @@ paths:
                   type: string
                   enum: [SCAN, DISPLAY]
       responses:
-        '200':
+        "200":
           description: Heartbeat recorded
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/DeviceStatus'
+                $ref: "#/components/schemas/DeviceStatus"
 
   /api/device/enroll:
     post:
@@ -2109,12 +2161,12 @@ paths:
                   type: string
                   enum: [SCAN, DISPLAY]
       responses:
-        '200':
+        "200":
           description: Device enrolled
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/DeviceStatus'
+                $ref: "#/components/schemas/DeviceStatus"
 
   /api/realtime/token:
     get:
@@ -2124,12 +2176,12 @@ paths:
       security:
         - SessionAuth: []
       responses:
-        '200':
+        "200":
           description: Realtime token
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/RealtimeToken'
+                $ref: "#/components/schemas/RealtimeToken"
 
   /api/scan:
     post:
@@ -2143,14 +2195,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/ScanRequest'
+              $ref: "#/components/schemas/ScanRequest"
       responses:
-        '200':
+        "200":
           description: Scan result
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ScanResponse'
+                $ref: "#/components/schemas/ScanResponse"
 
   /api/notifications/follow-up:
     post:
@@ -2173,7 +2225,7 @@ paths:
                   type: string
                   enum: [FOLLOW_UP_REMINDER]
       responses:
-        '200':
+        "200":
           description: Notification sent
           content:
             application/json:
@@ -2214,7 +2266,7 @@ paths:
                   type: string
                   enum: [doctor, receptionist, admin]
       responses:
-        '201':
+        "201":
           description: Staff created
           content:
             application/json:
@@ -2246,7 +2298,7 @@ paths:
                   type: string
                   format: uuid
       responses:
-        '200':
+        "200":
           description: Staff unlocked
           content:
             application/json:
@@ -2264,7 +2316,7 @@ paths:
       security:
         - SessionAuth: []
       responses:
-        '200':
+        "200":
           description: Network totals
           content:
             application/json:
@@ -2290,7 +2342,7 @@ paths:
             type: string
             format: uuid
       responses:
-        '200':
+        "200":
           description: Patient profile
           content:
             application/json:
@@ -2298,11 +2350,11 @@ paths:
                 type: object
                 properties:
                   patient:
-                    $ref: '#/components/schemas/Patient'
+                    $ref: "#/components/schemas/Patient"
                   familyMembers:
                     type: array
                     items:
-                      $ref: '#/components/schemas/FamilyMember'
+                      $ref: "#/components/schemas/FamilyMember"
     post:
       summary: Patient profile actions (claim walk-in, add family)
       tags:
@@ -2337,7 +2389,7 @@ paths:
                 phone:
                   type: string
       responses:
-        '200':
+        "200":
           description: Action completed
           content:
             application/json:
@@ -2347,7 +2399,7 @@ paths:
                   success:
                     type: boolean
                   familyMember:
-                    $ref: '#/components/schemas/FamilyMember'
+                    $ref: "#/components/schemas/FamilyMember"
 
   /api/patient/directory:
     get:
@@ -2363,15 +2415,15 @@ paths:
           in: query
           schema:
             type: string
-        - $ref: '#/components/parameters/offset'
-        - $ref: '#/components/parameters/limit'
+        - $ref: "#/components/parameters/offset"
+        - $ref: "#/components/parameters/limit"
       responses:
-        '200':
+        "200":
           description: Doctor search results
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PatientDirectorySearch'
+                $ref: "#/components/schemas/PatientDirectorySearch"
 
   /api/payments:
     post:
@@ -2383,9 +2435,9 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PaymentWebhook'
+              $ref: "#/components/schemas/PaymentWebhook"
       responses:
-        '200':
+        "200":
           description: Webhook processed
 
   /api/payments/webhook:
@@ -2398,9 +2450,9 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PaymentWebhook'
+              $ref: "#/components/schemas/PaymentWebhook"
       responses:
-        '200':
+        "200":
           description: Webhook processed
 
   /api/payments/reconcile:
@@ -2411,7 +2463,7 @@ paths:
       security:
         - SessionAuth: []
       responses:
-        '200':
+        "200":
           description: Reconciliation complete
 
   /api/health:
@@ -2420,7 +2472,7 @@ paths:
       tags:
         - Health
       responses:
-        '200':
+        "200":
           description: Service healthy
           content:
             application/json:

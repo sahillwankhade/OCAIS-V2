@@ -1,5 +1,15 @@
 # V2 Workflow Architecture
 
+## Current smart operations state contract
+
+[Phase 6D.2.1](../phase-6/PHASE_6D_2_1_SMART_OPERATIONS.md) governs conflicting legacy flows below. [6D.2.3](../phase-6/PHASE_6D_2_3_QUEUE_LIFECYCLE_CLOSURE.md) adds QUEUE-002, the consolidated queue projection and missed-patient recovery. Confirmed online, regular walk-in, paid walk-in and assisted bookings enter ordinary token order immediately with no arrival evidence. Optional authorized arrival recording leaves order and consultation unchanged. Confirm Entry verifies physical cabin entry and records any missing actual arrival in the same write as the handover. Keep hospital, attendance, booking eligibility, consultation admission, break, leave, appointment, arrival, hold, queue position, payment, tracking and documentation independent. Derive decisions centrally from the full assignment queue. Only a verified intentional entry can atomically finish the preceding operational interval and start another. Manual finish starts no new interval. Emit a versioned event once. A five-minute default checkout, missed-call grace and thirty-minute hold use separate clocks and guards. A verified recall preserves the original visit and receives authoritative return order. Invalidate stale decisions and reconcile delayed verified returns before cancellation.
+
+### HOLD-001 · direct hold and return
+
+[6D.2.2](../phase-6/PHASE_6D_2_2_HOLD_UNHOLD_VERIFICATION.md) and [6D.2.3](../phase-6/PHASE_6D_2_3_QUEUE_LIFECYCLE_CLOSURE.md) supersede a mandatory miss before manual Hold. An eligible waiting appointment can enter held state with actor, confirmed reason, start, immutable deadline and version. It remains valid and allocated outside the active queue. A timely verified Unhold restores waiting with an authoritative return sequence. Repeated Hold/Unhold within the same episode keeps the original deadline; historical metadata never blocks a later eligible action. A verified missed recall restores the same visit without a new appointment or payment. Maintain a single outstanding call. Called means invited with an unresolved claim on the next turn. Admitted means accepted for entry and protected from displacement. Consulting means the operational timer and occupancy are active. The sample commits admission and consultation start together on Confirm entry.
+
+Priority is existing consultation and admitted entry, valid unresolved call, verified returns in event order, then ordinary eligible patients. Neither Hold nor Unhold ends a consultation. Reject concurrent stale writes. At deadline reconcile earlier verified evidence before once-only cancellation or protected review. Preserve ordinary call grace separately.
+
 ## Overview
 
 Complete workflow architecture for OCAIS V2, documenting all business processes with state machines, transaction boundaries, and failure handling.
@@ -21,16 +31,18 @@ stateDiagram-v2
 ```
 
 **Transaction Boundaries:**
+
 - OTP send: Independent (idempotent)
 - OTP verify: Independent
 - Profile creation: Single transaction (patient + session)
 
 **Failure Handling:**
-| Step | Failure | Recovery |
-|------|---------|----------|
-| SEND_OTP | SMS provider down | Retry with exponential backoff |
-| VERIFY_OTP | Invalid/expired OTP | Resend OTP (rate limited) |
-| CREATE_PROFILE | DB constraint violation | Return 409, user retries |
+
+| Step           | Failure                 | Recovery                       |
+| -------------- | ----------------------- | ------------------------------ |
+| SEND_OTP       | SMS provider down       | Retry with exponential backoff |
+| VERIFY_OTP     | Invalid/expired OTP     | Resend OTP (rate limited)      |
+| CREATE_PROFILE | DB constraint violation | Return 409, user retries       |
 
 ---
 
@@ -78,17 +90,19 @@ stateDiagram-v2
 ```
 
 **Concurrency Control:**
+
 - Advisory lock on `(doctor_id, slot_date)`
 - Unique constraint on `(doctor_id, slot_date, token_number)`
 - Serializable isolation level
 
 **Failure Handling:**
-| Step | Failure | Recovery |
-|------|---------|----------|
-| reserve_checkout | Slot taken (409) | Retry with new search |
-| Razorpay order | Payment provider down | Return 503, user retries |
-| Webhook timeout | Signature verification fails | Idempotent retry |
-| Webhook duplicate | Already processed | Idempotency key check |
+
+| Step              | Failure                      | Recovery                 |
+| ----------------- | ---------------------------- | ------------------------ |
+| reserve_checkout  | Slot taken (409)             | Retry with new search    |
+| Razorpay order    | Payment provider down        | Return 503, user retries |
+| Webhook timeout   | Signature verification fails | Idempotent retry         |
+| Webhook duplicate | Already processed            | Idempotency key check    |
 
 ---
 
@@ -106,6 +120,7 @@ stateDiagram-v2
 ```
 
 **Idempotency:**
+
 - `requestId` (UUID) passed by client
 - `register_clinic_intake_once` RPC checks for existing `requestId`
 - Returns existing if replayed
@@ -125,6 +140,7 @@ stateDiagram-v2
 ```
 
 **Queue Estimate Calculation:**
+
 ```
 1. Find IN_CONSULT appointment for doctor
 2. Get waiting tokens (CHECKED_IN, BOOKED)
@@ -143,18 +159,18 @@ stateDiagram-v2
     [*] --> ConsoleOpened
     ConsoleOpened --> QueueLoaded: GET /api/dashboard/overview
     QueueLoaded --> ActionSelected
-    
+
     ActionSelected --> StartConsult: START_CONSULT
     StartConsult --> AutoCompletePrev: If IN_CONSULT exists
     AutoCompletePrev --> TransitionToInConsult: transition_clinic_visit RPC
     TransitionToInConsult --> RecordStartTime
-    
+
     ActionSelected --> Complete: COMPLETE
     Complete --> RecordEndTime
     RecordEndTime --> CalculateDuration
     CalculateDuration --> PrescriptionEntry
     PrescriptionEntry --> SavePrescription
-    
+
     ActionSelected --> Skip: SKIP
     ActionSelected --> NoShow: NO_SHOW
     ActionSelected --> PauseDoctor: PAUSE
@@ -174,6 +190,7 @@ BOOKED → CHECKED_IN → IN_CONSULT → COMPLETED
 ```
 
 **Validation:**
+
 - `transition_clinic_visit` RPC validates `expected_state`
 - Auto-completes previous IN_CONSULT on next START_CONSULT
 
@@ -188,7 +205,7 @@ sequenceDiagram
     participant API
     participant DB
     participant Realtime
-    
+
     Patient->>ScanKiosk: Scans QR / enters token
     ScanKiosk->>API: POST /api/scan {qrPayload}
     API->>API: Verify HMAC signature
@@ -206,13 +223,18 @@ sequenceDiagram
 ```
 
 **QR Payload Verification:**
+
 ```typescript
 // HMAC-SHA256 verification
 const payload = {
-  appointmentId, doctorId, hospitalId, 
-  tokenNumber, slotDate, expiresAt
-}
-const signature = HMAC_SHA256(payload, QR_SIGNING_KEY)
+  appointmentId,
+  doctorId,
+  hospitalId,
+  tokenNumber,
+  slotDate,
+  expiresAt,
+};
+const signature = HMAC_SHA256(payload, QR_SIGNING_KEY);
 ```
 
 ---
@@ -232,6 +254,7 @@ stateDiagram-v2
 ```
 
 **Structured Prescription:**
+
 ```json
 {
   "diagnosis": ["Hypertension", "Type 2 Diabetes"],
@@ -266,6 +289,7 @@ stateDiagram-v2
 ```
 
 **Atomic Transaction (`register_hospital` RPC):**
+
 ```sql
 BEGIN;
   INSERT INTO hospitals (...) VALUES (...);
@@ -319,7 +343,7 @@ sequenceDiagram
     participant Webhook
     participant DB
     participant Notification
-    
+
     Razorpay->>Webhook: POST /api/payments/webhook {event, payload}
     Webhook->>Webhook: Verify signature (HMAC-SHA256)
     Webhook->>DB: Update payment status
@@ -348,14 +372,14 @@ stateDiagram-v2
 
 ### 9.1 Trigger Events
 
-| Event | Channel | Template | Timing |
-|-------|---------|----------|--------|
-| Booking confirmed | WhatsApp + SMS | BOOKING_CONFIRMATION | Immediate |
-| Queue update | WhatsApp | QUEUE_UPDATE | Real-time |
-| Doctor delay | WhatsApp | DELAY_ALERT | On delay set |
-| Follow-up due | WhatsApp + Push | FOLLOW_UP_REMINDER | 24h before |
-| Payment received | WhatsApp + SMS | PAYMENT_RECEIPT | On webhook |
-| Walk-in receipt | WhatsApp + SMS | WALKIN_RECEIPT | On creation |
+| Event             | Channel         | Template             | Timing       |
+| ----------------- | --------------- | -------------------- | ------------ |
+| Booking confirmed | WhatsApp + SMS  | BOOKING_CONFIRMATION | Immediate    |
+| Queue update      | WhatsApp        | QUEUE_UPDATE         | Real-time    |
+| Doctor delay      | WhatsApp        | DELAY_ALERT          | On delay set |
+| Follow-up due     | WhatsApp + Push | FOLLOW_UP_REMINDER   | 24h before   |
+| Payment received  | WhatsApp + SMS  | PAYMENT_RECEIPT      | On webhook   |
+| Walk-in receipt   | WhatsApp + SMS  | WALKIN_RECEIPT       | On creation  |
 
 ### 9.2 Delivery Tracking
 
@@ -384,7 +408,7 @@ sequenceDiagram
     participant Dashboard
     participant API
     participant DB
-    
+
     Staff->>Dashboard: Clicks "Enroll Scan Station"
     Dashboard->>API: POST /api/device/enroll {deviceId, doctorId, deviceType}
     API->>DB: exchange_station_session RPC
@@ -420,6 +444,7 @@ stateDiagram-v2
 ```
 
 **Implementation:**
+
 - `staff_accounts` per hospital (doctor_id + hospital_id unique)
 - Separate `doctor_schedules` per hospital
 - Separate `appointments` per hospital
@@ -429,46 +454,46 @@ stateDiagram-v2
 
 ## 12. Transaction Summary
 
-| Workflow | Transaction Type | Isolation | Rollback |
-|----------|-----------------|-----------|----------|
-| Patient registration | Single (patient + session) | Read Committed | Automatic |
-| Appointment booking | `reserve_checkout` RPC | Serializable | Automatic |
-| Walk-in registration | `register_clinic_intake_once` RPC | Read Committed | Idempotent |
-| State transition | `transition_clinic_visit` RPC | Read Committed | Automatic |
-| Hospital onboarding | `register_hospital` RPC | Read Committed | Automatic |
-| Payment webhook | Single (payment + appointment) | Read Committed | Idempotent |
+| Workflow                             | Transaction Type                                    | Isolation                             | Rollback                                                              |
+| ------------------------------------ | --------------------------------------------------- | ------------------------------------- | --------------------------------------------------------------------- |
+| Patient registration                 | Single (patient + session)                          | Read Committed                        | Automatic                                                             |
+| Appointment booking                  | `reserve_checkout` RPC                              | Serializable                          | Automatic                                                             |
+| Walk-in registration                 | `register_clinic_intake_once` RPC                   | Read Committed                        | Idempotent                                                            |
+| State transition                     | `transition_clinic_visit` RPC                       | Read Committed                        | Automatic                                                             |
+| Hospital onboarding                  | `register_hospital` RPC                             | Read Committed                        | Automatic                                                             |
+| Payment webhook                      | Single (payment + appointment)                      | Read Committed                        | Idempotent                                                            |
 | Staff credential recovery (disabled) | Governed credential-wide hold and scoped transition | Subject/case/continuity serialization | Fail closed until native invalidation and reconciliation are verified |
-| Prescription save | Single (prescription + appointment) | Read Committed | Automatic |
+| Prescription save                    | Single (prescription + appointment)                 | Read Committed                        | Automatic                                                             |
 
 ---
 
 ## 13. Failure Recovery Patterns
 
-| Pattern | Implementation |
-|---------|----------------|
-| **Idempotency** | `requestId` for walk-in, checkout idempotency keys |
-| **Retry with backoff** | SMS, WhatsApp, Push, Webhook delivery |
-| **Dead letter queue** | Failed notifications after 3 retries |
-| **Circuit breaker** | External API calls (Razorpay, MSG91, Meta) |
-| **Graceful degradation** | Polling fallback if Realtime fails |
-| **Data consistency** | Audit triggers + reconciliation jobs |
+| Pattern                  | Implementation                                     |
+| ------------------------ | -------------------------------------------------- |
+| **Idempotency**          | `requestId` for walk-in, checkout idempotency keys |
+| **Retry with backoff**   | SMS, WhatsApp, Push, Webhook delivery              |
+| **Dead letter queue**    | Failed notifications after 3 retries               |
+| **Circuit breaker**      | External API calls (Razorpay, MSG91, Meta)         |
+| **Graceful degradation** | Polling fallback if Realtime fails                 |
+| **Data consistency**     | Audit triggers + reconciliation jobs               |
 
 ---
 
 ## 14. Acceptance Criteria by Workflow
 
-| Workflow | Criteria |
-|----------|----------|
-| Patient registration | OTP sent < 10s, session created, redirect to workspace |
-| Appointment booking | Atomic reservation, payment initiated, QR generated |
-| Walk-in | Idempotent, CHECKED_IN state, cash assumed |
-| Doctor console | Real-time updates < 2s, state machine enforced |
-| QR scan | < 500ms response, auto-complete previous, welcome message |
-| Hospital onboarding | Atomic, credentials returned, login link works |
-| Staff management | PIN hashed, sessions revoked on change |
-| Payment | Webhook verified, appointment PAID, notifications sent |
-| Notifications | Delivered status tracked, retry on failure |
+| Workflow             | Criteria                                                  |
+| -------------------- | --------------------------------------------------------- |
+| Patient registration | OTP sent < 10s, session created, redirect to workspace    |
+| Appointment booking  | Atomic reservation, payment initiated, QR generated       |
+| Walk-in              | Idempotent, CHECKED_IN state, cash assumed                |
+| Doctor console       | Real-time updates < 2s, state machine enforced            |
+| QR scan              | < 500ms response, auto-complete previous, welcome message |
+| Hospital onboarding  | Atomic, credentials returned, login link works            |
+| Staff management     | PIN hashed, sessions revoked on change                    |
+| Payment              | Webhook verified, appointment PAID, notifications sent    |
+| Notifications        | Delivered status tracked, retry on failure                |
 
 ---
 
-*Workflow architecture complete. All V1 workflows preserved with V2 security enhancements.*
+_Workflow architecture complete. All V1 workflows preserved with V2 security enhancements._

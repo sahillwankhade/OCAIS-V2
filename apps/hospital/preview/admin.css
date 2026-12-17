@@ -1,0 +1,205 @@
+.administrator {
+  container: admin / inline-size;
+  font-size: 0.94rem;
+  overflow-wrap: anywhere;
+}
+.administrator .panel,
+.administrator .metrics div {
+  padding: 12px;
+  box-shadow: none;
+}
+.administrator .stack,
+.hospital .administrator {
+  gap: 12px;
+}
+.hospital .administrator fieldset.admin-body,
+.administrator .days {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.administrator .admin-grid,
+.admin-table {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.admin-table {
+  grid-template-columns: 1.25fr 1fr 1fr 1fr;
+  align-items: center;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.admin-table b {
+  font-size: 1.15em;
+  font-variant-numeric: tabular-nums;
+}
+.administrator :is(small, strong) {
+  display: block;
+}
+.administrator small {
+  color: var(--ink-muted);
+  font-size: 0.91em;
+}
+.administrator .wide {
+  grid-column: 1/-1;
+}
+.administrator .row,
+.admin-line,
+.administrator .days {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.admin-line {
+  justify-content: space-between;
+}
+.administrator .row:has(input:not([type="checkbox"])) {
+  align-items: end;
+}
+.administrator label:not(.row) {
+  display: grid;
+  gap: 5px;
+}
+.administrator :is(a, summary, label:has(input[type="checkbox"])) {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 6px;
+  cursor: pointer;
+}
+.administrator summary {
+  display: list-item;
+  line-height: 2;
+}
+.administrator :is(input:not([type="checkbox"]), select, button) {
+  width: 100%;
+  min-height: 44px;
+  max-width: 100%;
+  min-width: 0;
+}
+.hospital .administrator button {
+  width: fit-content;
+  white-space: normal;
+}
+.administrator dd {
+  margin: 0;
+  font-weight: 650;
+}
+.administrator .notice {
+  padding: 12px;
+  background: #e5f2ea;
+  color: #174936;
+  border-radius: 10px;
+}
+.administrator [role="alert"] {
+  color: #852b14;
+}
+.administrator .admin-grid a {
+  background: #f0f5f1;
+  border-radius: 8px;
+  padding: 10px;
+}
+.operation-controls .operation-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 10px;
+}
+.operation-controls label {
+  display: grid;
+  gap: 5px;
+}
+.operation-controls .doctor-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.operation-controls .doctor-line > div {
+  min-width: min(100%, 18rem);
+  flex: 1;
+}
+.operation-controls .doctor-line > .row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.operation-controls .operation-other {
+  margin: 0;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: var(--field);
+  color: var(--ink-muted);
+}
+.operation-controls button {
+  width: fit-content;
+}
+.administrator :focus-visible {
+  outline: 3px solid #2865a1;
+  outline-offset: 2px;
+}
+@container admin (width < 46rem) {
+  .admin-table {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container admin (width < 19rem) {
+  .admin-table {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.staff-record .grant {
+  padding-block: 8px;
+  border-top: 1px solid var(--line);
+}
+.staff-record .grant form {
+  max-width: 100%;
+}
+.staff-record .grant button {
+  justify-self: end;
+}
+.staff-record h2 {
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.staff-record [aria-expanded="true"] {
+  background: #e5f2ea;
+  color: #174936;
+}
+.staff-record .admin-line > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.staff-summary {
+  flex: 1 1 22rem;
+}
+.grant-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+}
+.grant-list span {
+  font-size: 0.875rem;
+  font-weight: 500;
+  background: #f0f2f4;
+  color: #344552;
+  padding: 3px 7px;
+  border-radius: 5px;
+}
+.grant-list [data-grant="approved"] {
+  background: #e5f2ea;
+  color: #174936;
+}
+.grant-list [data-grant="pending"] {
+  background: #fff1d6;
+  color: #744100;
+}

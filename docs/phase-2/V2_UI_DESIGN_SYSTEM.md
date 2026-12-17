@@ -1,8 +1,20 @@
 # V2 UI Design System
 
-## Overview
+## UI-001
 
-Complete design system for OCAIS V2, preserving V1's visual identity exactly while establishing a maintainable, accessible component architecture. Based on V1 design tokens and component patterns from Phase 1 analysis.
+The [Clinical Wayfinding direction](../phase-6/PHASE_6A_DESIGN_DIRECTION.md) and [compact interface standard](../V2_REQUIREMENTS.md#ui-001--compact-and-accessible-interface-standard) supersede conflicting historical V1 examples below. Use the shared tokens in packages/ui/src/styles.css. Leave the browser root alone.
+
+Normal-mode guidance in CSS pixels at default scale
+
+| Element | Starting range |
+| --- | --- |
+| Page / section / card headings | 20–24 / 16–18 / 14–16 |
+| Body / supporting copy / icons | 14–15 / 12–13 / 16–20 |
+| Card padding / radius | 10–14 / 8–12 |
+| Control gaps / section gaps | 8–12 / 12–20 |
+| Mobile header / touch targets | About 48–56 / at least 44, retaining 48 for shared controls |
+
+Use comfortable Patient spacing and denser staff lists. Allow labels and controls to grow in Hindi, Marathi, senior mode and zoom. Preserve prominent warnings, active tokens, Scan feedback and Display viewing distance. Test keyboard focus against navigation and measure real scroll and action positions. See [6C.2](../phase-6/PHASE_6C_2_COMPACT_UI_REFINEMENT.md).
 
 ---
 

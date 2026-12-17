@@ -1,0 +1,789 @@
+.oc .landing {
+  background: var(--canvas);
+  --paper: #fffefa;
+}
+.oc .landing main {
+  padding: 0;
+  width: 100%;
+  max-width: none;
+  container-type: normal;
+}
+.oc .landing .public-header {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 2.2vw, 36px);
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  padding: 14px var(--gutter);
+  background: var(--canvas);
+  border-color: transparent;
+}
+@supports (backdrop-filter: blur(1px)) {
+  .oc .landing .public-header {
+    background: rgb(247 247 242 / 0.94);
+    backdrop-filter: blur(12px);
+  }
+}
+.oc .public-header[data-scrolled="true"] {
+  box-shadow: 0 5px 22px rgb(16 45 33 / 0.07);
+}
+.oc .wordmark {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  text-decoration: none;
+}
+.oc .public-header .wordmark {
+  margin-right: auto;
+}
+.oc .landing .brand {
+  font-size: 1.55em;
+  letter-spacing: 0.015em;
+}
+.oc .landing nav {
+  display: flex;
+  background: none;
+  position: static;
+  height: auto;
+  border: 0;
+  padding: 0;
+  overflow: visible;
+  align-items: center;
+}
+.oc .landing nav a:not(.action),
+.oc .landing a.signin {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  border: 0;
+  padding: 10px 0;
+  min-width: 48px;
+  background: none;
+  color: var(--ink-muted);
+  font-size: 0.975em;
+  text-decoration: none;
+  font-weight: 550;
+}
+.oc .landing .large-nav {
+  gap: clamp(15px, 2.25vw, 34px);
+}
+.oc .landing .large-actions {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.oc .landing a.signin {
+  color: var(--primary-strong);
+}
+.oc .landing nav a:is(:hover, [aria-current]):not(.action),
+.oc .landing a.signin:hover {
+  color: var(--primary);
+  text-decoration: underline 2px;
+  text-underline-offset: 7px;
+}
+.oc .landing .mobile-menu {
+  display: none;
+}
+.oc .mobile-menu summary {
+  list-style: none;
+  color: var(--primary-strong);
+  cursor: pointer;
+  min-height: 48px;
+  min-width: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+}
+.oc .mobile-menu summary::-webkit-details-marker {
+  display: none;
+}
+.mobile-menu[open] summary svg:first-child,
+.mobile-menu:not([open]) summary svg:last-child {
+  display: none;
+}
+.oc .mobile-menu[open] summary {
+  background: var(--surface-muted);
+}
+.oc .landing .mobile-menu:not([open]) nav {
+  display: none;
+}
+.oc .landing .mobile-menu nav {
+  position: absolute;
+  inset: 100% 0 auto;
+  max-height: calc(100dvh - 100% - 12px);
+  display: grid;
+  overflow: auto;
+  gap: 4px;
+  padding: 8px var(--gutter) 20px;
+  background: var(--canvas);
+  box-shadow: 0 10px 16px rgb(16 45 33 / 0.09);
+}
+.oc .landing .mobile-menu nav a {
+  flex-direction: row;
+  justify-content: flex-start;
+  text-align: left;
+  font-size: 1em;
+}
+.oc .landing .mobile-menu nav a.action {
+  justify-content: center;
+  padding: 12px;
+}
+@media (max-width: 72em) {
+  .oc .landing :is(.large-nav, .large-actions) {
+    display: none;
+  }
+  .oc .landing .mobile-menu {
+    display: block;
+  }
+}
+.oc .landing[data-large="true"] :is(.large-nav, .large-actions) {
+  display: none;
+}
+.oc .landing[data-large="true"] .mobile-menu {
+  display: block;
+}
+.oc .hero {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 1vw;
+  padding: clamp(36px, 5vw, 84px) var(--gutter);
+  overflow: clip;
+  background: radial-gradient(ellipse 52% 86% at 77% 56%, #d1e9d8, transparent);
+}
+.oc .hero h1 {
+  font-size: clamp(2.8em, 1.4em + 4.6vw, 5.45em);
+  letter-spacing: -0.04em;
+  font-weight: 600;
+  line-height: 1.03;
+  color: var(--ink);
+}
+.oc .hero em {
+  display: block;
+  color: var(--primary);
+}
+.oc .hero:lang(en) em {
+  font:
+    italic 400 1.09em/1.08 var(--font-display),
+    serif;
+  letter-spacing: -0.025em;
+}
+.oc .hero:not(:lang(en)) h1 {
+  font-size: clamp(2em, 1.5em + 2.8vw, 4.25em);
+  line-height: 1.35;
+  letter-spacing: normal;
+}
+.oc .hero:not(:lang(en)) em {
+  font-style: normal;
+}
+.oc .hero-copy > p {
+  font-size: clamp(1.125em, 1em + 0.37vw, 1.35em);
+  color: var(--ink-muted);
+  max-width: 36ch;
+  line-height: 1.55;
+  margin-block: 24px 30px;
+}
+.oc .hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 1.55em;
+}
+.oc .hero-actions .action {
+  min-height: 56px;
+  gap: 16px;
+  font-size: 1.065em;
+}
+.oc .hero-actions a:not(.action) {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 48px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.oc .hero-actions a:not(.action):hover {
+  text-decoration: underline;
+}
+.oc .access {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--ink-muted);
+}
+.oc .access > button.secondary {
+  border: 0;
+  background: none;
+  padding: 6px 0;
+  color: var(--ink-muted);
+  font-size: 0.94em;
+  font-weight: 500;
+}
+.oc .access dialog {
+  color: var(--ink);
+}
+.oc .ticket-scene {
+  position: relative;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  margin: 0;
+  min-height: 100%;
+  padding-block: 16px;
+}
+.route-art {
+  position: absolute;
+  width: 116%;
+  height: auto;
+  max-width: none;
+  inset: auto;
+  z-index: -1;
+}
+.oc .paper {
+  margin: 0;
+  width: min(71%, 25em);
+  transform: rotate(4deg);
+  border-radius: 16px;
+  color: var(--primary-strong);
+  filter: drop-shadow(0 22px 26px rgb(20 67 42 / 0.14))
+    drop-shadow(0 2px 3px rgb(20 67 42 / 0.09));
+}
+.oc .paper figcaption,
+.oc .paper figcaption span,
+.oc .ticket-stub {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.oc .paper figcaption {
+  background: var(--primary-strong);
+  border-radius: 16px 16px 0 0;
+  color: var(--surface);
+  justify-content: space-between;
+  flex-wrap: wrap;
+  font-weight: 550;
+  padding: 1.15em 1.45em;
+}
+.oc .paper figcaption small {
+  font-size: 0.875em;
+  color: var(--display-token);
+  font-weight: 450;
+}
+.oc .queue-illustration {
+  padding: 2em 2em 1.35em;
+  background: var(--paper);
+  mask:
+    radial-gradient(12px at 0 100%, transparent 96%, black) left / 51% 100%
+      no-repeat,
+    radial-gradient(12px at 100% 100%, transparent 96%, black) right / 51% 100%
+      no-repeat;
+}
+.oc .ticket-numbers {
+  display: flex;
+  gap: 1em;
+  justify-content: space-between;
+  color: var(--ink-muted);
+  font-size: 1em;
+  font-weight: 500;
+}
+.oc .ticket-numbers div:last-child {
+  text-align: right;
+}
+.oc .ticket-numbers b {
+  display: block;
+  font-size: clamp(2.25em, 5.1vw, 4em);
+  font-weight: 625;
+  letter-spacing: -0.04em;
+  line-height: 1.22;
+  color: var(--ink);
+}
+.oc .ticket-numbers div:last-child b {
+  color: var(--primary);
+}
+.ticket-track {
+  margin-block: 1.35em 0.7em;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: linear-gradient(#aac4af, #aac4af) center / 99% 2px no-repeat;
+}
+.ticket-track i {
+  border-radius: 50%;
+  width: 12px;
+  height: 12px;
+  background: var(--paper);
+  border: 2px solid #799785;
+}
+.ticket-track i:first-child {
+  background: var(--primary-strong);
+  border-color: var(--primary-strong);
+  width: 16px;
+  height: 16px;
+}
+.ticket-track i:last-child {
+  border: 5px solid var(--primary);
+  width: 20px;
+  height: 20px;
+}
+.oc .queue-illustration p {
+  text-align: center;
+  font-size: 0.925em;
+  color: var(--ink-muted);
+}
+.oc .ticket-stub {
+  padding: 1.25em 2em;
+  background: var(--paper);
+  font-weight: 600;
+  border-radius: 0 0 16px 16px;
+  mask:
+    radial-gradient(12px at 0 0, transparent 96%, black) left / 51% 100%
+      no-repeat,
+    radial-gradient(12px at 100% 0, transparent 96%, black) right / 51% 100%
+      no-repeat;
+}
+.ticket-stub:before {
+  content: "";
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 0;
+  border-top: 2px dashed #cad9ce;
+}
+.ticket-stub {
+  position: relative;
+}
+.oc .ticket-stub svg:last-child {
+  margin-left: auto;
+  color: var(--ink);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .oc[data-low="false"][data-senior="false"] .ticket-track i {
+    animation: route-in 0.52s cubic-bezier(0.16, 1, 0.3, 1) var(--delay, 0s)
+      both;
+  }
+  .ticket-track i:nth-child(2) {
+    --delay: 0.1s;
+  }
+  .ticket-track i:nth-child(3) {
+    --delay: 0.2s;
+  }
+  .ticket-track i:nth-child(4) {
+    --delay: 0.3s;
+  }
+  .ticket-track i:nth-child(5) {
+    --delay: 0.4s;
+  }
+}
+@keyframes route-in {
+  from {
+    transform: scale(0.7);
+    opacity: 0.65;
+  }
+}
+.oc .landing section {
+  padding: clamp(28px, 4vw, 64px) var(--gutter);
+  scroll-margin: 4px;
+}
+.oc .landing main h2 {
+  font-size: clamp(1.75em, 1.4em + 1.3vw, 2.65em);
+  letter-spacing: -0.03em;
+  line-height: 1.25;
+}
+.oc .landing h3 {
+  font-size: 1.28em;
+  line-height: 1.4;
+}
+.oc .landing section p {
+  margin-top: 12px;
+  color: var(--ink-muted);
+  font-size: 1.055em;
+}
+.oc .landing #discover {
+  display: grid;
+  grid-template-columns: 0.75fr 1fr 1fr;
+  align-items: center;
+  padding-block: 34px;
+  color: var(--display-token);
+  background: var(--primary-strong);
+}
+.oc #discover a {
+  padding: 12px clamp(16px, 3vw, 56px);
+  border-left: 1px solid #ffffff52;
+  color: var(--surface);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  font-size: 1.24em;
+  font-weight: 550;
+  text-decoration: none;
+  min-height: 60px;
+}
+.oc #discover a:last-child {
+  padding-right: 0;
+}
+.oc #discover a:hover span {
+  text-decoration: underline;
+}
+.oc #discover a:focus-visible {
+  outline-color: var(--surface);
+}
+.oc #discover svg:last-child {
+  margin-left: auto;
+}
+.oc #guide ol {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 40px;
+  gap: 0;
+}
+.oc #guide li {
+  position: relative;
+  padding-right: 12%;
+}
+.oc #guide li:last-child {
+  padding: 0;
+}
+.oc #guide li:not(:last-child):before {
+  content: "";
+  position: absolute;
+  inset: 19px 0 auto 40px;
+  height: 2px;
+  background: #a2c8af;
+}
+.oc #guide li span {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  width: 40px;
+  border-radius: 50%;
+  color: var(--primary-strong);
+  background: #d7eada;
+  font-weight: 650;
+  margin-bottom: 22px;
+}
+.oc .text-split,
+.oc .help-info {
+  display: grid;
+  grid-template-columns: 0.82fr 1.18fr;
+  gap: 10%;
+}
+.oc #fees {
+  background: var(--surface-muted);
+}
+.oc #fees h3 {
+  display: flex;
+  justify-content: space-between;
+  gap: 1em;
+}
+.oc #fees h3 b {
+  color: var(--primary-strong);
+  flex: none;
+}
+.oc #fees h3:not(:first-child) {
+  margin-top: 24px;
+  border-top: 1px solid var(--line);
+  padding-top: 24px;
+}
+.oc #fees .refund {
+  color: var(--warning);
+  font-size: 0.96em;
+  font-weight: 550;
+}
+.oc #faq details {
+  border-block-start: 1px solid var(--line);
+}
+.oc #faq details:last-child {
+  border-block-end: 1px solid var(--line);
+}
+.oc #faq summary {
+  cursor: pointer;
+  padding: 20px 2em 20px 0;
+  position: relative;
+  list-style: none;
+  font-weight: 600;
+  font-size: 1.1em;
+}
+.oc #faq summary::-webkit-details-marker {
+  display: none;
+}
+.oc #faq summary:after,
+.oc #faq summary:before {
+  content: "";
+  width: 16px;
+  height: 2px;
+  background: var(--primary);
+  position: absolute;
+  right: 4px;
+  top: calc(50% - 1px);
+}
+.oc #faq details:not([open]) summary:before {
+  transform: rotate(90deg);
+}
+.oc #faq summary:hover {
+  color: var(--primary);
+}
+.oc #faq p {
+  margin: 0 0 22px;
+}
+.oc .help-info {
+  margin-inline: var(--gutter);
+  border-block: 1px solid var(--line);
+}
+.oc .help-info section {
+  padding: 40px 0;
+}
+.oc .help-info h2 {
+  font-size: 1.4em;
+}
+.oc .landing footer {
+  padding: 28px var(--gutter) max(28px, env(safe-area-inset-bottom));
+}
+.oc .landing footer .row a {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding-inline: 6px;
+}
+.oc .landing:not(:lang(en)) :is(h2, h3) {
+  line-height: 1.55;
+  letter-spacing: normal;
+}
+.oc[data-low="true"] .hero {
+  background: none;
+}
+.oc[data-low="true"] .paper {
+  filter: none;
+  outline: 1px solid var(--line);
+  transform: none;
+}
+.oc .landing[data-large="true"] .hero {
+  grid-template-columns: 1fr;
+  gap: 32px;
+}
+.oc .landing[data-large="true"] .paper {
+  width: min(100%, 25em);
+  transform: none;
+}
+.oc .landing[data-large="true"] .route-art {
+  display: none;
+}
+.oc .landing[data-large="true"] .ticket-numbers {
+  flex-wrap: wrap;
+}
+.oc .landing[data-large="true"] .ticket-numbers b {
+  font-size: 2em;
+}
+.oc .landing[data-large="true"] .access {
+  align-items: start;
+}
+.oc .landing[data-large="true"] .access > svg {
+  margin-top: 12px;
+}
+@media (max-width: 64em) {
+  .oc .hero {
+    grid-template-columns: 1fr 1fr;
+  }
+  .oc .paper {
+    width: 86%;
+    font-size: 0.94em;
+  }
+  .oc .ticket-scene .route-art {
+    width: 130%;
+  }
+  .oc .paper figcaption {
+    padding: 14px 18px;
+  }
+  .oc .queue-illustration,
+  .oc .ticket-stub {
+    padding-inline: 1.4em;
+  }
+}
+@media (max-width: 52em) {
+  .oc .landing .public-header {
+    padding-block: 8px;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .oc .hero {
+    grid-template-columns: 1fr;
+    gap: 24px;
+    padding-block: 40px 52px;
+    background: radial-gradient(
+      ellipse 78% 42% at 60% 76%,
+      #d1e9d8,
+      transparent
+    );
+  }
+  .oc .hero-copy {
+    max-width: 35em;
+  }
+  .oc .hero h1 {
+    font-size: clamp(2.5em, 1em + 9vw, 4.75em);
+  }
+  .oc .hero-copy > p {
+    margin: 16px 0 22px;
+  }
+  .oc .hero-actions {
+    gap: 6px 16px;
+  }
+  .oc .hero-actions .action {
+    font-size: 1em;
+    padding-inline: 18px;
+    min-height: 52px;
+  }
+  .oc .access {
+    margin-top: 4px;
+  }
+  .oc .paper {
+    width: min(90%, 24em);
+    transform: rotate(2.5deg);
+    font-size: 1em;
+  }
+  .oc .ticket-scene .route-art {
+    width: min(138%, 39em);
+  }
+  .oc .ticket-numbers b {
+    font-size: 3em;
+  }
+  .oc .landing #discover {
+    grid-template-columns: 1fr 1fr;
+    gap: 16px 0;
+  }
+  .oc #discover h2 {
+    grid-column: 1/-1;
+  }
+  .oc #discover a {
+    font-size: 1.1em;
+    gap: 10px;
+  }
+  .oc #discover a:first-of-type {
+    padding-left: 0;
+    border: 0;
+  }
+  .oc .text-split,
+  .oc .help-info {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+  .oc .help-info {
+    gap: 0;
+    padding: 24px 0;
+  }
+  .oc .help-info section {
+    padding: 16px 0;
+  }
+  .oc #guide ol {
+    grid-template-columns: 1fr;
+    gap: 0;
+    margin-top: 24px;
+  }
+  .oc #guide li,
+  .oc #guide li:last-child {
+    padding: 0 0 28px 60px;
+  }
+  .oc #guide li:last-child {
+    padding-bottom: 0;
+  }
+  .oc #guide li span {
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+  .oc #guide li:not(:last-child):before {
+    inset: 40px auto 0 19px;
+    height: auto;
+    width: 2px;
+  }
+}
+@media (max-width: 36em) {
+  .oc .landing #discover {
+    grid-template-columns: 1fr;
+    gap: 8px;
+  }
+  .oc #discover a {
+    border: 0;
+    padding-inline: 0;
+    gap: 18px;
+  }
+  .oc #discover a:last-child {
+    border-top: 1px solid #ffffff52;
+  }
+  .oc .landing .brand {
+    font-size: 1.25em;
+    gap: 4px;
+  }
+  .oc .landing .brand svg {
+    width: 28px;
+  }
+  .oc .landing .public-header {
+    gap: 4px;
+  }
+  .oc .landing .hero-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .oc .hero-actions a {
+    justify-content: center;
+  }
+  .oc .access {
+    justify-content: center;
+  }
+  .oc .ticket-scene {
+    padding-block: 4px;
+  }
+  .oc .ticket-scene .route-art {
+    width: 132%;
+  }
+  .oc .route-pin {
+    display: none;
+  }
+  .oc .paper {
+    width: 95%;
+  }
+  .oc .paper figcaption {
+    font-size: 0.94em;
+    gap: 6px;
+  }
+  .oc .ticket-numbers {
+    font-size: 0.94em;
+  }
+  .oc .queue-illustration {
+    padding: 20px;
+  }
+  .oc .ticket-stub {
+    padding: 16px 20px;
+  }
+  .oc .hero {
+    gap: 18px;
+    padding-block: 30px 48px;
+  }
+  .oc .landing .patient-language {
+    font-size: 0.89em;
+  }
+  .oc .landing[data-large="true"] .hero h1 {
+    font-size: 2.1em;
+  }
+  .oc .landing[data-large="true"] .ticket-numbers {
+    display: grid;
+    gap: 4px;
+  }
+  .oc .landing[data-large="true"] .ticket-numbers div:last-child {
+    text-align: left;
+  }
+  .oc .landing[data-large="true"] .ticket-stub svg:last-child {
+    display: none;
+  }
+}
+@media (max-height: 32em) {
+  .oc .landing .public-header {
+    position: relative;
+  }
+  .oc .landing .mobile-menu:not([open]) nav {
+    display: none;
+  }
+  .oc .landing .mobile-menu nav {
+    max-height: 75dvh;
+  }
+}
