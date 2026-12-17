@@ -326,6 +326,12 @@ describe("Phase 7C authoritative staffing", () => {
   });
 
   it("requires an independent reviewer for role proposals", async () => {
+    expect(
+      await command(adminA, "department_upsert", {
+        version: 0,
+        name: "Doctor Department",
+      }),
+    ).toMatchObject({ outcome: "saved" });
     const request = randomUUID();
     const proposal = await command(adminA, "staff_register", {
       request,
@@ -337,7 +343,7 @@ describe("Phase 7C authoritative staffing", () => {
         engagementType: "consultant",
         joiningDate: "2026-01-01",
         authorizedConfirmation: true,
-        department: "Internal Medicine",
+        department: "Doctor Department",
         professionalTitle: "Dr",
         primarySpecialty: "General Medicine",
         qualifications: "MBBS",
