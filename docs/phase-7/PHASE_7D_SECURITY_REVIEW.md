@@ -1,6 +1,6 @@
 # Phase 7D security review
 
-Applied the installed Cloudflare security-audit guidance to the focused source and diff review. ECC guided the ACL and source audit, Ponytail guided reuse of Phase 5 provider safeguards and the Phase 7C availability calculation, and Supabase guidance informed private tables and explicit RPC grants. Superpowers TDD began with a failing signed-server boundary test. Playwright and Chrome DevTools exercised the signed Patient surface.
+Applied the installed Cloudflare security-audit guidance to the focused source and diff review. ECC guided the ACL and source audit, Ponytail guided reuse of Phase 5 provider safeguards and the Phase 7C availability calculation, and Supabase guidance informed private tables and explicit RPC grants. Superpowers TDD began with a failing signed-server boundary test. Playwright and Chrome DevTools exercised the signed Patient surface. Impeccable guided removal of duplicate live offline announcements found in the browser.
 
 | Boundary | Control |
 | --- | --- |

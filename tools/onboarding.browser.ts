@@ -608,7 +608,8 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await patientView.goto(patient + "/dashboard#profile");
   await expect(patientView.getByLabel("Gender")).toHaveValue("PREFER_NOT_TO_SAY");
   await patientView.context().setOffline(true);
-  await expect(patientView.getByRole("status").filter({ hasText: "Offline." })).toBeVisible();
+  await expect(patientView.getByRole("status").filter({ hasText: "Reconnect before continuing." })).toBeVisible();
+  await expect(patientView.getByRole("button", { name: "Save profile" })).toHaveCount(0);
   await patientView.context().setOffline(false);
   await expect(patientView.getByRole("button", { name: "Save profile" })).toBeVisible();
   await patientView.goto(patient + "/dashboard#family");
@@ -673,6 +674,7 @@ test("signed branch review, private enrollment, setup and activation fences", as
   expect((await staffPost(reviewer, decision, admin)).status()).toBe(200);
   expect((await staffPost(doctorSession, { action: "list" })).status()).toBe(403);
   await patientView.goto(patient + "/dashboard#doctors");
+  await expect(patientView.getByRole("status").filter({ hasText: "Checked" })).toBeVisible();
   await expect(patientView.getByRole("heading", { name: "Synthetic Doctor", exact: true })).toHaveCount(0);
   await patientView.close();
   await doctorSession.close();

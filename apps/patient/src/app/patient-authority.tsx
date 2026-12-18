@@ -479,7 +479,7 @@ export function PatientAuthority({ page, search, links }: { page: string; search
   return <section className="profile-view stack" aria-busy={busy}>
     {heading && <h1>{heading}</h1>}
     {links}
-    {offline ? <p role="status">{t("Offline. Connect to view or change records.", "ऑफ़लाइन। रिकॉर्ड देखने या बदलने के लिए कनेक्ट करें।", "ऑफलाइन. नोंदी पाहण्यासाठी किंवा बदलण्यासाठी कनेक्ट करा.")}</p>
+    {offline ? null
       : loadError ? <div role="status">
         <p>{loadError === "401" ? t("Sign in again.", "फिर साइन इन करें।", "पुन्हा साइन इन करा.") :
           t("Records are unavailable.", "रिकॉर्ड उपलब्ध नहीं हैं।", "नोंदी उपलब्ध नाहीत.")}</p>
