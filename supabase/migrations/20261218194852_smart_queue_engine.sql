@@ -606,6 +606,13 @@ begin
     on d.hospital_id=a.hospital_id and d.ended_at is null where a.id=p_assignment) then
     result:=jsonb_set(jsonb_set(result,'{allowed,booking}','false'),'{allowed,entry}','false');
     result:=jsonb_set(result,'{reasons}',(result->'reasons')||'["facility_disruption"]'::jsonb);
+  elsif result is not null and exists(select from ocais_private.staff_assignments a
+    cross join lateral (select max(s.observed_at) as latest from ocais_private.queue_signals s
+      where s.hospital_id=a.hospital_id) proof
+    where a.id=p_assignment and proof.latest<clock_timestamp()-interval '60 seconds') then
+    -- Uncertain facility contact stops intake until a fresh authorized signal, without declaring a hospital outage.
+    result:=jsonb_set(result,'{allowed,booking}','false');
+    result:=jsonb_set(result,'{reasons}',(result->'reasons')||'["facility_signal_uncertain"]'::jsonb);
   end if;
   return result;
 end $$;

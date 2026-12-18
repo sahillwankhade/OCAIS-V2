@@ -758,3 +758,17 @@ it("Phase 7H gates private tracking on isolated entitlement and shares queue est
   expect(await consultation(c.staff,c,"start_break",{hospitalWide:false})).toMatchObject({state:"started"});
   expect(await track(customer)).toMatchObject({visits:[{estimate:{position:1,earliest:null,latest:null}}]});
 }, 30000);
+
+it("Phase 7H pauses new intake when monitored facility contact is uncertain and resumes on signed refresh", async () => {
+  const c = await clinic();
+  queueDesk(c);
+  const existing = await deskBook(c,(await registerDesk(c,"Synthetic retained visit"))!.id);
+  expect(existing).toMatchObject({state:"confirmed",token:1});
+  expect(await consultation(c.staff,c,"read")).toMatchObject({disrupted:false,waitingCount:1});
+  sql(`update ocais_private.queue_signals set observed_at=now()-interval '70 seconds' where hospital_id=${q(c.hospitalId)}`);
+  expect(await reserve(await patient(),c)).toMatchObject({state:"unavailable"});
+  expect(sql(`select count(*) from ocais_private.queue_disruptions where hospital_id=${q(c.hospitalId)}`)).toBe("0");
+  expect(await consultation(c.staff,c,"read")).toMatchObject({disrupted:false,waitingCount:1});
+  expect(await reserve(await patient(),c)).toMatchObject({state:"reserved"});
+  expect(sql(`select state||':'||token_number from public.appointments where id=${q(existing!.appointmentId!)}`)).toBe("BOOKED:1");
+}, 30000);

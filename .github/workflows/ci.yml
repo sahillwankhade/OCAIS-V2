@@ -91,7 +91,7 @@ jobs:
 
       - name: Install Supabase CLI
         run: |
-          curl -fsSL https://github.com/supabase/cli/releases/download/v${{ env.SUPABASE_VERSION }}/supabase_linux_amd64.tar.gz | tar -xz -C /usr/local/bin
+          curl --retry 3 --retry-all-errors -fsSL https://github.com/supabase/cli/releases/download/v${{ env.SUPABASE_VERSION }}/supabase_linux_amd64.tar.gz | tar -xz -C /usr/local/bin
           supabase --version
 
       - name: Configure synthetic local SMS OTP

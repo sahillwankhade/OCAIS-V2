@@ -288,7 +288,10 @@ export function ConsultationDesk({ role, hospitalId }: { role: Role; hospitalId:
       {(selection || role === "doctor") && <section className="stack" aria-label="Consultation queue">
         <h2>{role === "admin" ? "Documentation status" : "Consultation queue"}</h2>
         {!view.rows.length && <p>No visits in this queue.</p>}
-        {view.rows.map((visit) => <article className="panel stack" key={visit.id} aria-label={"Token " + token(visit)}>
+        {[...view.rows].sort((left,right) =>
+          (left.id===view.current ? 0 : left.position ?? Number.MAX_SAFE_INTEGER)
+          - (right.id===view.current ? 0 : right.position ?? Number.MAX_SAFE_INTEGER)
+          || left.token-right.token).map((visit) => <article className="panel stack" key={visit.id} aria-label={"Token " + token(visit)}>
           <h3>Token {token(visit)} · {visit.state}</h3>
           {view.next === visit.id && <p>Next eligible</p>}
           {visit.position !== null && <p>Position {visit.position} · {visit.earliest && visit.latest
