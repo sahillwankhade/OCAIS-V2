@@ -9,7 +9,7 @@ import { deliverPatientRecoveryInvitation } from '../packages/auth/src/patient-r
 import { openEnvelope, sealEnvelope } from '../packages/auth/src/token-storage';
 import { hashPassword } from '../packages/auth/src/credentials';
 import {
-  removeSyntheticHospitalFactor, removeSyntheticPlatformOperator, seedSyntheticHospitalFactor,
+  fixtureLiteral, removeSyntheticHospitalFactor, removeSyntheticPlatformOperator, seedSyntheticHospitalFactor,
   syntheticAuthSql, syntheticPlatformOperator,
 } from './synthetic-platform';
 
@@ -183,10 +183,16 @@ test.afterAll(async () => {
   await database.from('staff_accounts').delete().eq('id', foreignStaffId);
   await database.from('hospitals').delete().eq('id', foreignHospitalId);
   await database.from('hospitals').delete().eq('id', hospitalId);
-  await database.from('patients').delete().in('phone', [phone, ' +1 555-010-0124 ']);
+  // A retained canonical recovery record must not roll back cleanup of the separate historical fixture.
+  await ok(database.from('patients').delete().eq('phone', ' +1 555-010-0124 '));
+  syntheticAuthSql(browserApi, `DELETE FROM ocais_private.patient_profiles WHERE patient_id IN
+    (SELECT id FROM public.patients WHERE phone=${fixtureLiteral(phone)})`);
+  const { error: retainedPatient } = await database.from('patients').delete().eq('phone', phone);
   const authUsers = await database.auth.admin.listUsers({ page: 1, perPage: 100 });
   for (const user of authUsers.data?.users ?? []) {
-    if ([phone, blockedPhone].includes('+' + user.phone?.replace(/^\+/u, ''))) await database.auth.admin.deleteUser(user.id);
+    const mobile = '+' + user.phone?.replace(/^\+/u, '');
+    if (mobile === blockedPhone || (mobile === phone && !retainedPatient))
+      await database.auth.admin.deleteUser(user.id);
   }
 });
 
@@ -577,7 +583,8 @@ for (const account of staff) {
         }
       }
       await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-      await expect(page).toHaveURL(hospital + '/login');
+      await expect(page).toHaveURL(/^http:\/\/127\.0\.0\.1:4391\/login(?:\?expired=1)?$/u);
+      expect((await page.request.get(hospital + '/api/auth')).status()).toBe(401);
       await expectLiveCutoff(live);
     } finally {
       live.close();
