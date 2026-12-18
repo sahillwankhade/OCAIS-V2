@@ -45,3 +45,7 @@ Retention schedule requires approved durations by class before production. Ancho
 - The Phase 7E allocator serves all desk lanes. Physical presence chooses the protected lane independently of price. A durable local payment intent references a reservation or an existing upgrade visit.
 - Historical linkage proceeds through hospital evidence, independent review and a distinct administrator association. The token slip locator alone grants no access. Arrival provenance is a separate manual or leased-station record.
 - Provider verification, payment receipt issuance and entitlement remain gated for 7I. Printer stock, cameras, displays, and multi-device connectivity retain their external acceptance gates.
+
+## Phase 7I commercial and provider gates
+
+The approved service price remains 2,000 INR paise. Local synthetic payment, cash and bank evidence are isolated. Production merchant identity, tax treatment, provider charges, evidenced settlement/refund capabilities, cash limits and remittance deadlines require owner and financial/legal acceptance. No production figures have been inferred.

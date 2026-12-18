@@ -821,6 +821,15 @@ isOneToOne: false
 "phase7h_patient_queue":
 { Args: { "p_actor": string,"p_fixture_key": string }; Returns: Json
                            },
+"phase7i_finance":
+{ Args: { "p_actor": string,"p_input": Json }; Returns: Json
+                           },
+"phase7i_payment":
+{ Args: { "p_actor": string,"p_input": Json }; Returns: Json
+                           },
+"phase7i_provider_event":
+{ Args: { "p_body": string,"p_event_id": string,"p_fixture_key": string,"p_signature": string }; Returns: Json
+                           },
 "prepare_operator_enrollment":
 { Args: { "p_challenge_hash": string,"p_encrypted_factor": string,"p_factor_id": string,"p_invitation_hash": string,"p_portal": string }; Returns: boolean
                            },

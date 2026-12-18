@@ -628,9 +628,30 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await patientView.getByRole("button", { name: "Reserve capacity" }).click();
   await expect(patientView.getByRole("heading", { name: "Checkout", exact: true })).toBeVisible();
   await expect(patientView.getByText(/Reserved until/u)).toBeVisible();
-  await patientView.getByRole("button", { name: "Confirm test checkout" }).click();
+  const checkoutUrl = patientView.url();
+  await patientView.goto(patient + "/dashboard#live");
+  await expect(patientView.getByText("No entitled visits are available.")).toBeVisible();
+  await patientView.goto(checkoutUrl);
+  await patientView.getByRole("button", { name: "Dynamic UPI QR" }).click();
+  await expect(patientView.getByRole("img", {name:"Isolated test payment QR"})).toBeVisible();
+  const paymentChrome=await patientView.context().newCDPSession(patientView);
+  const paymentTree=await paymentChrome.send("Accessibility.getFullAXTree");
+  expect(paymentTree.nodes.some(node=>node.role?.value==="image"&&node.name?.value==="Isolated test payment QR")).toBe(true);
+  await paymentChrome.detach();
+  await patientView.context().setOffline(true);
+  await expect(patientView.getByRole("button",{name:"Confirm simulated capture"})).toHaveCount(0);
+  await patientView.context().setOffline(false);
+  await patientView.getByRole("button",{name:"Confirm simulated capture"}).click();
   await expect(patientView.getByRole("heading", { name: "Your visit" })).toBeVisible();
   await expect(patientView.getByText("001", { exact: true })).toBeVisible();
+  await patientView.goto(patient + "/dashboard#appointments");
+  await patientView.getByRole("button",{name:"Load authorized payments"}).click();
+  await expect(patientView.getByRole("heading",{name:"Payment receipt"})).toBeVisible();
+  const download=patientView.waitForEvent("download");
+  await patientView.getByRole("button",{name:"Download receipt PDF"}).click();
+  expect((await download).suggestedFilename()).toMatch(/^ocais-receipt-.*\.pdf$/u);
+  await patientView.getByRole("link",{name:"View visit"}).click();
+
   const device = randomUUID();
   const credential = randomBytes(32).toString("hex");
   sql(`insert into public.hospital_devices(device_id,hospital_id,doctor_id,device_type)
@@ -651,12 +672,7 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await test.step("Phase 7H mobile entitled tracking, manual travel and denied location permission", async () => {
     const confirmationUrl = patientView.url();
     await patientView.goto(patient + "/dashboard#live");
-    await expect(patientView.getByText("No entitled visits are available.")).toBeVisible();
-    const fixtureKey = process.env.OCAIS_7E_SYNTHETIC_KEY!;
-    sql(`insert into ocais_private.queue_test_entitlements(appointment_id,patient_id,fixture_digest,expires_at)
-      select a.id,a.patient_id,extensions.digest('${fixtureKey}','sha256'),now()+interval '10 minutes'
-      from public.appointments a where a.hospital_id='${branch}' and a.token_number=1;
-      insert into ocais_private.queue_travel_destinations values('${branch}',18.52,73.86)`);
+    sql(`insert into ocais_private.queue_travel_destinations values('${branch}',18.52,73.86)`);
     await expect(patientView.getByLabel("Journey minutes")).toBeVisible({ timeout: 15000 });
     const cdp = await patientView.context().newCDPSession(patientView);
     const { targetInfo } = await cdp.send("Target.getTargetInfo");

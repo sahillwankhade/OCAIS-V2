@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { PaymentCheckout, PaymentHistory } from "@ocaise/apps-shared/payment-ui";
 import { Button } from "@ocaise/ui";
 import { localize } from "./copy";
 import { ArrivalIdentifier } from "./visit-linkage";
@@ -178,6 +179,7 @@ export function BookingScreen({ page, search }: { page: string; search: string }
                 {t("View visit", "भेंट देखें", "भेट पाहा")}
               </a>}
           </article>)}
+          <PaymentHistory />
           {records.legacy.map((record) => <article className="profile-summary stack" key={record.appointmentId}>{show(record)}{record.state === "booked" && <ArrivalIdentifier visitId={record.appointmentId} />}</article>)}
         </> : !current ? <p>{t("This booking is unavailable.", "यह बुकिंग उपलब्ध नहीं है।", "ही बुकिंग उपलब्ध नाही.")} <a href="#appointments">{t("Appointments", "अपॉइंटमेंट", "भेटी")}</a></p> : <>
           {show(current)}
@@ -185,9 +187,8 @@ export function BookingScreen({ page, search }: { page: string; search: string }
           {page === "checkout" && current.state === "reserved" && !expired && <>
             <p>{fee}</p>
             <p>{t("Reserved until", "इतने बजे तक आरक्षित", "या वेळेपर्यंत आरक्षित")} <time dateTime={current.expiresAt}>{new Date(current.expiresAt).toLocaleTimeString(locale)}</time></p>
-            {records.syntheticCheckout
-              ? <Button disabled={busy} onClick={() => mutate("synthetic_confirm", { id }, go)}>{t("Confirm test checkout", "परीक्षण चेकआउट की पुष्टि करें", "चाचणी चेकआउट निश्चित करा")}</Button>
-              : <p>{t("Checkout is currently unavailable.", "चेकआउट अभी उपलब्ध नहीं है।", "चेकआउट सध्या उपलब्ध नाही.")}</p>}
+            {records.syntheticCheckout && current.id && <PaymentCheckout reservationId={current.id} onConfirmed={() => window.location.hash = "confirmation?reservation=" + current.id} />}
+            {!records.syntheticCheckout && <p>{t("Checkout is currently unavailable.", "चेकआउट अभी उपलब्ध नहीं है।", "चेकआउट सध्या उपलब्ध नाही.")}</p>}
             <Button kind="secondary" disabled={busy} onClick={() => mutate("release", { id, acknowledged: true }, go)}>
               {t("Release reservation", "आरक्षण छोड़ें", "आरक्षण सोडा")}</Button>
           </>}

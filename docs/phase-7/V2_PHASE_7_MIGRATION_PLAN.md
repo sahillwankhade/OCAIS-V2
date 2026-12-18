@@ -47,3 +47,7 @@ Preserve migrations 1 through 42 byte for byte. The planning groups below descri
 For each group rehearse empty reset and populated upgrade on isolated synthetic copies. Capture schema, ACL, policy and data counts, encrypted verified backup and rollback point. Add nullable fields or safe defaults, backfill in resumable key ranges, quarantine orphans, compare old/new projections and validate constraints before switching. Budget lock and statement timeouts. Build large indexes concurrently only in supported nontransactional steps with invalid-index cleanup. Regenerate types and test all dependent portal, direct RPC, RLS and worker paths. Preserve Phase 5 ACL corrections.
 
 Gate writes independently. On mismatch stop new commands, drain workers, retain evidence and restore compatible reads. After authoritative new writes use forward repair and replay with deduplication. Never roll back money, token history or security revocations by blindly restoring an older snapshot. Any destructive retirement needs separate approval, retention clearance and tested recovery.
+
+## Applied Phase 7I migration
+
+44 — 20261218204000_verified_payment_ledger.sql: payment intents, provider evidence, accounting, governed fulfilment and entitlement, receipt and financial review. Preserve earlier migration bytes and historical visits.

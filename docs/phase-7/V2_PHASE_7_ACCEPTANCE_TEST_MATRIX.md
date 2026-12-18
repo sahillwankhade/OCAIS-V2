@@ -33,3 +33,11 @@ All rows are **not-tested** for the proposed business implementation. Phase 6 ev
 Run five test builds against persistent local Supabase/Docker volumes on an existing laptop. Use isolated synthetic fixtures, test OTP and deterministic payment and notification simulators, including timeout, reorder and callback replay. Verify production rejects test flags. Use a free private authenticated HTTPS tunnel or private port forwarding for approved app origins only. Test LAN and different networks. Keep database, admin, service credentials and loopback previews private. Target zero additional spend. Stop at free limits and record blocked cases. Demonstrate encrypted backup, shutdown persistence, isolated reset and restoration before destructive fixture changes.
 
 8D repeats races with actual transactions and independent sessions. Demonstrate test sensitivity with controlled failing fixtures. 8E records code-quality triage. 8E.1 requires [TEST-001](../V2_REQUIREMENTS.md#test-001--comprehensive-interactive-and-exploratory-testing) before 8F. For each control and requirement record build, portal, role, route, control ID, precondition, input class, concurrent actor or interruption, locale, viewport, assistive mode, expected, actual, evidence, severity, defect, owner, retest and status. Reconcile inventory against routes, scoped permissions and rendered controls, including previously unverified Phase 6 paths. Report applicable, exercised, passed, failed, corrected, blocked and not-tested totals with exclusions justified. Corrected requires independent retest before pass. Open critical/high defects block release. 9B validates performance and prediction. 9C verifies privacy and purge.
+
+## Phase 7I local acceptance
+
+| Area | Evidence | Status |
+|---|---|---|
+| Payment, cash and ledger authority | Phase 7I database and signed browser regressions | Verification pending |
+| Provider, tax and remittance settings | Owner/provider and financial/legal review | Outstanding |
+| Physical receipt printing and existing camera/scanner requirements | External acceptance | Outstanding |

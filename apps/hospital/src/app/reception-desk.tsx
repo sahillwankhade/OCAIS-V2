@@ -1,5 +1,6 @@
 "use client";
 
+import { PaymentCheckout, PaymentHistory } from "@ocaise/apps-shared/payment-ui";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@ocaise/ui";
 import { useAuthLanguage } from "@ocaise/apps-shared/auth-localization";
@@ -29,7 +30,6 @@ export function ReceptionDesk({ page, role }: { page: string; role: "receptionis
   const [result, setResult] = useState<Result>();
   const [payment, setPayment] = useState<{ reservationId: string } | { visitId: string }>();
   const [output, setOutput] = useState<Result>();
-  const [checked, setChecked] = useState(false);
   const [physical, setPhysical] = useState(true);
   const [caseDetails, setCaseDetails] = useState<Result>();
   const [decision, setDecision] = useState<string>();
@@ -133,7 +133,7 @@ export function ReceptionDesk({ page, role }: { page: string; role: "receptionis
               [selection.kind]: selection.id, doctorId: values.get("doctor"), physical,
               present: values.has("present"), paid: values.get("fee") === "paid",
             });
-            if (visit?.state === "reserved") { setPayment({ reservationId: visit.id }); setChecked(false); }
+            if (visit?.state === "reserved") { setPayment({ reservationId: visit.id }); }
           }}>
             <label htmlFor="desk-doctor">{t("Doctor", "डॉक्टर", "डॉक्टर")}</label>
             <select id="desk-doctor" name="doctor" required>
@@ -154,7 +154,7 @@ export function ReceptionDesk({ page, role }: { page: string; role: "receptionis
       </div>}
       {view.claims.map((claim) => <div className="panel row" key={claim.id}>
         <span>{claim.doctor} · {label(claim.state)}</span>
-        <Button disabled={busy} onClick={() => { setChecked(false); setPayment({ reservationId: claim.id }); void command("payment_status", { reservationId: claim.id }); }}>
+        <Button disabled={busy} onClick={() => { setPayment({ reservationId: claim.id }); void command("payment_status", { reservationId: claim.id }); }}>
           {t("Resume checkout", "चेकआउट जारी रखें", "चेकआउट पुढे सुरू करा")}
         </Button>
       </div>)}
@@ -189,7 +189,7 @@ export function ReceptionDesk({ page, role }: { page: string; role: "receptionis
           <form className="stack" onSubmit={async (event) => {
             const data = form(event);
             const upgraded = await command("upgrade", { visitId: visit.id, consent: data.has("consent") });
-            if (upgraded) { setPayment({ visitId: visit.id }); setChecked(false); }
+            if (upgraded) { setPayment({ visitId: visit.id }); }
           }}>
             <label><input name="consent" type="checkbox" required /> {t("Patient consents to the ₹20 test upgrade", "रोगी ₹20 परीक्षण अपग्रेड से सहमत है", "रुग्ण ₹20 चाचणी सुधारणेस संमती देतो")}</label>
             <Button type="submit" disabled={busy}>{t("Prepare test upgrade", "परीक्षण अपग्रेड तैयार करें", "चाचणी सुधारणा तयार करा")}</Button>
@@ -207,24 +207,8 @@ export function ReceptionDesk({ page, role }: { page: string; role: "receptionis
       <Button onClick={() => window.print()}>{t("Print token slip", "टोकन पर्ची छापें", "टोकन पावती छापा")}</Button>
     </section>}
 
-    {payment && view.syntheticCheckout && <section className="panel stack">
-      <h2>{t("Synthetic checkout · ₹20", "परीक्षण चेकआउट · ₹20", "चाचणी चेकआउट · ₹20")}</h2>
-      <Button disabled={busy} onClick={() => void command("pay_online", payment)}>{t("Pay Online", "ऑनलाइन भुगतान", "ऑनलाइन भरा")}</Button>
-      {result?.qr && <div className="stack">
-        {/* The local server returns an isolated non-payment data URL. */}
-        <img src={result.qr} width={200} height={200} alt={t("Test checkout QR", "परीक्षण चेकआउट QR", "चाचणी चेकआउट QR")} />
-        <p>{t("Synthetic test document", "परीक्षण दस्तावेज़", "चाचणी दस्तऐवज")}</p>
-        <Button disabled={busy} onClick={() => void command("test_capture", payment)}>{t("Apply test confirmation", "परीक्षण पुष्टि लागू करें", "चाचणी पुष्टी लागू करा")}</Button>
-        <Button kind="secondary" disabled={busy} onClick={() => void command("test_no_debit", payment)}>{t("Apply test no-debit clearance", "परीक्षण नो-डेबिट पुष्टि लागू करें", "चाचणी रक्कम वजा न केल्याची पुष्टी लागू करा")}</Button>
-      </div>}
-      <details><summary>{t("Collect Cash", "नकद लें", "रोख घ्या")}</summary>
-        <label><input type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)} /> {t("Confirm physical receipt for this test", "इस परीक्षण के लिए नकद प्राप्ति की पुष्टि", "या चाचणीसाठी प्रत्यक्ष रक्कम मिळाल्याची पुष्टी")}</label>
-        <Button disabled={busy || !checked} onClick={() => void command("cash_confirm", { ...payment, cashReceived: checked })}>
-          {t("Confirm test cash", "परीक्षण नकद की पुष्टि", "चाचणी रोख पुष्टी")}
-        </Button>
-      </details>
-    </section>}
-
+    {payment && view.syntheticCheckout && <PaymentCheckout key={"reservationId" in payment ? payment.reservationId : payment.visitId} {...payment} cash onConfirmed={() => void refresh()} />}
+    {page === "activity" && <PaymentHistory />}
     {["activity", "linkage"].includes(page) && <section className="stack">
       <h2>{t("Walk-in linkage", "वॉक-इन लिंक", "प्रत्यक्ष भेट जोडणी")}</h2>
       {view.links.length === 0 && <p>{t("No linkage requests.", "कोई लिंक अनुरोध नहीं है।", "जोडणी विनंत्या नाहीत.")}</p>}

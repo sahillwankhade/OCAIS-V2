@@ -1,0 +1,9 @@
+# Phase 7I focused security review
+
+Payment authority is exposed through service-role RPCs with fixed search paths and private tables. The signed application actor is revalidated in the transaction. Hospital, payer, appointment, merchant, environment and integer amount association govern fulfilment. Local-only simulation requests are guarded by the existing registry and runtime boundary. Provider events require HMAC over the original body. Captures and inbox entries have independent uniqueness constraints. A second debit is retained for review.
+
+The transaction lock coordinates booking, collection and financial review. Journal balance is enforced at transaction completion and history is append-only. Receipt read access is authorized and logged. Independent financial request and review capabilities require current proofs. Original collector and hospital staff lack platform approval authority.
+
+Review targets include forged callbacks, conflicting evidence, expired reservation, duplicate collection, lost responses, tenant access, immutable ledger constraints and legacy checkout paths. The live provider transport, external evidence provenance and production financial/legal readiness remain unverified. Preserve B01-B10 and existing release gates.
+
+Guidance applied: Ponytail, ECC TDD and finance/security guidance, Supabase and focused Cloudflare security-audit. Superpowers was unavailable and ECC TDD was used for the failing regression cycle. Impeccable availability was not established.

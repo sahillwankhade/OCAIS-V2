@@ -8,6 +8,7 @@ import {
 } from '@ocaise/auth/server';
 import { createIsolatedAuthClient, getServerClient } from '@ocaise/database';
 import type { StaffContextOption } from './staff-context-switcher';
+import { syntheticProvider, verifyWebhook, type ProviderAttempt } from './payment-provider';
 import { liveStream } from './live-stream';
 
 export type HumanPortal = 'patient' | 'hospital' | 'admin';
@@ -130,6 +131,83 @@ export async function phase7gRequest(request: Request) {
     return response(data);
   } catch {
     return response({ error: 'Confirmation unavailable' }, 503);
+  }
+}
+
+export async function phase7iWebhook(request: Request) {
+  const fixture = process.env.OCAIS_7E_SYNTHETIC_KEY ?? '';
+  const local = process.env.NODE_ENV === 'development' && /^http:\/\/127\.0\.0\.1:\d+$/u.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
+    && /^[a-f0-9]{64}$/u.test(fixture);
+  if (!local) return response({error:'Provider unavailable'},403);
+  const signature = request.headers.get('x-razorpay-signature') ?? '';
+  const eventId = request.headers.get('x-razorpay-event-id') ?? '';
+  if (!request.body || !eventId || eventId.length>128) return response({error:'Invalid event'},400);
+  const reader = request.body.getReader();
+  const chunks:Uint8Array[]=[];
+  let size=0;
+  try {
+    for (;;) {
+      const chunk=await reader.read();
+      if (chunk.done) break;
+      size+=chunk.value.length;
+      if (size>16384) { await reader.cancel(); return response({error:'Invalid event'},413); }
+      chunks.push(chunk.value);
+    }
+    const raw=Buffer.concat(chunks);
+    if (!verifyWebhook(raw,signature,fixture)) return response({error:'Invalid event'},403);
+    const {data,error}=await getServerClient().rpc('phase7i_provider_event',{
+      p_body:raw.toString('utf8'),p_signature:signature,p_event_id:eventId,p_fixture_key:fixture,
+    });
+    return error || !data ? response({error:'Event unavailable'},503) : response({accepted:true});
+  } catch { return response({error:'Event unavailable'},503); }
+}
+
+export async function phase7iRequest(request: Request, portal: HumanPortal) {
+  try {
+    const { store, origin, transport, db } = runtime(portal);
+    const input = await readAuthRequest(request, origin);
+    if (!input || typeof input.action !== 'string') return response({ error: 'Invalid request' }, 400);
+    const token = readSessionToken(request.headers.get('cookie') ?? '', portal, transport);
+    const actor = hashToken(token);
+    const current = token && await store.get(token, portal);
+    if (!actor || !current) return response({ error: 'Sign in again' }, 401);
+    if (current === 'refreshing') return response({ error: 'Retry shortly' }, 503);
+    const fixture = process.env.OCAIS_7E_SYNTHETIC_KEY ?? '';
+    const local = process.env.NODE_ENV === 'development' && /^http:\/\/127\.0\.0\.1:\d+$/u.test(origin)
+      && /^http:\/\/127\.0\.0\.1:\d+$/u.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
+      && /^[a-f0-9]{64}$/u.test(fixture);
+    const data = { ...input, fixtureKey: local ? fixture : undefined };
+    if (portal === 'admin') {
+      const result = await db.rpc('phase7i_finance', { p_actor: actor, p_input: data });
+      return result.error || !result.data ? response({ error: 'Financial operation unavailable' }, 403) : response(result.data as object);
+    }
+    if (['simulate_capture','simulate_no_debit','simulate_uncertain'].includes(input.action)) {
+      if (!local || !isId(input.intentId)) return response({ error: 'Unavailable' }, 403);
+      const status = await db.rpc('phase7i_payment', { p_actor: actor, p_input: { action: 'status', intentId: input.intentId, fixtureKey: fixture } });
+      const attempt = status.data as { attemptId?: string; orderRef?: string; expiresAt?: string; method?: ProviderAttempt['method'] } | null;
+      if (status.error || !isId(attempt?.attemptId) || !attempt?.orderRef || !attempt.expiresAt || !attempt.method
+        || !( ['upi','qr','link'] as const).includes(attempt.method)) return response({ error: 'Unavailable' }, 403);
+      const provider = syntheticProvider(fixture);
+      const event = provider.event({ id: attempt.attemptId,orderRef: attempt.orderRef,method: attempt.method,expiresAt:attempt.expiresAt },
+        input.action === 'simulate_capture' ? 'captured' : input.action === 'simulate_no_debit' ? 'no_debit' : 'uncertain');
+      if (!verifyWebhook(Buffer.from(event.body),event.signature,fixture)) return response({ error: 'Invalid evidence' }, 403);
+      const result = await db.rpc('phase7i_provider_event', { p_body: event.body,p_signature:event.signature,p_event_id:event.eventId,p_fixture_key:fixture });
+      return result.error || !result.data ? response({ error: 'Payment confirmation unavailable' }, 503) : response(result.data as object);
+    }
+    if (!local && !['read','status','receipt'].includes(input.action)) return response({ error: 'Provider activation unavailable' }, 403);
+    const result = await db.rpc('phase7i_payment', { p_actor: actor,p_input:data });
+    if (result.error || !result.data) return response({ error: 'Payment unavailable' }, 409);
+    const value = result.data as { state?:string; attemptId?:string; orderRef?:string; method?:ProviderAttempt['method']; expiresAt?:string };
+    if (local && value.state==='pending' && value.orderRef && value.attemptId && value.expiresAt && value.method) {
+      const prepared = await db.rpc('phase7i_payment',{p_actor:actor,p_input:{action:'order_ready',intentId:(result.data as {id:string}).id,
+        attemptId:value.attemptId,fixtureKey:fixture}});
+      if (prepared.error || !prepared.data) return response({error:'Provider request uncertain'},503);
+      const doc = syntheticProvider(fixture).recover({id:value.attemptId,orderRef:value.orderRef,method:value.method,expiresAt:value.expiresAt});
+      return response({...value,qr:await QRCode.toDataURL(doc.payload,{width:200,margin:4}),synthetic:true});
+    }
+    return response(result.data as object);
+  } catch {
+    return response({ error: 'Payment confirmation unavailable' }, 503);
   }
 }
 
