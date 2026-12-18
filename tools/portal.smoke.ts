@@ -29,6 +29,12 @@ test('serves the portal, health endpoint, compiled tokens and local fonts', asyn
     await page.goto('/dashboard?role=admin');
     await expect(page).toHaveURL(/login\?expired=1/);
     await expect(page.locator('.staff-layout,.sample-tools')).toHaveCount(0);
+  } else if (info.project.name === 'scan') {
+    await expect(page.getByRole('heading', { name: 'Scan arrival' })).toBeVisible();
+    await expect(page.getByLabel('Station ID')).toBeVisible();
+    await expect(page.getByLabel('Station credential')).toBeVisible();
+    await expect(page.getByLabel('Arrival code')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Confirm arrival' })).toBeVisible();
   } else {
     await expect(page.getByRole('heading', { name: 'OCAIS V2' })).toBeVisible();
     await expect(page.locator('.text-slate-600')).toContainText(new RegExp(info.project.name, 'i'));
