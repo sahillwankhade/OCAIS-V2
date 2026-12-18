@@ -21,24 +21,29 @@ let owner: Actor;
 let other: Actor;
 let beneficiary: Actor;
 
-async function principal(id: string, staff = false) {
+async function principal(id: string, staff = false, secondDevice = false) {
   const email = staff ? "hospital-" + id + "@staff.ocais.invalid" : id + "@example.test";
   const password = randomBytes(32).toString("hex");
   const created = await db.auth.admin.createUser({
     email, password, email_confirm: true, ...(staff && { app_metadata: { ocais_reserved: "v1" } }),
   });
   expect(created.error).toBeNull();
-  const login = await createClient(api, keys.ANON_KEY, options).auth.signInWithPassword({ email, password });
-  expect(login.error).toBeNull();
-  const { session_id: native } = JSON.parse(Buffer.from(
-    login.data.session!.access_token.split(".")[1], "base64url").toString()) as { session_id: string };
-  return { subject: created.data.user!.id, native };
+  async function signIn() {
+    const login = await createClient(api, keys.ANON_KEY, options).auth.signInWithPassword({ email, password });
+    expect(login.error).toBeNull();
+    const { session_id: native } = JSON.parse(Buffer.from(
+      login.data.session!.access_token.split(".")[1], "base64url").toString()) as { session_id: string };
+    return native;
+  }
+  const native=await signIn();
+  const alternate=secondDevice ? await signIn() : undefined;
+  return { subject: created.data.user!.id, native, alternate };
 }
 
-async function patient(): Promise<Actor> {
+async function patient(secondDevice=false): Promise<Actor & {alternateToken?:string}> {
   const id = randomUUID();
   const token = randomBytes(32).toString("hex");
-  const { subject, native } = await principal(id);
+  const { subject, native, alternate } = await principal(id,false,secondDevice);
   const phone = "+1555" + randomInt(2_000_000, 9_999_999);
   sql(`update auth.users set email=null,phone=${q(phone.slice(1))},phone_confirmed_at=now() where id=${q(subject)};
     insert into public.patients(id,user_id,phone,prn,full_name,age)
@@ -47,7 +52,12 @@ async function patient(): Promise<Actor> {
       values(${q(id)},'OTHER','patient-7d-v1');
     insert into public.app_sessions(token_hash,identity,expires_at,auth_session_id,portal,assurance)
       values(${q(token)},'{}',now()+interval '1 hour',${q(native)},'patient','otp')`);
-  return { id, token, subject };
+  const alternateToken=alternate ? randomBytes(32).toString("hex") : undefined;
+  if (alternate && alternateToken) {
+    sql(`insert into public.app_sessions(token_hash,identity,expires_at,auth_session_id,portal,assurance)
+      values(${q(alternateToken)},'{}',now()+interval '1 hour',${q(alternate)},'patient','otp')`);
+  }
+  return { id, token, subject, alternateToken };
 }
 
 async function clinic({ cap = 30, oldToken = 0, spent = 0, walkin = 0, collision = false } = {}): Promise<Clinic> {
@@ -774,7 +784,7 @@ it("Phase 7H pauses new intake when monitored facility contact is uncertain and 
 }, 30000);
 
 it("Phase 7I binds one payment obligation to an authorized reservation and recovers a duplicate request", async () => {
-  const c = await clinic(), customer = await patient(), outsider = await patient();
+  const c = await clinic(), customer = await patient(true), outsider = await patient();
   const reservation = await reserve(customer,c);
   const invoke = async (actor: Actor, action: string, input: object = {}) => {
     const {data,error}=await db.rpc("phase7i_payment" as "phase7e_booking",{
@@ -785,9 +795,12 @@ it("Phase 7I binds one payment obligation to an authorized reservation and recov
   };
   const input={reservationId:reservation!.id,method:"upi"};
   expect(await invoke(outsider,"start",input)).toBeNull();
-  const [first,second]=await Promise.all([invoke(customer,"start",input),invoke(customer,"start",input)]);
+  expect(await invoke(customer,"start",{...input,fixtureKey:"invalid"})).toBeNull();
+  const [first,second]=await Promise.all([invoke(customer,"start",input),invoke({...customer,token:customer.alternateToken!},"start",input)]);
   expect(first).toMatchObject({state:"pending",amountPaise:2000,currency:"INR"});
   expect(second).toEqual(first);
+  expect(await invoke(customer,"status",{reservationId:reservation!.id})).toEqual(first);
+  expect(await invoke(outsider,"status",{reservationId:reservation!.id})).toBeNull();
 }, 30000);
 
 async function financePayment(actor: Actor, action: string, input: object = {}) {
@@ -878,6 +891,20 @@ it("Phase 7I cash upgrades preserve token and deny a revoked collector or uncert
   expect(await financePayment(c.staff,"cash_confirm",{intentId:cash!.id,cashReceived:true})).toEqual(verified);
   expect(sql(`select count(*) from public.appointments where hospital_id=${q(c.hospitalId)}`)).toBe("1");
   expect(sql(`select count(*) from ocais_private.payment_fulfilments where intent_id=${q(cash!.id)}`)).toBe("1");
+  const other=await clinic();queueDesk(other);
+  expect(await financePayment(other.staff,"status",{intentId:cash!.id})).toBeNull();
+  const captured=sql(`select capture_id from ocais_private.payment_fulfilments where intent_id=${q(cash!.id)}`);
+  const [maker,checker]=await Promise.all([financeOperator(),financeOperator()]);
+  async function remit(actor:{token:string},action:string,input:object) {
+    const {data,error}=await db.rpc("phase7i_finance",{p_actor:actor.token,p_input:{action,request:randomUUID(),fixtureKey:fixture,...input}});
+    expect(error).toBeNull();return data as {id:string;state:string}|null;
+  }
+  const remittance={captureId:captured,kind:"remittance",reference:randomUUID(),amountPaise:1800,evidence:"Synthetic bank collection"};
+  const proposal=await remit(maker,"propose",remittance);
+  expect(await remit(checker,"approve",{proposalId:proposal!.id})).toMatchObject({state:"approved"});
+  expect(await remit(maker,"propose",{...remittance})).toBeNull();
+  const excessive=await remit(maker,"propose",{...remittance,reference:randomUUID(),amountPaise:201});
+  expect(await remit(checker,"approve",{proposalId:excessive!.id})).toBeNull();
   expect(()=>sql(`update ocais_private.finance_postings set debit=0 where journal_id in
     (select id from ocais_private.finance_journals where hospital_id=${q(c.hospitalId)})`)).toThrow();
   expect(()=>sql(`insert into ocais_private.finance_journals(hospital_id,source_id,purpose)

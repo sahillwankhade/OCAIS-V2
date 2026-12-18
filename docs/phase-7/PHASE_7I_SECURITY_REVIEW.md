@@ -6,4 +6,4 @@ The transaction lock coordinates booking, collection and financial review. Journ
 
 Review targets include forged callbacks, conflicting evidence, expired reservation, duplicate collection, lost responses, tenant access, immutable ledger constraints and legacy checkout paths. The live provider transport, external evidence provenance and production financial/legal readiness remain unverified. Preserve B01-B10 and existing release gates.
 
-Guidance applied: Ponytail, ECC TDD and finance/security guidance, Supabase and focused Cloudflare security-audit. Superpowers was unavailable and ECC TDD was used for the failing regression cycle. Impeccable availability was not established.
+Guidance applied: Ponytail, ECC TDD and finance/security guidance, Supabase and focused Cloudflare security-audit. ECC TDD drove the initial failing regression cycle. Superpowers TDD and verification guidance were applied after those skills became available. Impeccable hardening guidance was used for interruption recovery and the receipt UI.

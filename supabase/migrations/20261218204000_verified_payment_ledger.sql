@@ -321,7 +321,7 @@ begin
     if i.payer<>actor or i.payer_role<>role or i.fixture_digest is distinct from extensions.digest(p_input->>'fixtureKey','sha256') then return null; end if;
     if exists(select from ocais_private.payment_fulfilments f where f.intent_id=i.id) then return ocais_private.payment_snapshot(i); end if;
     select * into attempt from ocais_private.payment_attempts p where p.intent_id=i.id order by attempt_no desc limit 1;
-    if exists(select from ocais_private.payment_attempts a where a.intent_id=i.id and a.state in ('captured','reconcile')) or attempt.id is not null and attempt.state not in ('failed','no_debit') then return ocais_private.payment_snapshot(i); end if;
+    if exists(select from ocais_private.payment_attempts prior where prior.intent_id=i.id and prior.state in ('captured','reconcile')) or attempt.id is not null and attempt.state not in ('failed','no_debit') then return ocais_private.payment_snapshot(i); end if;
     if i.expires_at<=clock_timestamp() then return null; end if;
     insert into ocais_private.payment_attempts(intent_id,attempt_no,method,provider,merchant,environment,order_ref,state)
       values(i.id,coalesce(attempt.attempt_no,0)+1,method,case when method='cash' then 'cash' else 'razorpay' end,
@@ -331,14 +331,18 @@ begin
     return ocais_private.payment_snapshot(i);
   end if;
 
-  select * into i from ocais_private.payment_intents p where p.id=(p_input->>'intentId')::uuid;
+  select * into i from ocais_private.payment_intents p
+    where p.id=(p_input->>'intentId')::uuid
+      or op='status' and p_input->>'intentId' is null and
+        (p.reservation_id=(p_input->>'reservationId')::uuid and p_input->>'visitId' is null
+          or p.upgrade_visit_id=(p_input->>'visitId')::uuid and p_input->>'reservationId' is null);
   if not found or not ((i.payer=actor and i.payer_role=role and (role='patient' or i.hospital_id=hospital))
       or role='admin' and i.hospital_id=hospital) then return null; end if;
   if op='status' then return ocais_private.payment_snapshot(i); end if;
   if op='order_ready' and fixture and i.fixture_digest=extensions.digest(p_input->>'fixtureKey','sha256')
     and i.payer=actor and i.payer_role=role then
-    update ocais_private.payment_tasks t set state='ready' from ocais_private.payment_attempts a
-      where t.attempt_id=a.id and a.intent_id=i.id and a.id=(p_input->>'attemptId')::uuid and a.order_ref is not null;
+    update ocais_private.payment_tasks t set state='ready' from ocais_private.payment_attempts p
+      where t.attempt_id=p.id and p.intent_id=i.id and p.id=(p_input->>'attemptId')::uuid and p.order_ref is not null;
     return ocais_private.payment_snapshot(i);
   end if;
   if op='receipt' then

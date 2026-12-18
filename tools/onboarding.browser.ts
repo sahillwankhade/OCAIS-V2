@@ -632,12 +632,19 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await patientView.goto(patient + "/dashboard#live");
   await expect(patientView.getByText("No entitled visits are available.")).toBeVisible();
   await patientView.goto(checkoutUrl);
+  const paymentStarted=patientView.waitForResponse(response=>response.url().endsWith("/api/payments") &&
+    response.request().postDataJSON()?.action==="start");
   await patientView.getByRole("button", { name: "Dynamic UPI QR" }).click();
+  const paymentStartResponse=await paymentStarted;
+  expect(paymentStartResponse.status(),await paymentStartResponse.text()).toBe(200);
   await expect(patientView.getByRole("img", {name:"Isolated test payment QR"})).toBeVisible();
   const paymentChrome=await patientView.context().newCDPSession(patientView);
   const paymentTree=await paymentChrome.send("Accessibility.getFullAXTree");
   expect(paymentTree.nodes.some(node=>node.role?.value==="image"&&node.name?.value==="Isolated test payment QR")).toBe(true);
   await paymentChrome.detach();
+  await patientView.evaluate(() => sessionStorage.clear());
+  await patientView.reload();
+  await expect(patientView.getByRole("img", {name:"Isolated test payment QR"})).toBeVisible();
   await patientView.context().setOffline(true);
   await expect(patientView.getByRole("button",{name:"Confirm simulated capture"})).toHaveCount(0);
   await patientView.context().setOffline(false);

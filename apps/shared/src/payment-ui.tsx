@@ -44,10 +44,31 @@ function ReceiptView({ receipt, intentId }: {receipt:Receipt;intentId:string}) {
       setTimeout(()=>URL.revokeObjectURL(url),1000);
     } catch {setStatus("Receipt unavailable. Refresh and try again.");}
   }
+  async function print() {
+    try {
+      const original=await paymentRequest<Receipt>("receipt",{intentId});
+      const frame=document.createElement("iframe");
+      frame.title="Printable payment receipt";
+      frame.setAttribute("aria-hidden","true");
+      frame.style.cssText="position:fixed;width:0;height:0;border:0";
+      document.body.append(frame);
+      const page=frame.contentDocument;
+      const view=frame.contentWindow;
+      if (!page || !view) {frame.remove();throw new Error("Print view unavailable");}
+      page.title="OCAIS payment receipt";
+      for (const line of receiptLines(original)) {
+        const row=page.createElement("p");
+        row.textContent=line;
+        page.body.append(row);
+      }
+      view.addEventListener("afterprint",()=>frame.remove(),{once:true});
+      try {view.print();} finally {setTimeout(()=>frame.remove(),60000);}
+    } catch {setStatus("Receipt unavailable. Refresh and try again.");}
+  }
   return <section className="stack" aria-label="Payment receipt">
     <h3>Payment receipt</h3>{receiptLines(receipt).map(line=><p key={line}>{line}</p>)}
     <button type="button" onClick={()=>void download()}>Download receipt PDF</button>
-    <button type="button" onClick={async()=>{try {await paymentRequest("receipt",{intentId});window.print();} catch {setStatus("Receipt unavailable.");}}}>Print receipt</button>
+    <button type="button" onClick={()=>void print()}>Print receipt</button>
     {status && <p role="status">{status}</p>}
   </section>;
 }
@@ -62,20 +83,30 @@ export function PaymentCheckout({ reservationId, visitId, cash=false, onConfirme
   const [busy,setBusy]=useState(false);
   const [received,setReceived]=useState(false);
   const guard=useRef(false);
-  const receiptKey="ocais-payment:"+ (reservationId ?? visitId);
-  const load=useCallback(async()=>{
-    const id=sessionStorage.getItem(receiptKey);
-    if (!id || !navigator.onLine) return;
-    try {setPayment(await paymentRequest<Payment>("status",{intentId:id}));setError("");} catch {setError("Payment status unavailable. Refresh to reconcile.");}
-  },[receiptKey]);
-  useEffect(()=>{void load();window.addEventListener("online",load);return()=>window.removeEventListener("online",load);},[load]);
+  const revision=useRef(0);
+  const load=useCallback(async(showError=false)=>{
+    if (!navigator.onLine || guard.current) return;
+    const current=++revision.current;
+    try {
+      const result=await paymentRequest<Payment>("status",{reservationId,visitId});
+      if (revision.current===current) {setPayment(result);setError("");}
+    } catch {
+      if (showError && revision.current===current) setError("Payment status unavailable. Refresh to reconcile.");
+    }
+  },[reservationId,visitId]);
+  useEffect(()=>{
+    const reconnect=()=>void load();
+    reconnect();
+    window.addEventListener("online",reconnect);
+    return()=>{revision.current++;window.removeEventListener("online",reconnect);};
+  },[load]);
   async function command(action:string,input:object={}) {
     if (guard.current || !navigator.onLine) {setError("Reconnect before continuing.");return;}
-    guard.current=true;setBusy(true);setError("");
+    guard.current=true;revision.current++;setBusy(true);setError("");
     try {
       const result=await paymentRequest<Payment>(action,input);
-      if (result.id) {setPayment(result);sessionStorage.setItem(receiptKey,result.id);}
-      else {setError("Payment needs reconciliation.");await load();}
+      if (result.id) setPayment(result);
+      else setError("Payment needs reconciliation.");
       if (result.state==="confirmed") onConfirmed?.();
     } catch {setError("Response unconfirmed. Recover the original payment before retrying.");}
     finally {guard.current=false;setBusy(false);}
@@ -95,7 +126,7 @@ export function PaymentCheckout({ reservationId, visitId, cash=false, onConfirme
     </div>}
     {payment&&<>
       <p role="status">{payment.state==="confirmed"?t("Payment verified","भुगतान सत्यापित","व्यवहार पडताळला"):payment.state}</p>
-      {payment.orderRef&&<p>{payment.orderRef}</p>}
+      {payment.orderRef&&<p className="break-all">{payment.orderRef}</p>}
       {payment.qr&&payment.state==="pending"&&<img src={payment.qr} alt="Isolated test payment QR" width={200} height={200}/>}
       {payment.method!=="cash"&&["pending","uncertain"].includes(payment.state)&&<div className="row">
         <button type="button" disabled={busy} onClick={()=>void command("simulate_capture",{intentId:payment.id})}>Confirm simulated capture</button>
@@ -105,7 +136,7 @@ export function PaymentCheckout({ reservationId, visitId, cash=false, onConfirme
         <label><input type="checkbox" checked={received} onChange={e=>setReceived(e.target.checked)}/> I received exactly INR 20 in this isolated test.</label>
         <button type="button" disabled={!received||busy} onClick={()=>void command("cash_confirm",{intentId:payment.id,cashReceived:true})}>Confirm test cash receipt</button>
       </>}
-      <button type="button" disabled={busy} onClick={()=>void load()}>Refresh payment status</button>
+      <button type="button" disabled={busy} onClick={()=>void load(true)}>Refresh payment status</button>
       {payment.receipt&&<ReceiptView receipt={payment.receipt} intentId={payment.id}/>}
       {reservationId&&payment.state==="confirmed"&&<button type="button" onClick={onConfirmed}>View confirmed visit</button>}
     </>}
@@ -133,7 +164,7 @@ export function FinancialReview() {
     <h2>Financial oversight</h2>
     <button type="button" onClick={async()=>{try{setData(await paymentRequest("read"));setError("");}catch{setError("Current financial delegation required.");}}}>Load financial reconciliation</button>
     {error&&<p role="alert">{error}</p>}
-    {data!=null&&<><pre className="whitespace-pre-wrap text-sm">{JSON.stringify(data,null,2)}</pre>
+    {data!=null&&<><pre className="whitespace-pre-wrap break-all text-sm">{JSON.stringify(data,null,2)}</pre>
       <form className="stack" onSubmit={async e=>{
         e.preventDefault();const fields=Object.fromEntries(new FormData(e.currentTarget));
         try {setData(await paymentRequest(String(fields.operation),{...fields,request:crypto.randomUUID()}));setError("");}
