@@ -610,13 +610,18 @@ test("signed branch review, private enrollment, setup and activation fences", as
   expect(nodes.some((node) => node.role?.value === "heading" && node.name?.value === profile.name)).toBe(true);
   await chrome.detach();
   await patientView.getByRole("link", { name: "Doctors", exact: true }).first().click();
-  const doctorResult = patientView.getByRole("heading", { name: "Synthetic Doctor" }).first();
+  const doctorResult = patientView.getByRole("article").filter({
+    has: patientView.getByRole("heading", { name: "Synthetic Doctor", exact: true }),
+  });
   await expect(doctorResult).toBeVisible();
-  await doctorResult.getByRole("link").click();
-  await expect(patientView.getByText("8 years of experience", { exact: false })).toBeVisible();
-  await patientView.getByRole("button", { name: "Save favourite" }).click();
-  await expect(patientView.getByRole("button", { name: "Remove favourite" })).toBeVisible();
-  await patientView.getByRole("link", { name: "Book a visit" }).click();
+  await doctorResult.getByRole("link", { name: "Synthetic Doctor" }).click();
+  await expect(patientView).toHaveURL(/#doctor\?id=/u);
+  const book = doctorResult.getByRole("link", { name: "Book a visit" });
+  await expect(book).toBeVisible();
+  await expect(doctorResult.getByText("8 years of experience", { exact: false })).toBeVisible();
+  await doctorResult.getByRole("button", { name: "Save favourite" }).click();
+  await expect(doctorResult.getByRole("button", { name: "Remove favourite" })).toBeVisible();
+  await book.click();
   await expect(patientView.getByRole("heading", { name: "Book a visit" })).toBeVisible();
   await patientView.context().setOffline(true);
   await expect(patientView.getByRole("button", { name: "Reserve capacity" })).toHaveCount(0);
