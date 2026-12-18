@@ -12,6 +12,7 @@ import {
 
 const admin = "http://127.0.0.1:4392";
 const hospital = "http://127.0.0.1:4391";
+const patient = "http://127.0.0.1:4390";
 const api = process.env.NEXT_PUBLIC_SUPABASE_URL!;
 const sql = (statement: string) => syntheticAuthSql(api, statement);
 const db = getServerClient();
@@ -63,7 +64,7 @@ test("signed branch review, private enrollment, setup and activation fences", as
   browser,
   page,
 }) => {
-  test.setTimeout(170000);
+  test.setTimeout(250000);
   const reviewer = await browser.newPage();
   const member = await browser.newPage();
   let branch = randomUUID();
@@ -568,6 +569,57 @@ test("signed branch review, private enrollment, setup and activation fences", as
   branch = original;
   version = originalVersion;
   await run(reviewer, "decide");
+  const patientView = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await patientView.goto(patient + "/login");
+  await patientView.getByRole("textbox", { name: "Mobile number", exact: true }).fill(
+    process.env.CI ? "+15550100125" : "+15550100123",
+  );
+  await patientView.getByRole("button", { name: "Send code" }).click();
+  await patientView.getByLabel("Six-digit code").fill(process.env.CI ? "451392" : "709214");
+  await patientView.getByRole("button", { name: "Verify code" }).click();
+  await patientView.getByLabel("Full name").fill("Synthetic directory patient");
+  await patientView.getByLabel("Age", { exact: true }).fill("34");
+  await patientView.getByLabel("Gender").selectOption("PREFER_NOT_TO_SAY");
+  await patientView.getByRole("checkbox", { name: "I have read the privacy notice." }).check();
+  await patientView.getByRole("button", { name: "Create profile" }).click();
+  await expect(patientView.getByRole("heading", { name: "Patient dashboard" })).toBeVisible();
+  await patientView.goto(patient + "/dashboard#find");
+  await expect(patientView.getByRole("link", { name: "Hospitals", exact: true }).first()).toHaveAttribute("aria-current", "page");
+  await expect(patientView.getByRole("heading", { name: profile.name, exact: true })).toBeVisible();
+  const chrome = await patientView.context().newCDPSession(patientView);
+  const { nodes } = await chrome.send("Accessibility.getFullAXTree");
+  expect(nodes.some((node) => node.role?.value === "heading" && node.name?.value === profile.name)).toBe(true);
+  await chrome.detach();
+  await patientView.getByRole("link", { name: "Doctors", exact: true }).first().click();
+  const doctorResult = patientView.getByRole("heading", { name: "Synthetic Doctor" }).first();
+  await expect(doctorResult).toBeVisible();
+  await doctorResult.getByRole("link").click();
+  await expect(patientView.getByText("8 years of experience", { exact: false })).toBeVisible();
+  await patientView.getByRole("button", { name: "Save favourite" }).click();
+  await expect(patientView.getByRole("button", { name: "Remove favourite" })).toBeVisible();
+  await patientView.goto(patient + "/dashboard#favourites");
+  await expect(patientView.getByRole("heading", { name: "Synthetic Doctor" })).toBeVisible();
+  await patientView.goto(patient + "/dashboard#card");
+  await patientView.getByRole("combobox", { name: "Hospitals", exact: true }).selectOption(branch);
+  await patientView.getByRole("button", { name: "Generate card" }).click();
+  await expect(patientView.getByRole("img", { name: "Digital Patient Card" })).toBeVisible();
+  await patientView.getByRole("button", { name: "Revoke card" }).click();
+  await expect(patientView.getByRole("img", { name: "Digital Patient Card" })).toHaveCount(0);
+  await patientView.goto(patient + "/dashboard#profile");
+  await expect(patientView.getByLabel("Gender")).toHaveValue("PREFER_NOT_TO_SAY");
+  await patientView.context().setOffline(true);
+  await expect(patientView.getByRole("status").filter({ hasText: "Offline." })).toBeVisible();
+  await patientView.context().setOffline(false);
+  await expect(patientView.getByRole("button", { name: "Save profile" })).toBeVisible();
+  await patientView.goto(patient + "/dashboard#family");
+  await patientView.getByText("Add family member", { exact: true }).click();
+  await patientView.getByLabel("Full name").fill("Synthetic family member");
+  await patientView.getByLabel("Age", { exact: true }).fill("29");
+  await patientView.getByLabel("Gender").selectOption("OTHER");
+  await patientView.getByLabel("Relationship").selectOption("SIBLING");
+  await patientView.getByRole("button", { name: "Save family member" }).click();
+  await expect(patientView.getByRole("heading", { name: "Synthetic family member" })).toBeVisible();
+  await expect(patientView.getByText("Booking permission unavailable")).toBeVisible();
   const doctorSession = await browser.newPage();
   await doctorSession.goto(hospital + "/login");
   await doctorSession.getByLabel("Setup branch ID").fill(branch);
@@ -620,6 +672,9 @@ test("signed branch review, private enrollment, setup and activation fences", as
   expect((await staffPost(proposer, decision, admin)).status()).toBe(403);
   expect((await staffPost(reviewer, decision, admin)).status()).toBe(200);
   expect((await staffPost(doctorSession, { action: "list" })).status()).toBe(403);
+  await patientView.goto(patient + "/dashboard#doctors");
+  await expect(patientView.getByRole("heading", { name: "Synthetic Doctor", exact: true })).toHaveCount(0);
+  await patientView.close();
   await doctorSession.close();
   await proposer.close();
   sql(`update ocais_private.privileged_delegations set revoked_at=now() where operator_mapping in

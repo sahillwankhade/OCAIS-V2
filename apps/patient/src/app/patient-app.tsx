@@ -11,6 +11,7 @@ import { Icon, type SymbolName } from "./icons";
 import { Specialties } from "./visit/directory";
 import { Visit } from "./visit";
 import { visitCopy } from "./visit/copy";
+import { PatientAuthority, useSignedPreferences } from "./patient-authority";
 import { RecordsPages, recordTitles } from "./records";
 import "./patient-app.css";
 import "./records/records.css";
@@ -186,6 +187,26 @@ function Profile({ preview }: { preview: boolean }) {
   const t = localize(locale);
   const c = common(locale);
   const r = recordTitles(locale);
+  const links = (
+    <Links
+        items={[
+          ["card", "card", r.card],
+          ["family", "family", r.family],
+          ["favourites", "heart", r.favourites],
+          ["payments", "receipt", r.payments],
+          ["notifications", "bell", r.notifications],
+          [
+            "preferences",
+            "settings",
+            copy(locale).settings,
+            copy(locale).senior + " · " + copy(locale).low,
+          ],
+          ["security", "shield", securityTitle(locale)],
+          ["support", "help", c.support],
+        ]}
+      />
+  );
+  if (!preview) return <PatientAuthority page="profile" search="" links={links} />;
   return (
     <div className="profile-view">
       <h1>{c.profile}</h1>
@@ -206,23 +227,7 @@ function Profile({ preview }: { preview: boolean }) {
           </p>
         </div>
       </div>
-      <Links
-        items={[
-          ["card", "card", r.card],
-          ["family", "family", r.family],
-          ["favourites", "heart", r.favourites],
-          ["payments", "receipt", r.payments],
-          ["notifications", "bell", r.notifications],
-          [
-            "preferences",
-            "settings",
-            copy(locale).settings,
-            copy(locale).senior + " · " + copy(locale).low,
-          ],
-          ["security", "shield", securityTitle(locale)],
-          ["support", "help", c.support],
-        ]}
-      />
+      {links}
     </div>
   );
 }
@@ -265,6 +270,7 @@ function Screen({
         {back}
         <h1>{copy(locale).settings}</h1>
         <PreferenceControls />
+        {!preview && <PatientAuthority page="preferences" search="" />}
       </div>
     );
   if (page === "security")
@@ -295,6 +301,8 @@ function Screen({
       </div>
     );
   if (page === "link-walk-in") return <WalkInLink locale={locale} />;
+  if (!preview && ["find", "all", "doctors", "hospitals", "doctor", "hospital", "family", "favourites", "card"].includes(page))
+    return <PatientAuthority key={page} page={page} search={search} />;
   if (!preview && page !== "support") {
     const { doctors, hospitals } = visitCopy(locale);
     const titles = { ...r, find: c.find, live: c.live, doctors, hospitals };
@@ -327,6 +335,7 @@ function Screen({
 }
 
 export function PatientApp({ preview }: { preview: boolean }) {
+  useSignedPreferences(!preview);
   const {
     prefs: { locale, scale, senior, low },
     offline,

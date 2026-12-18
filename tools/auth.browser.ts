@@ -228,6 +228,7 @@ test('registers a patient using SMS, refreshes once across requests and clears t
   await page.getByLabel('Full name').fill('Synthetic portal patient');
   await page.getByLabel('Age', { exact: true }).fill('28');
   await page.getByLabel('Gender').selectOption('OTHER');
+  await page.getByRole('checkbox', { name: 'I have read the privacy notice.' }).check();
   await page.getByRole('button', { name: 'Create profile' }).click();
   await expect(page.getByRole('heading', { name: 'Patient dashboard' })).toBeVisible();
   await expect(page.locator('.demo-label, .specialties, .today-visit')).toHaveCount(0);
@@ -334,6 +335,7 @@ test('fences patient refresh leases and revokes failed provider refresh without 
       await page.getByLabel('Full name').fill('Synthetic portal patient');
       await page.getByLabel('Age', { exact: true }).fill('28');
       await page.getByLabel('Gender').selectOption('OTHER');
+      await page.getByRole('checkbox', { name: 'I have read the privacy notice.' }).check();
       await page.getByRole('button', { name: 'Create profile' }).click();
     }
     await expect(page.getByRole('heading', { name: 'Patient dashboard' })).toBeVisible();
@@ -382,6 +384,7 @@ test('denies automatic claims of a historical patient record with the same canon
   await page.getByLabel('Full name').fill('Synthetic unlinked applicant');
   await page.getByLabel('Age', { exact: true }).fill('28');
   await page.getByLabel('Gender').selectOption('OTHER');
+  await page.getByRole('checkbox', { name: 'I have read the privacy notice.' }).check();
   await page.getByRole('button', { name: 'Create profile' }).click();
   await expect(page.locator('p[role=alert]')).toContainText('existing record');
   const { data } = await database.from('patients').select('user_id').eq('phone', ' +1 555-010-0124 ').single();

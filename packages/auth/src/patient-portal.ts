@@ -8,7 +8,7 @@ import { hashToken, issueOpaqueToken } from './sessions';
 import { openEnvelope, sealEnvelope } from './token-storage';
 import { decryptTotp, verifyTotp } from './totp';
 
-interface ProfileInput { name: string; age: number; gender: 'MALE' | 'FEMALE' | 'OTHER'; }
+interface ProfileInput { name: string; age: number; gender: 'MALE' | 'FEMALE' | 'OTHER' | 'PREFER_NOT_TO_SAY'; acknowledged: boolean; }
 
 export function createPatientPortal(options: PortalSessionOptions, store: ReturnType<typeof createPortalSessionStore>, rateKey: RateLimitKeys) {
   const { service, createAuthClient, issuer, keyId, keys, totpKeys = {} } = options;
@@ -51,13 +51,18 @@ export function createPatientPortal(options: PortalSessionOptions, store: Return
       if (data !== true) return null;
     }
     const session = issueOpaqueToken();
-    const result = await service.rpc('complete_patient_onboarding', {
+    const binding = {
       p_pending_hash: state.hash,
       p_session_hash: session.hash,
       p_encrypted_state: store.pack(state, 'patient', session.hash),
       p_access_expires: new Date(proof.expiresAt).toISOString(),
-      ...(profile && { p_full_name: profile.name, p_age: profile.age, p_gender: profile.gender }),
-    });
+    };
+    const result = profile
+      ? await service.rpc('phase7d_complete_registration', {
+          ...binding, p_full_name: profile.name, p_age: profile.age,
+          p_gender_response: profile.gender, p_acknowledged: profile.acknowledged,
+        })
+      : await service.rpc('complete_patient_onboarding', binding);
     if (result.error || typeof result.data !== 'string' || !Number.isFinite(Date.parse(result.data))) return null;
     return { next: 'dashboard' as const, token: session.value, expires: new Date(result.data) };
   }

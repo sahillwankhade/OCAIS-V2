@@ -794,6 +794,15 @@ isOneToOne: false
 "phase7c_schedule_command":
 { Args: { "p_actor": string,"p_input": Json }; Returns: Json
                            },
+"phase7d_complete_registration":
+{ Args: { "p_access_expires": string,"p_acknowledged": boolean,"p_age": number,"p_encrypted_state": string,"p_full_name": string,"p_gender_response": string,"p_pending_hash": string,"p_session_hash": string }; Returns: string
+                           },
+"phase7d_patient":
+{ Args: { "p_actor": string,"p_input": Json }; Returns: Json
+                           },
+"phase7d_resolve_card":
+{ Args: { "p_actor": string,"p_digest": string }; Returns: Json
+                           },
 "prepare_operator_enrollment":
 { Args: { "p_challenge_hash": string,"p_encrypted_factor": string,"p_factor_id": string,"p_invitation_hash": string,"p_portal": string }; Returns: boolean
                            },

@@ -326,3 +326,25 @@
     position: static;
   }
 }
+
+.patient-authority-form {
+  max-width: 36rem;
+}
+.patient-authority-form label {
+  display: block;
+  margin-block: 0.35rem;
+}
+.patient-authority-form label > input:not([type="checkbox"]),
+.patient-authority-form label > select {
+  display: block;
+  inline-size: 100%;
+  min-block-size: 2.5rem;
+}
+.patient-authority-form summary {
+  cursor: pointer;
+  padding-block: 0.4rem;
+}
+.patient-code {
+  overflow-wrap: anywhere;
+  user-select: all;
+}

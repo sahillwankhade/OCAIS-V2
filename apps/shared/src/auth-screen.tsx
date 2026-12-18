@@ -166,7 +166,7 @@ export function AuthScreen({ portal, expired, patientBrand, patientIntent }: {
       invitation: recoveryProof, code: form.get('code') });
     if (step === 'recovery-mfa') void submit({ action: 'recovery-confirm', reference: recoveryReference,
       enrollment: recoveryProof, code: form.get('code') });
-    if (step === 'profile') void submit({ action: 'register', name: form.get('name'), age: Number(form.get('age')), gender: form.get('gender') });
+    if (step === 'profile') void submit({ action: 'register', name: form.get('name'), age: Number(form.get('age')), gender: form.get('gender'), acknowledged: form.has('privacy') });
     if (step === 'begin') void submit({ action: 'begin', account: form.get('account'), credential: form.get('credential'),
       role: form.get('role'), hospital: setupId || form.get('hospital'), invitation: form.get('invitation') });
   }
@@ -280,12 +280,16 @@ export function AuthScreen({ portal, expired, patientBrand, patientIntent }: {
           {step === 'profile' && <>
             <label className={label}>{t('Full name')}<input className={field} name="name" disabled={pending} autoComplete="name" minLength={2} maxLength={100} required /></label>
             <label className={label}>{t('Age')}<input className={field} name="age" disabled={pending} inputMode="numeric" type="number" min={0} max={125} step={1} required /></label>
-            <label className={label}>{t('Gender')}<select className={field} name="gender" disabled={pending} defaultValue="" aria-describedby="gender-note" required>
+            <label className={label}>{t('Gender')}<select className={field} name="gender" disabled={pending} defaultValue="" required>
               <option value="" disabled>{t('Select an option')}</option><option value="FEMALE">{t('Female')}</option><option value="MALE">{t('Male')}</option><option value="OTHER">{t('Other')}</option>
-              <option disabled>{t('Prefer not to say')}</option>
+              <option value="PREFER_NOT_TO_SAY">{t('Prefer not to say')}</option>
             </select></label>
             <small id="gender-note">{t('“Prefer not to say” is not available yet. You can ask for help at the hospital.')}</small>
             <p>{t('OCAIS uses these details and your verified mobile number to create your profile.')} <a href="/#privacy" target="_blank" rel="noopener">{t('Privacy')}</a></p>
+            <label className={label}><span>
+              {language === 'hi' ? '\u092e\u0948\u0902\u0928\u0947 \u0917\u094b\u092a\u0928\u0940\u092f\u0924\u093e \u0938\u0942\u091a\u0928\u093e \u092a\u0922\u093c \u0932\u0940 \u0939\u0948\u0964' :
+                language === 'mr' ? '\u092e\u0940 \u0917\u094b\u092a\u0928\u0940\u092f\u0924\u093e \u0938\u0942\u091a\u0928\u093e \u0935\u093e\u091a\u0932\u0940 \u0906\u0939\u0947.' : 'I have read the privacy notice.'}
+            </span><input type="checkbox" name="privacy" required disabled={pending} /></label>
           </>}
           <button className={primary} type="submit" disabled={pending || (patient && !ready) || (portal === 'hospital' && step === 'begin' && !setupId && !hospitals?.length)}>
             {t(pending ? 'Please wait…' : step === 'phone' || step === 'recovery' ? 'Send code' : step === 'profile' ? 'Create profile'

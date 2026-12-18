@@ -51,6 +51,37 @@ export async function loadPortalSession(portal: HumanPortal, header: string) {
   }
 }
 
+export async function phase7dRequest(request: Request, portal: 'patient' | 'hospital') {
+  try {
+    const { store, origin, transport, db } = runtime(portal);
+    const input = await readAuthRequest(request, origin, 24000);
+    if (!input || typeof input.action !== 'string') return response({ error: 'Invalid request' }, 400);
+    const token = readSessionToken(request.headers.get('cookie') ?? '', portal, transport);
+    const actor = hashToken(token);
+    const current = token && await store.get(token, portal);
+    if (!actor || !current) return response({ error: 'Sign in again' }, 401);
+    if (current === 'refreshing') return response({ error: 'Retry shortly' }, 503);
+
+    const { secret, ...command } = input;
+    const raw = typeof secret === 'string' ? secret.trim().replace(/^ocais-card:/u, '') : '';
+    const digest = /^[a-f0-9]{64}$/u.test(raw) ? createHash('sha256').update(raw).digest('hex') : null;
+    if (portal === 'hospital') {
+      if (command.action !== 'resolve' || !digest) return response({ error: 'Invalid request' }, 400);
+      const result = await db.rpc('phase7d_resolve_card', { p_actor: actor, p_digest: digest });
+      return result.error || !result.data ? response({ error: 'Card unavailable' }, 403) : response(result.data);
+    }
+    const result = await db.rpc('phase7d_patient', { p_actor: actor, p_input: { ...command, digest } });
+    if (result.error || !result.data) return response({ error: 'Could not complete this request' }, 409);
+    if (command.action === 'card_issue' && digest) {
+      const qr = await QRCode.toDataURL('ocais-card:' + raw, { width: 240, margin: 4 });
+      return response({ ...result.data, qr });
+    }
+    return response(result.data);
+  } catch {
+    return response({ error: 'Service unavailable' }, 503);
+  }
+}
+
 export function staffContextVersion(nativeId: string) {
   return createHash('sha256').update('hospital-live:' + nativeId).digest('hex');
 }
@@ -371,8 +402,9 @@ export async function portalAuthPost(request: Request, portal: HumanPortal) {
       if (input.action === 'register' && typeof input.name === 'string' && input.name.trim().length >= 2 &&
           input.name.trim().length <= 100 && !/[\p{Cc}\p{Cs}]/u.test(input.name) &&
           typeof input.age === 'number' && Number.isInteger(input.age) && input.age >= 0 && input.age <= 125 &&
-          (input.gender === 'MALE' || input.gender === 'FEMALE' || input.gender === 'OTHER')) {
-        const result = await patient.complete(token, { name: input.name, age: input.age, gender: input.gender });
+          input.acknowledged === true &&
+          (input.gender === 'MALE' || input.gender === 'FEMALE' || input.gender === 'OTHER' || input.gender === 'PREFER_NOT_TO_SAY')) {
+        const result = await patient.complete(token, { name: input.name, age: input.age, gender: input.gender, acknowledged: true });
         if (result?.next === 'dashboard') return signedIn(result);
         return response({ error: 'We could not create this profile. Contact the hospital if you have an existing record.' }, 409);
       }

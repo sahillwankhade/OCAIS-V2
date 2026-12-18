@@ -1,6 +1,6 @@
 # Phase 7 migration inventory and planning order
 
-Preserve migrations 1–34 byte for byte. The planning groups below describe dependencies. The inventory records the applied local migration order. Hosted chain alignment remains a separate B06 decision.
+Preserve migrations 1–38 byte for byte. The planning groups below describe dependencies. The inventory records the applied local migration order. Hosted chain alignment remains a separate B06 decision.
 
 | Local ordinal | Migration | Scope |
 | --- | --- | --- |
@@ -12,6 +12,7 @@ Preserve migrations 1–34 byte for byte. The planning groups below describe depen
 | 36 | 20261217142306_authoritative_schedules.sql | Effective periods, assignments, policies and schedule conflicts |
 | 37 | 20261217142308_attendance_and_leave.sql | Physical attendance, leave and independent corrections |
 | 38 | 20261217142310_availability_and_readiness.sql | Availability and revision-bound activation readiness |
+| 39 | 20261218035030_patient_family_and_verified_discovery.sql | Signed patient records and purposes, verified discovery, favourites and revocable cards |
 
 ## Planning groups
 
