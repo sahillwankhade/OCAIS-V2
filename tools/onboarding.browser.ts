@@ -722,8 +722,6 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await expect(patientView.getByText("Request submitted. Visit reception for verification.", { exact: true })).toBeVisible();
   await desk.goto(hospital + "/dashboard#activity");
   await expect(desk.getByRole("article").filter({ hasText: "Token 002" }).getByText("Waiting for verification")).toBeVisible();
-  await desk.close();
-
   await patientView.goto(patient + "/dashboard#favourites");
   await expect(patientView.getByRole("heading", { name: "Synthetic Doctor" })).toBeVisible();
   await patientView.goto(patient + "/dashboard#card");
@@ -767,6 +765,88 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await expect(
     doctorSession.getByRole("cell", { name: "Synthetic doctor duty", exact: true }),
   ).toBeVisible();
+  await test.step("Phase 7G shares consultation handover and reconciles an interrupted signed command", async () => {
+    const doctorId = doctorRole.doctorId;
+    await desk.goto(hospital + "/dashboard#booking");
+    await desk.getByText("Patient lookup or registration", { exact: true }).click();
+    await desk.getByLabel("Full name", { exact: true }).fill("Synthetic Consultation Successor");
+    await desk.getByLabel("Age", { exact: true }).fill("42");
+    await desk.getByLabel("Patient consents to desk registration").check();
+    await desk.getByRole("button", { name: "Register desk patient" }).click();
+    await expect(desk.getByText("Desk patient registered", { exact: true })).toBeVisible();
+    await deskDoctor.selectOption({ label: "Synthetic Doctor" });
+    await desk.getByLabel("Patient is physically present").check();
+    await desk.getByRole("button", { name: "Confirm desk booking" }).click();
+    await expect(desk.getByRole("status").filter({ hasText: "Visit confirmed · Token 003" })).toBeVisible();
+
+    await desk.goto(hospital + "/dashboard#queue");
+    const first = desk.getByRole("article", { name: "Token 002" });
+    const second = desk.getByRole("article", { name: "Token 003" });
+    const verifyEntry = async (visit: ReturnType<Page["getByRole"]>, token: string) => {
+      await visit.getByRole("button", { name: "Confirm entry", exact: true }).click();
+      await visit.getByRole("checkbox", { name: /verified the patient and saw them enter/u }).check();
+      await visit.getByRole("button", { name: "Confirm entry for token " + token }).click();
+    };
+    await verifyEntry(first, "002");
+    await expect(first.getByRole("heading", { name: "Token 002 · consulting" })).toBeVisible();
+    await second.getByRole("button", { name: "Call patient" }).click();
+    await expect(second.getByRole("heading", { name: "Token 003 · called" })).toBeVisible();
+    await expect(first.getByRole("heading", { name: "Token 002 · consulting" })).toBeVisible();
+    await expect(second.getByText(/Arrival recorded/u)).toHaveCount(0);
+
+    await doctorSession.goto(hospital + "/dashboard#assigned");
+    const current = doctorSession.getByRole("article", { name: "Token 002" });
+    const next = doctorSession.getByRole("article", { name: "Token 003" });
+    await expect(current.getByRole("heading", { name: "Token 002 · consulting" })).toBeVisible();
+    const cdp = await doctorSession.context().newCDPSession(doctorSession);
+    const { nodes } = await cdp.send("Accessibility.getFullAXTree");
+    expect(nodes.some((node) => node.role?.value === "button" && node.name?.value === "Confirm entry")).toBe(true);
+    await cdp.detach();
+
+    await doctorSession.route("**/api/consultation", async (route) => {
+      const command = route.request().postDataJSON();
+      if (command.action === "entry") {
+        const response = await route.fetch();
+        expect(response.ok()).toBe(true);
+        await route.abort();
+      } else if (command.action === "reconcile") await route.abort();
+      else await route.continue();
+    });
+    await verifyEntry(next, "003");
+    await expect(doctorSession.getByRole("status").filter({ hasText: "The previous action is still unconfirmed." })).toBeVisible();
+    await doctorSession.unroute("**/api/consultation");
+    await doctorSession.reload();
+    await expect(doctorSession.getByRole("status").filter({ hasText: "Consultation started." })).toBeVisible();
+    await expect(current.getByRole("heading", { name: "Token 002 · completed" })).toBeVisible();
+    await expect(next.getByRole("heading", { name: "Token 003 · consulting" })).toBeVisible();
+    await expect(next.getByText(/Arrival recorded/u)).toBeVisible();
+
+    await doctorSession.context().setOffline(true);
+    await expect(doctorSession.getByRole("button", { name: "Finish consultation" })).toHaveCount(0);
+    await doctorSession.context().setOffline(false);
+    await next.getByRole("button", { name: "Finish consultation" }).click();
+    await expect(next.getByText("Documentation pending", { exact: true })).toBeVisible();
+    await next.getByRole("button", { name: "Consultation note" }).click();
+    await next.getByLabel("Short consultation note").fill("Synthetic confidential consultation note");
+    await next.getByRole("button", { name: "Finalize note" }).click();
+    await expect(next.getByText("Documented", { exact: true })).toBeVisible();
+
+    await desk.getByRole("button", { name: "Refresh queue" }).click();
+    await expect(second.getByText("Documented", { exact: true })).toBeVisible();
+    await expect(second.getByRole("button", { name: "Consultation note" })).toHaveCount(0);
+    await expect(second.getByText("Synthetic confidential consultation note")).toHaveCount(0);
+    const refreshed = await desk.request.post(hospital + "/api/consultation", {
+      headers: { Origin: hospital, "X-OCAIS-Request": "1" }, data: { action: "read", doctorId },
+    });
+    expect(refreshed.ok()).toBe(true);
+    const { rows } = await refreshed.json();
+    const denied = await desk.request.post(hospital + "/api/consultation", {
+      headers: { Origin: hospital, "X-OCAIS-Request": "1" },
+      data: { action: "note_read", doctorId, visitId: rows.find((row: { token: number }) => row.token === 3).id },
+    });
+    expect(denied.status()).toBe(409);
+  });
+  await desk.close();
   expect((await post(member, { action: "status" }, hospital)).ok()).toBe(false);
   await run(page, "save", {
     profile: { ...profile, name: "Revised synthetic branch" },

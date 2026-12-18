@@ -82,6 +82,27 @@ export async function phase7dRequest(request: Request, portal: 'patient' | 'hosp
   }
 }
 
+export async function phase7gRequest(request: Request) {
+  try {
+    const { store, origin, transport, db } = runtime('hospital');
+    const input = await readAuthRequest(request, origin, 12000);
+    if (!input || typeof input.action !== 'string') return response({ error: 'Invalid request' }, 400);
+    const token = readSessionToken(request.headers.get('cookie') ?? '', 'hospital', transport);
+    const actor = hashToken(token);
+    const current = token && await store.get(token, 'hospital');
+    if (!actor || !current) return response({ error: 'Sign in again' }, 401);
+    if (current === 'refreshing') return response({ error: 'Retry shortly' }, 503);
+    const { data, error } = await db.rpc('phase7g_queue', { p_actor: actor, p_input: input });
+    if (error) return response({ error: 'Confirmation unavailable' }, 503);
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return response({ error: 'Action unavailable. Refresh the queue and review your access.' }, 409);
+    }
+    return response(data);
+  } catch {
+    return response({ error: 'Confirmation unavailable' }, 503);
+  }
+}
+
 export async function phase7fRequest(request: Request, portal: 'patient' | 'hospital') {
   try {
     const { store, origin, transport, db } = runtime(portal);

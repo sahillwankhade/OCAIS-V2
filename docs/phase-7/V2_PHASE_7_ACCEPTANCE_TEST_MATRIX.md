@@ -18,6 +18,14 @@ All rows are **not-tested** for the proposed business implementation. Phase 6 ev
 | L · B–K | Five portals, lost response, conflicting edits, stream gaps, session expiry, revoked lease, duplicate worker delivery | Fresh snapshots converge, one committed result, stale writes denied. Measure two-second target and ten-second fallback |
 | M · L | Laptop restart, different networks, simultaneous devices, connection loss at entry and payment, restore, unavailable camera/voice | Persistent records, manual alternatives, no offline token, no wrongful cancellation. Demonstrate audited recovery |
 
+## Open acceptance items
+
+| Item | Status | Evidence required |
+| --- | --- | --- |
+| Windows signed Scan arrival | Local timeout retained from Phase 7F. The signed journey completed in accepted CI. | Reproduce the local station confirmation with client, route and database timing. |
+| Physical camera and printer | Pending hardware acceptance. | Perform camera and manual fallback checks on an approved station, then verify 58 mm and 80 mm printer output. |
+| Supervisory Phase 7G review | Pending. | Review signed consultation, queue and note evidence before authorizing Phase 7H. |
+
 ## 7M environment and later gates
 
 Run five test builds against persistent local Supabase/Docker volumes on an existing laptop. Use isolated synthetic fixtures, test OTP and deterministic payment and notification simulators, including timeout, reorder and callback replay. Verify production rejects test flags. Use a free private authenticated HTTPS tunnel or private port forwarding for approved app origins only. Test LAN and different networks. Keep database, admin, service credentials and loopback previews private. Target zero additional spend. Stop at free limits and record blocked cases. Demonstrate encrypted backup, shutdown persistence, isolated reset and restoration before destructive fixture changes.

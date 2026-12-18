@@ -815,6 +815,9 @@ isOneToOne: false
 "phase7f_patient":
 { Args: { "p_actor": string,"p_input": Json }; Returns: Json
                            },
+"phase7g_queue":
+{ Args: { "p_actor": string,"p_input": Json }; Returns: Json
+                           },
 "prepare_operator_enrollment":
 { Args: { "p_challenge_hash": string,"p_encrypted_factor": string,"p_factor_id": string,"p_invitation_hash": string,"p_portal": string }; Returns: boolean
                            },

@@ -20,6 +20,7 @@ export default function Dashboard() {
             key={hospitalId + role}
             role={role}
             hospital={hospitalName}
+            hospitalId={hospitalId}
             controls={switcher}
             authority
           />

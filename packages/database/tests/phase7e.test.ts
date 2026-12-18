@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { beforeAll, expect, it } from "vitest";
-import { fixtureLiteral as q, syntheticAuthSql } from "../../../tools/synthetic-platform";
+import { fixtureLiteral as q, syntheticAuthSql, syntheticPlatformOperator } from "../../../tools/synthetic-platform";
 
 const api = "http://127.0.0.1:54321";
 const sql = (value: string) => syntheticAuthSql(api, value);
@@ -16,7 +16,7 @@ const fixture = randomBytes(32).toString("hex");
 
 type Actor = { id: string; token: string; subject: string };
 type Result = { state: string; id: string; token?: number; appointmentId?: string };
-type Clinic = { hospitalId: string; doctorId: string; assignment: string; day: string; staff: Actor; doctorStaff: string };
+type Clinic = { hospitalId: string; doctorId: string; assignment: string; day: string; staff: Actor; doctorStaff: string; doctorSubject: string; doctorNative: string };
 let owner: Actor;
 let other: Actor;
 let beneficiary: Actor;
@@ -53,7 +53,7 @@ async function patient(): Promise<Actor> {
 async function clinic({ cap = 30, oldToken = 0, spent = 0, walkin = 0, collision = false } = {}): Promise<Clinic> {
   const hospitalId = randomUUID(), doctorId = randomUUID(), assignment = randomUUID(), doctorStaff = randomUUID();
   const membership = randomUUID(), grant = randomUUID(), identityAudit = randomUUID(), memberAudit = randomUUID(), grantAudit = randomUUID();
-  const [{ subject: doctorSubject }, receptionist] = await Promise.all([
+  const [{ subject: doctorSubject, native: doctorNative }, receptionist] = await Promise.all([
     principal(doctorStaff, true),
     (async () => {
       const id = randomUUID();
@@ -104,7 +104,7 @@ async function clinic({ cap = 30, oldToken = 0, spent = 0, walkin = 0, collision
     insert into ocais_private.branch_revisions(branch,revision,profile,author)
       values(${q(hospitalId)},1,'{"name":"Synthetic clinic","address":"Fixture","city":"Pune","state":"MH","pin":"411001"}',gen_random_uuid());
   `);
-  return { hospitalId, doctorId, assignment, day, staff: receptionist, doctorStaff };
+  return { hospitalId, doctorId, assignment, day, staff: receptionist, doctorStaff, doctorSubject, doctorNative };
 }
 
 async function call(actor: Actor, action: string, attrs: object = {}) {
@@ -464,4 +464,216 @@ it("Phase 7F leaves an expired online attempt blocked until authoritative test n
   expect(await deskBook(c,subject!.id)).toMatchObject({ state:"duplicate" });
   expect(await reception(c.staff,"test_no_debit",attempt)).toMatchObject({ state:"no_debit" });
   expect(await deskBook(c,subject!.id)).toMatchObject({ state:"confirmed",token:1 });
+}, 30000);
+
+function queueScope(actor: Actor) {
+  sql(`insert into ocais_private.staff_context_families(id,token_hash)
+      select auth_session_id,token_hash from public.app_sessions where token_hash=${q(actor.token)};
+    insert into ocais_private.staff_session_contexts(native_id,family_id,grant_id,scope_versions)
+      select s.auth_session_id,s.auth_session_id,g.id,array[i.scope_version,m.scope_version,g.scope_version]
+      from public.app_sessions s join public.staff_identities i on i.staff_id=s.staff_id
+      join public.staff_memberships m on m.staff_id=i.staff_id
+      join public.staff_role_grants g on g.membership_id=m.id
+      where s.token_hash=${q(actor.token)}`);
+  return actor;
+}
+
+function queueDesk(c: Clinic, actor = c.staff, role = "receptionist", approver = actor.id) {
+  const membership = randomUUID(), grant = randomUUID(), audit = randomUUID();
+  sql(`insert into public.audit_logs(id,hospital_id,user_id,role,action,entity_type,entity_id)
+    values(${q(audit)},${q(c.hospitalId)},${q(actor.id)},'admin','staff_identity_verified','authentication',${q(actor.id)}),
+      (${q(membership)},${q(c.hospitalId)},${q(actor.id)},'admin','staff_membership_approved','authentication',${q(membership)}),
+      (${q(grant)},${q(c.hospitalId)},${q(approver)},'superadmin','staff_role_approved','authentication',${q(grant)});
+    insert into public.staff_identities(staff_id,verified_audit_id) values(${q(actor.id)},${q(audit)});
+    insert into public.staff_memberships(id,staff_id,hospital_id,employee_id,approval_audit_id)
+      values(${q(membership)},${q(actor.id)},${q(c.hospitalId)},${q(actor.id)},${q(membership)});
+    insert into public.staff_role_grants(id,membership_id,hospital_id,role,approval_audit_id)
+      values(${q(grant)},${q(membership)},${q(c.hospitalId)},${q(role)},${q(grant)})`);
+  return queueScope(actor);
+}
+
+function queueDoctor(c: Clinic) {
+  const token = randomBytes(32).toString("hex");
+  sql(`insert into public.app_sessions(token_hash,identity,expires_at,staff_id,staff_version,auth_session_id,assurance,portal)
+      select ${q(token)},'{}',now()+interval '1 hour',id,credential_version,${q(c.doctorNative)},'mfa','hospital'
+      from public.staff_accounts where id=${q(c.doctorStaff)}`);
+  return queueScope({ id: c.doctorStaff, token, subject: c.doctorSubject });
+}
+
+async function consultation(actor: Actor, c: Clinic, action: string, input: object = {}) {
+  const { data, error } = await db.rpc("phase7g_queue", {
+    p_actor: actor.token, p_input: { action, doctorId: c.doctorId, request: randomUUID(), ...input },
+  });
+  expect(error).toBeNull();
+  return data as (Result & { next?: string; current?: string; revision?: number }) | null;
+}
+
+it("Phase 7G reads the full queue and serializes verified entry, replay and finish", async () => {
+  const c = await clinic();
+  const first = await deskBook(c, (await registerDesk(c, "Synthetic first visit"))!.id);
+  const second = await deskBook(c, (await registerDesk(c, "Synthetic second visit"))!.id);
+  const firstId = first!.appointmentId!, secondId = second!.appointmentId!;
+  queueDesk(c);
+  const doctor = queueDoctor(c);
+  const queue = await consultation(c.staff, c, "read");
+  expect(queue).toMatchObject({ current: null, next: firstId, revision: 0 });
+  expect(await consultation(c.staff, c, "entry", {
+    expectedCurrent: null, revision: 0, visitId: secondId, verified: true,
+  })).toBeNull();
+  const entry = { expectedCurrent: null, revision: 0, visitId: firstId, verified: true, request: randomUUID() };
+  const doctorEntry = { ...entry, request: randomUUID() };
+  const [result, duplicate] = await Promise.all([
+    consultation(c.staff, c, "entry", entry),
+    consultation(doctor, c, "entry", doctorEntry),
+  ]);
+  expect([result, duplicate].filter(Boolean)).toHaveLength(1);
+  const winner = result ? c.staff : doctor;
+  const success = result ?? duplicate;
+  expect(success).toMatchObject({ state: "consulting", id: firstId, revision: 1 });
+  expect(await consultation(winner, c, "entry", result ? entry : doctorEntry)).toEqual(success);
+  expect(await consultation(c.staff, c, "read")).toMatchObject({ current: firstId, next: secondId, revision: 1 });
+  const finish = { expectedCurrent: firstId, revision: 1, request: randomUUID() };
+  expect(await consultation(c.staff, c, "finish", finish)).toMatchObject({ state: "completed", id: firstId });
+  expect(await consultation(c.staff, c, "read")).toMatchObject({ current: null, next: secondId });
+}, 30000);
+
+it("Phase 7G hands over after a call, preserves paid and regular visits, and restricts corrections", async () => {
+  const c = await clinic(), foreign = await clinic();
+  const regular = await deskBook(c, (await registerDesk(c, "Synthetic desk arrival"))!.id);
+  const customer = await patient();
+  const claim = await reserve(customer, c);
+  await evidence(customer, claim!.id);
+  const paid = await call(customer, "confirm", { id: claim!.id, fixtureKey: fixture });
+  const first = regular!.appointmentId!, second = paid!.appointmentId!;
+  queueDesk(c);
+  const doctor = queueDoctor(c), outsider = queueDesk(foreign);
+  const approver = randomUUID();
+  await syntheticPlatformOperator(db, api, approver, "synthetic-queue-fixture");
+  const admin = queueDesk(c, await additionalDesk(c, "admin"), "admin", approver);
+  const integrity = () => sql(`select md5(jsonb_agg(jsonb_build_array(a.id,a.patient_id,a.desk_subject_id,a.token_number,
+    a.booking_reservation_id,a.amount_paid,a.payment_status,r.amount_paise,r.state) order by a.id)::text)
+    from public.appointments a join ocais_private.booking_reservations r on r.id=a.booking_reservation_id
+    where a.id in (${q(first)},${q(second)})`);
+  const before = integrity();
+  const start = { revision: 0, expectedCurrent: null, visitId: first, verified: true };
+  expect(await consultation(outsider, c, "entry", start)).toBeNull();
+  expect(await consultation(admin, c, "entry", start)).toBeNull();
+  expect(await consultation(doctor, c, "entry", start)).toMatchObject({ state: "consulting" });
+
+  const next = { revision: 1, expectedCurrent: first, visitId: second };
+  expect(await consultation(c.staff, c, "arrival", { ...next, verified: true })).toMatchObject({ state: "arrived" });
+  expect(await consultation(c.staff, c, "call", next)).toMatchObject({ state: "called" });
+  expect(await consultation(c.staff, c, "read")).toMatchObject({ current: first, next: second, revision: 2 });
+  const handover = { ...next, revision: 2, verified: true, request: randomUUID() };
+  const accepted = await consultation(c.staff, c, "entry", handover);
+  expect(accepted).toMatchObject({ state: "consulting", id: second, revision: 3 });
+  expect(await consultation(c.staff, c, "reconcile", { request: handover.request })).toEqual(accepted);
+  expect(await consultation(doctor, c, "reconcile", { request: handover.request })).toEqual({ state: "unconfirmed" });
+  expect(await consultation(c.staff, c, "entry", { ...handover, visitId: first })).toBeNull();
+  expect(await consultation(c.staff, c, "read")).toMatchObject({ current: second, next: null, rows: [
+    { id: first, state: "completed", note_status: "pending" }, { id: second, state: "consulting", note_status: "pending" },
+  ] });
+  expect(await consultation(c.staff, c, "note_save", { visitId: first, noteRevision: 0, body: "Denied note" })).toBeNull();
+  expect(await consultation(doctor, c, "note_save", { visitId: first, noteRevision: 0, body: "Synthetic short note" }))
+    .toMatchObject({ state: "documented", noteRevision: 1 });
+  expect(await consultation(doctor, c, "note_save", { visitId: first, noteRevision: 1, body: "No reason" })).toBeNull();
+  expect(await consultation(doctor, c, "note_save", {
+    visitId: first, noteRevision: 1, body: "Corrected synthetic note", reason: "Corrected spelling",
+  })).toMatchObject({ state: "documented", noteRevision: 2 });
+  expect(await consultation(doctor, c, "note_read", { visitId: first })).toMatchObject({ body: "Corrected synthetic note" });
+  expect(await consultation(admin, c, "note_read", { visitId: first })).toBeNull();
+  expect(await consultation(c.staff, c, "note_read", { visitId: first })).toBeNull();
+  expect(JSON.stringify(await consultation(admin, c, "read"))).not.toContain("Corrected synthetic note");
+  const recommendedOn = sql(`select ${q(c.day)}::date + 7`);
+  expect(await consultation(doctor, c, "followup", { visitId: first, recommendedOn })).toMatchObject({ state: "recommended" });
+  expect(sql(`select count(*) from ocais_private.consultation_notes where appointment_id=${q(first)}`)).toBe("2");
+  expect(sql(`select (a.consultation_start_time=c.started_at and a.consultation_end_time=c.finished_at
+    and a.actual_duration_minutes>=0) from public.appointments a join ocais_private.consultations c on c.appointment_id=a.id
+    where a.id=${q(first)}`)).toBe("t");
+  expect(integrity()).toBe(before);
+  sql(`update public.app_sessions set expires_at=clock_timestamp()-interval '1 minute' where token_hash=${q(c.staff.token)}`);
+  expect(await consultation(c.staff, c, "read")).toBeNull();
+}, 30000);
+
+it("Phase 7G separates deferred breaks from intake stops and preserves call grace across overlapping pauses", async () => {
+  const c = await clinic();
+  const first = (await deskBook(c, (await registerDesk(c, "Synthetic break first"))!.id))!.appointmentId!;
+  const second = (await deskBook(c, (await registerDesk(c, "Synthetic break second"))!.id))!.appointmentId!;
+  queueDesk(c);
+  const doctor = queueDoctor(c);
+  const begin = { revision: 0, expectedCurrent: null, visitId: first, verified: true };
+  expect(await consultation(doctor, c, "start_break", { hospitalWide: true })).toBeNull();
+  expect(await consultation(c.staff, c, "entry", begin)).toMatchObject({ state: "consulting" });
+  const stop = await consultation(c.staff, c, "set_booking_stop", { hospitalWide: true, stopped: true });
+  expect(stop).toMatchObject({ state: "started" });
+  expect(await reserve(await patient(), c)).toMatchObject({ state: "unavailable" });
+  expect(await consultation(c.staff, c, "call", { revision: 1, expectedCurrent: first, visitId: second }))
+    .toMatchObject({ state: "called" });
+  const planned = await consultation(c.staff, c, "start_break", { hospitalWide: false, minutes: 10, afterConsultation: true });
+  expect(planned).toMatchObject({ state: "deferred" });
+  expect(await consultation(doctor, c, "entry", { revision: 2, expectedCurrent: first, visitId: second, verified: true })).toBeNull();
+  expect(await consultation(doctor, c, "finish", { revision: 2, expectedCurrent: first })).toMatchObject({ state: "completed" });
+  expect(await consultation(c.staff, c, "read")).toMatchObject({ current: null, next: null, admissionPaused: true });
+  const branchBreak = await consultation(c.staff, c, "start_break", { hospitalWide: true });
+  expect(branchBreak).toMatchObject({ state: "started" });
+  sql(`update ocais_private.queue_marks set called_at=now()-interval '7 minutes' where appointment_id=${q(second)};
+    update ocais_private.staff_restrictions set starts_at=now()-interval '4 minutes',created_at=now()-interval '4 minutes'
+      where id in (${q(planned!.id)},${q(branchBreak!.id)})`);
+  expect(Number(sql(`select extract(epoch from ocais_private.consultation_grace(${q(c.hospitalId)},${q(c.assignment)},
+    (select called_at from ocais_private.queue_marks where appointment_id=${q(second)}),now()))`))).toBeCloseTo(120, -1);
+  expect(await consultation(c.staff, c, "end_break", { hospitalWide: false, restrictionId: planned!.id, version: 1 })).toBeNull();
+  expect(await consultation(c.staff, c, "end_break", { hospitalWide: false, restrictionId: planned!.id, version: 2 }))
+    .toMatchObject({ state: "ended" });
+  expect(await consultation(c.staff, c, "read")).toMatchObject({ admissionPaused: true, next: null });
+  expect(await consultation(c.staff, c, "end_break", { hospitalWide: true, restrictionId: branchBreak!.id, version: 1 }))
+    .toMatchObject({ state: "ended" });
+  expect(await consultation(c.staff, c, "read")).toMatchObject({ admissionPaused: false, next: second });
+  expect(await reserve(await patient(), c)).toMatchObject({ state: "unavailable" });
+  expect(await consultation(doctor, c, "entry", { revision: 3, expectedCurrent: null, visitId: second, verified: true }))
+    .toMatchObject({ state: "consulting" });
+}, 30000);
+
+it("Phase 7G recalls missed visits and preserves the original hold episode across repeated transitions", async () => {
+  const c = await clinic();
+  const first = (await deskBook(c, (await registerDesk(c, "Synthetic recall first"))!.id))!.appointmentId!;
+  const second = (await deskBook(c, (await registerDesk(c, "Synthetic recall second"))!.id))!.appointmentId!;
+  queueDesk(c);
+  const act = (action: string, revision: number, visitId: string, verified = true) =>
+    consultation(c.staff, c, action, { revision, expectedCurrent: null, visitId, verified });
+  expect(await act("call", 0, first)).toMatchObject({ state: "called" });
+  expect(await act("mark_missed", 1, first)).toBeNull();
+  sql(`update ocais_private.queue_marks set called_at=now()-interval '6 minutes' where appointment_id=${q(first)}`);
+  expect(await consultation(c.staff, c, "read")).toMatchObject({ next: second });
+  expect(await act("mark_missed", 1, first)).toMatchObject({ state: "missed" });
+  expect(await act("recall", 2, first, false)).toBeNull();
+  expect(await act("recall", 2, first)).toMatchObject({ state: "waiting" });
+  expect(await act("recall", 3, first)).toBeNull();
+  expect(await consultation(c.staff, c, "read")).toMatchObject({ next: first });
+  expect(await act("hold", 3, first)).toMatchObject({ state: "held" });
+  const time = () => sql(`select first_held_at from ocais_private.queue_marks where appointment_id=${q(first)}`);
+  const initial = time();
+  expect(await act("unhold", 4, first)).toMatchObject({ state: "waiting" });
+  expect(await act("hold", 5, first)).toMatchObject({ state: "held" });
+  expect(time()).toBe(initial);
+  sql(`update ocais_private.queue_marks set first_held_at=now()-interval '31 minutes' where appointment_id=${q(first)}`);
+  expect(await act("unhold", 6, first)).toBeNull();
+  expect(sql(`select token_number||':'||state from public.appointments where id=${q(first)}`)).toBe("1:BOOKED");
+}, 30000);
+
+it("Phase 7G orders concurrent break activation and entry without changing the visit on denial", async () => {
+  const c = await clinic();
+  const visitId = (await deskBook(c, (await registerDesk(c, "Synthetic break race"))!.id))!.appointmentId!;
+  queueDesk(c);
+  const doctor = queueDoctor(c);
+  const [entry, pause] = await Promise.all([
+    consultation(doctor, c, "entry", { visitId, expectedCurrent: null, revision: 0, verified: true }),
+    consultation(c.staff, c, "start_break", { hospitalWide: true, minutes: 10 }),
+  ]);
+  expect(pause).toMatchObject({ state: "started" });
+  expect(await consultation(c.staff, c, "read")).toMatchObject({
+    admissionPaused: true, next: null, current: entry ? visitId : null,
+  });
+  expect(sql(`select state from public.appointments where id=${q(visitId)}`)).toBe(entry ? "IN_CONSULT" : "BOOKED");
+  expect(sql("select has_function_privilege('authenticated','public.phase7g_queue(text,jsonb)','execute')")).toBe("f");
+  expect(sql("select has_table_privilege('service_role','ocais_private.consultation_notes','select')")).toBe("f");
 }, 30000);

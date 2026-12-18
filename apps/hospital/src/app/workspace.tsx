@@ -10,6 +10,7 @@ import {
 } from "@ocaise/apps-shared/auth-localization";
 import { ReceptionDesk } from "./reception-desk";
 import { HospitalAuthority } from "./hospital-authority";
+import { ConsultationDesk } from "./consultation-desk";
 
 const headings = {
   admin: "Hospital administration",
@@ -100,6 +101,7 @@ export function Workspace({
   children,
   showCollections = false,
   authority = false,
+  hospitalId,
 }: {
   role: Role;
   hospital: string;
@@ -107,6 +109,7 @@ export function Workspace({
   children?: ReactNode | ((page: string) => ReactNode);
   showCollections?: boolean;
   authority?: boolean;
+  hospitalId?: string;
 }) {
   const { language, t } = useAuthLanguage(),
     say = words(language);
@@ -214,8 +217,12 @@ export function Workspace({
               : current.label}
         </h1>
         {authority ? (
-          role === "receptionist" || (role === "admin" && pageKey === "linkage") ?
-            <ReceptionDesk role={role} page={pageKey} /> : <HospitalAuthority role={role} page={pageKey} />
+          hospitalId && (role === "doctor" && (pageKey === "assigned" || pageKey === "consultation")
+            || role === "receptionist" && pageKey === "queue" || role === "admin" && pageKey === "operations")
+            ? <ConsultationDesk role={role} hospitalId={hospitalId} />
+            : role === "receptionist" || (role === "admin" && pageKey === "linkage")
+              ? <ReceptionDesk role={role} page={pageKey} />
+              : <HospitalAuthority role={role} page={pageKey} />
         ) : typeof children === "function" ? (
           children(pageKey)
         ) : overview && children ? (
