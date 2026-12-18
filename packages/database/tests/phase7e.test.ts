@@ -133,13 +133,13 @@ it("rejects absent sessions and denies browser-role execution", () => {
 it("serializes two patients competing for the last general place while protecting the walk-in pool", async () => {
   const c = await clinic({ spent: 20 });
   expect(sql(`select ocais_private.phase7d_availability(${q(c.assignment)},null)#>>'{remaining,protectedPool}'`)).toBe("9");
+  const desk = await registerDesk(c,"Synthetic Protected Walk-in");
   const [first, second, walkin] = await Promise.all([
     reserve(owner,c), reserve(other,c),
-    call(c.staff,"walkin_reserve", { ...selection(c), beneficiaryId: beneficiary.id, physicallyPresent: true }),
+    deskBook(c,desk!.id),
   ]);
   expect([first?.state, second?.state].sort()).toEqual(["full","reserved"]);
-  expect(walkin).toMatchObject({ state: "reserved" });
-  expect(await call(c.staff,"walkin_confirm",{ id: walkin!.id, physicallyPresent: true })).toMatchObject({ state: "confirmed", token: 21 });
+  expect(walkin).toMatchObject({ state: "confirmed", token: 21 });
   expect(sql(`select (ocais_private.phase7d_availability(${q(c.assignment)},null)->'remaining'->>'general')::int`)).toBe("0");
 }, 30000);
 
@@ -234,8 +234,10 @@ it("rechecks the hospital-local service date and denies cross-hospital desk acti
   const [site,wrong] = await Promise.all([clinic(),clinic()]);
   const claim = await reserve(actor,site);
   expect(claim?.state).toBe("reserved");
-  expect(await call(wrong.staff,"walkin_reserve",{...selection(site),beneficiaryId:actor.id,physicallyPresent:true})).toBeNull();
-  expect(await call(site.staff,"walkin_reserve",{...selection(site),beneficiaryId:actor.id,physicallyPresent:false})).toBeNull();
+  const desk = await registerDesk(site,"Synthetic Scoped Walk-in");
+  expect(await deskBook(wrong,desk!.id,{ doctorId:site.doctorId })).toBeNull();
+  expect(await deskBook(site,desk!.id,{ present:false })).toBeNull();
+  expect(await call(site.staff,"walkin_reserve",{...selection(site),beneficiaryId:actor.id,physicallyPresent:true})).toBeNull();
   sql(`update ocais_private.booking_reservations set service_date=service_date-1 where id=${q(claim!.id)}`);
   expect(await evidence(actor,claim!.id)).toBe(true);
   expect(await call(actor,"confirm",{id:claim!.id,fixtureKey:fixture})).toMatchObject({state:"reconcile",token:null});
@@ -253,4 +255,213 @@ it("blocks new claims and safely holds evidence during a doctor break", async ()
   expect(await call(first,"confirm",{id:claim!.id,fixtureKey:fixture})).toMatchObject({state:"reconcile",token:null});
   expect(sql(`select expires_at from ocais_private.booking_reservations where id=${q(claim!.id)}`))
     .toBeTruthy();
+}, 30000);
+
+it("Phase 7F issues a single free token for a hospital-scoped unlinked patient", async () => {
+  const c = await clinic();
+  const request = randomUUID();
+  const register = { action: "register", request, fullName: "Synthetic Desk Subject", age: 34, consent: true };
+  const invoke = (input: object) => JSON.parse(sql(
+    `select coalesce(public.phase7f_desk(${q(c.staff.token)},${q(JSON.stringify(input))}::jsonb),'null')`,
+  ));
+  const subject = invoke(register);
+  expect(subject).toMatchObject({ state: "registered" });
+  expect(invoke(register)).toEqual(subject);
+  const physical = { action: "book", request: randomUUID(), subjectId: subject.id, doctorId: c.doctorId, physical: true, present: true };
+  const visit = invoke(physical);
+  expect(visit).toMatchObject({ state: "confirmed", token: 1 });
+  expect(invoke(physical)).toEqual(visit);
+  expect(sql(`select patient_id is null from public.appointments where id=${q(visit.appointmentId)}`)).toBe("t");
+  expect(await reserve(await patient(), c)).toMatchObject({ state: "reserved" });
+});
+async function reception(actor: Actor, action: string, input: object = {}, portal: "desk" | "patient" = "desk") {
+  const { data, error } = await db.rpc(portal === "desk" ? "phase7f_desk" : "phase7f_patient", {
+    p_actor: actor.token, p_input: { action, request: randomUUID(), ...input },
+  });
+  expect(error).toBeNull();
+  return data as (Result & { reference?: string; identifier?: string; arrivedAt?: string; method?: string }) | null;
+}
+const patientReception = (actor: Actor, action: string, input: object = {}) => reception(actor, action, input, "patient");
+const registerDesk = (c: Clinic, fullName: string) => reception(c.staff, "register", { fullName, age: 30, consent: true });
+const deskBook = (c: Clinic, subjectId: string, input: object = {}) => reception(c.staff, "book", {
+  subjectId, doctorId: c.doctorId, physical: true, present: true, fixtureKey: fixture, ...input,
+});
+
+async function additionalDesk(c: Clinic, role: "admin" | "receptionist") {
+  const id = randomUUID(), token = randomBytes(32).toString("hex");
+  const { native, subject } = await principal(id, true);
+  sql(`insert into public.staff_accounts(id,auth_user_id,hospital_id,role,full_name,pin_hash)
+      values(${q(id)},${q(subject)},${q(c.hospitalId)},${q(role)},'Synthetic staff','fixture');
+    insert into public.app_sessions(token_hash,identity,expires_at,staff_id,staff_version,auth_session_id,assurance,portal)
+      select ${q(token)},'{}',now()+interval '1 hour',a.id,a.credential_version,${q(native)},'mfa','hospital'
+      from public.staff_accounts a where a.id=${q(id)}`);
+  return { id, token, subject };
+}
+
+it("Phase 7F enforces consent and hospital scope for existing-account assistance", async () => {
+  const c = await clinic(), foreign = await clinic();
+  const assisted = await patient();
+  expect(await patientReception(assisted, "grant", { hospitalId: c.hospitalId, consent: false })).toBeNull();
+  const grant = await patientReception(assisted, "grant", { hospitalId: c.hospitalId, consent: true });
+  expect(grant).toMatchObject({ state: "granted" });
+  expect(await reception(foreign.staff, "lookup", { consentId: grant!.id })).toBeNull();
+  expect(await reception(other, "read")).toBeNull();
+  expect(await reception(c.staff, "lookup", { consentId: grant!.id })).toMatchObject({ state: "available" });
+  const book = { doctorId: c.doctorId, consentId: grant!.id, physical: false, paid: true, fixtureKey: fixture, request: randomUUID() };
+  const claim = await reception(c.staff, "book", book);
+  expect(claim).toMatchObject({ state: "reserved" });
+  expect(sql(`select lane from ocais_private.booking_reservations where id=${q(claim!.id)}`)).toBe("general");
+  await patientReception(assisted, "revoke", { id: grant!.id });
+  expect(await reception(c.staff, "lookup", { consentId: grant!.id })).toBeNull();
+  expect(await reception(c.staff, "book", book)).toBeNull();
+  expect(await reception(c.staff, "pay_online", { reservationId: claim!.id, fixtureKey: fixture })).toBeNull();
+}, 30000);
+
+it("Phase 7F reuses canonical family grants and their revocation", async () => {
+  const c = await clinic();
+  const fam = randomUUID();
+  sql(`insert into ocais_private.patient_family(id,owner,beneficiary,full_name,relationship,age,gender_response)
+        values(${q(fam)},${q(owner.id)},${q(beneficiary.id)},'Synthetic family','PARENT',30,'OTHER')`);
+  expect(await patientReception(owner, "grant", { hospitalId: c.hospitalId, familyId: fam, consent: true })).toBeNull();
+  sql(`insert into ocais_private.patient_purpose_consent(family_id,beneficiary,delegate,purpose,approved_at,expires_at,digest)
+        values(${q(fam)},${q(beneficiary.id)},${q(owner.id)},'booking',now(),now()+interval '1 hour',
+          replace(gen_random_uuid()::text||gen_random_uuid()::text,'-',''))`);
+  const grant = await patientReception(owner, "grant", { hospitalId: c.hospitalId, familyId: fam, consent: true });
+  expect(grant).toMatchObject({ state: "granted" });
+  const visit = await reception(c.staff, "book", { doctorId: c.doctorId, consentId: grant!.id, physical: false });
+  expect(visit).toMatchObject({ state: "confirmed", token: 1 });
+  expect(sql(`select patient_id from public.appointments where id=${q(visit!.appointmentId)}`)).toBe(beneficiary.id);
+  sql(`update ocais_private.patient_purpose_consent set revoked_at=now() where family_id=${q(fam)}`);
+  expect(await reception(c.staff, "lookup", { consentId: grant!.id })).toBeNull();
+  expect(await reserve(beneficiary, c)).toMatchObject({ state: "duplicate" });
+}, 30000);
+
+it("Phase 7F serializes online and remote desk demand while retaining the physical lane", async () => {
+  const c = await clinic({ cap: 30, spent: 20 });
+  const desk = await registerDesk(c,"Synthetic Remote Capacity");
+  const duplicate = await registerDesk(c,"Synthetic Remote Capacity");
+  const absent = await deskBook(c,desk!.id,{ present:false });
+  expect(duplicate).toMatchObject({ state:"review_required" });
+  expect(absent).toBeNull();
+  const online = await patient();
+  const race = await Promise.all([reserve(online,c),deskBook(c,desk!.id,{ physical:false,present:false })]);
+  expect(race.map((entry) => entry?.state).sort()).toEqual([race[0]?.state==="reserved" ? "reserved" : "confirmed","full"].sort());
+  const physical = await registerDesk(c,"Synthetic Protected Capacity");
+  expect(await deskBook(c,physical!.id)).toMatchObject({ state:"confirmed" });
+}, 30000);
+
+it("Phase 7F shares token order across regular, paid and online visits and isolates cash evidence", async () => {
+  const c = await clinic();
+  const first = await registerDesk(c,"Synthetic Free Patient");
+  const second = await registerDesk(c,"Synthetic Paid Patient");
+  const regular = await deskBook(c,first!.id);
+  const claim = await deskBook(c,second!.id,{ paid:true });
+  expect(regular).toMatchObject({ state:"confirmed",token:1 });
+  expect(claim).toMatchObject({ state:"reserved" });
+  const charge = { reservationId:claim!.id, fixtureKey:fixture };
+  expect(await reception(c.staff,"cash_confirm",{ ...charge,cashReceived:true })).toBeNull();
+  sql(`insert into ocais_private.desk_cash_hospitals(hospital_id,expires_at) values(${q(c.hospitalId)},now()+interval '1 hour')`);
+  expect(await reception(c.staff,"cash_confirm",{ ...charge,cashReceived:true })).toBeNull();
+  expect(await reception(c.staff,"pay_online",{ ...charge,fixtureKey:"0".repeat(64) })).toBeNull();
+  expect(await reception(c.staff,"pay_online",charge)).toMatchObject({ state:"pending" });
+  sql(`insert into ocais_private.desk_cash_collectors(hospital_id,actor,expires_at)
+      values(${q(c.hospitalId)},${q(c.staff.id)},now()+interval '1 hour')`);
+  expect(await reception(c.staff,"cash_confirm",{ ...charge,cashReceived:true })).toBeNull();
+  expect(await reception(c.staff,"test_no_debit",charge)).toMatchObject({ state:"no_debit" });
+  expect(await reception(c.staff,"cash_confirm",{ ...charge,cashReceived:false })).toBeNull();
+  const paid = await reception(c.staff,"cash_confirm",{ ...charge,cashReceived:true });
+  expect(paid).toMatchObject({ state:"confirmed",token:2 });
+  const online = await patient();
+  const onlineClaim = await reserve(online,c);
+  await evidence(online,onlineClaim!.id);
+  expect(await call(online,"confirm",{ id:onlineClaim!.id,fixtureKey:fixture })).toMatchObject({ state:"confirmed",token:3 });
+  expect(sql(`select string_agg(token_number||':'||state::text,',' order by token_number) from public.appointments
+    where hospital_id=${q(c.hospitalId)}`)).toBe("1:BOOKED,2:BOOKED,3:BOOKED");
+  const upgrade = { visitId:regular!.appointmentId,fixtureKey:fixture };
+  expect(await reception(c.staff,"upgrade",{ ...upgrade,consent:true })).toMatchObject({ state:"ready" });
+  expect(await reception(c.staff,"pay_online",upgrade)).toMatchObject({ state:"pending" });
+  const expected = { state:"upgrade_pending_entitlement",appointmentId:regular!.appointmentId };
+  expect(await reception(c.staff,"test_capture",upgrade)).toMatchObject(expected);
+  expect(await reception(c.staff,"test_capture",upgrade)).toMatchObject(expected);
+  expect(sql(`select count(*) from public.appointments where hospital_id=${q(c.hospitalId)}`)).toBe("3");
+  expect(sql(`select count(*) from public.payments where appointment_id in(select id from public.appointments
+    where hospital_id=${q(c.hospitalId)})`)).toBe("0");
+}, 30000);
+
+it("Phase 7F requires independent evidence, review, association and revocation for a printed walk-in", async () => {
+  const c = await clinic(), foreign = await clinic();
+  const [reviewer, associator] = await Promise.all([additionalDesk(c,"receptionist"),additionalDesk(c,"admin")]);
+  const subject = await registerDesk(c,"Synthetic Link Patient");
+  const visit = await deskBook(c,subject!.id);
+  const print = { visitId:visit!.appointmentId,format:"58" };
+  const slip = await reception(c.staff,"slip",print);
+  expect(slip).toMatchObject({ state:"issued",token:1 });
+  expect(await reception(c.staff,"slip",{ ...print,format:"80" })).toMatchObject({ reference:slip!.reference,token:1 });
+  expect(await reception(foreign.staff,"slip",print)).toBeNull();
+  expect(Object.keys(slip!)).not.toContain("patientId");
+
+  const forged = await patientReception(other,"link",{ hospitalId:c.hospitalId,reference:randomUUID() });
+  expect(forged).toMatchObject({ state:"submitted" });
+  expect(await reception(c.staff,"evidence",{ linkId:forged!.id,inPersonVerified:true,ownershipVerified:true })).toBeNull();
+  const input = { hospitalId:c.hospitalId,reference:slip!.reference };
+  const linked = await patientReception(owner,"link",input);
+  expect(await patientReception(owner,"link",input)).toEqual(linked);
+  const proof = { linkId:linked!.id,inPersonVerified:true,ownershipVerified:true };
+  expect(await reception(foreign.staff,"evidence",proof)).toBeNull();
+  expect(await reception(c.staff,"evidence",{ ...proof,ownershipVerified:false })).toBeNull();
+  expect(await reception(c.staff,"evidence",proof)).toMatchObject({ state:"evidenced" });
+  expect(await reception(c.staff,"review",{ linkId:linked!.id,decision:"approved" })).toBeNull();
+  expect(await reception(reviewer,"review",{ linkId:linked!.id,decision:"approved" })).toMatchObject({ state:"approved" });
+  expect(await reception(reviewer,"associate",proof)).toBeNull();
+  expect(await reception(associator,"associate",proof)).toMatchObject({ state:"associated" });
+  expect(await patientReception(owner,"arrival_identifier",{ visitId:visit!.appointmentId })).toMatchObject({ state:"issued" });
+  expect(await patientReception(other,"arrival_identifier",{ visitId:visit!.appointmentId })).toBeNull();
+  const conflict = await patientReception(other,"link",input);
+  const disputed = { linkId:conflict!.id,inPersonVerified:true,ownershipVerified:true };
+  await reception(c.staff,"evidence",disputed);
+  expect(await reception(reviewer,"review",{ linkId:conflict!.id,decision:"approved" })).toMatchObject({ state:"conflicting" });
+  expect(await reception(associator,"revoke_association",proof)).toMatchObject({ state:"revoked" });
+  expect(await patientReception(owner,"arrival_identifier",{ visitId:visit!.appointmentId })).toBeNull();
+  expect(sql(`select id||':'||token_number from public.appointments where hospital_id=${q(c.hospitalId)}`)).toBe(visit!.appointmentId+":1");
+}, 30000);
+
+it("Phase 7F records arrival once in concurrent desk and leased-station requests", async () => {
+  const c = await clinic();
+  const arriving = await patient();
+  const grant = await patientReception(arriving,"grant",{ hospitalId:c.hospitalId,consent:true });
+  const visit = await reception(c.staff,"book",{ doctorId:c.doctorId,consentId:grant!.id,physical:false });
+  expect(visit).toMatchObject({ state:"confirmed",token:1 });
+  const qr = await patientReception(arriving,"arrival_identifier",{ visitId:visit!.appointmentId });
+  expect(qr).toMatchObject({ state:"issued" });
+  const device=randomUUID(), secret=randomBytes(32).toString("hex");
+  sql(`insert into public.hospital_devices(device_id,hospital_id,doctor_id,device_type)
+    values(${q(device)},${q(c.hospitalId)},${q(c.doctorId)},'SCAN');
+    insert into ocais_private.station_leases(device_id,hospital_id,doctor_id,device_type,enrolled_by,enrolled_at,credential_hash,expires_at)
+      values(${q(device)},${q(c.hospitalId)},${q(c.doctorId)},'SCAN',${q(c.staff.id)},now(),extensions.digest(${q(secret)},'sha256'),now()+interval '1 hour')`);
+  const scan = { p_device_id:device,p_credential:secret,p_identifier:qr!.identifier! };
+  const manual = { visitId:visit!.appointmentId,present:true };
+  expect(await reception(c.staff,"manual_arrival",{ ...manual,present:false })).toBeNull();
+  const [desk, station] = await Promise.all([reception(c.staff,"manual_arrival",manual),db.rpc("verify_station_identifier",scan)]);
+  expect(desk).toMatchObject({ state:"arrived",token:1 });
+  expect(station.data).toMatchObject({ verified:true,tokenNumber:1 });
+  expect((await db.rpc("verify_station_identifier",scan)).data).toBeNull();
+  expect(await reception(c.staff,"manual_arrival",manual)).toMatchObject({ arrivedAt:desk!.arrivedAt,method:desk!.method });
+  expect(sql(`select count(*) from ocais_private.desk_arrivals where appointment_id=${q(visit!.appointmentId)}`)).toBe("1");
+  expect(sql(`select state from public.appointments where id=${q(visit!.appointmentId)}`)).toBe("BOOKED");
+  sql(`update public.app_sessions set expires_at=now()-interval '1 second' where token_hash=${q(c.staff.token)}`);
+  expect(await reception(c.staff,"manual_arrival",manual)).toBeNull();
+}, 30000);
+it("Phase 7F leaves an expired online attempt blocked until authoritative test no-debit clearance", async () => {
+  const c = await clinic();
+  const subject = await registerDesk(c,"Synthetic Uncertain Patient");
+  const held = await deskBook(c,subject!.id,{ paid:true });
+  expect(held).toMatchObject({ state:"reserved" });
+  const attempt = { reservationId:held!.id,fixtureKey:fixture };
+  expect(await reception(c.staff,"pay_online",attempt)).toMatchObject({ state:"pending" });
+  sql(`update ocais_private.booking_reservations set expires_at=now()-interval '1 second' where id=${q(held!.id)};
+    update ocais_private.desk_payment_intents set expires_at=now()-interval '1 second'
+      where reservation_id=${q(held!.id)}`);
+  expect(await deskBook(c,subject!.id)).toMatchObject({ state:"duplicate" });
+  expect(await reception(c.staff,"test_no_debit",attempt)).toMatchObject({ state:"no_debit" });
+  expect(await deskBook(c,subject!.id)).toMatchObject({ state:"confirmed",token:1 });
 }, 30000);
