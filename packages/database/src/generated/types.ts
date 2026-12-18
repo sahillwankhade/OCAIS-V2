@@ -27,14 +27,14 @@ isOneToOne: false
                   ]
                 },"appointments": {
                   Row: {
-                    "actual_duration_minutes": number | null,"amount_paid": number,"checkin_method": string | null,"consultation_end_time": string | null,"consultation_start_time": string | null,"created_at": string,"deleted_at": string | null,"doctor_id": string,"family_member_id": string | null,"hospital_id": string,"id": string,"is_walk_in": boolean,"notes": string | null,"patient_id": string,"payment_method": Database["public"]['Enums']["payment_method"],"payment_status": Database["public"]['Enums']["payment_status"],"prescription": Json | null,"qr_payload": string | null,"slot_date": string,"slot_end_time": string,"slot_start_time": string,"source": string,"state": Database["public"]['Enums']["appointment_state"],"token_number": number,"updated_at": string
+                    "actual_duration_minutes": number | null,"amount_paid": number,"booking_reservation_id": string | null,"checkin_method": string | null,"consultation_end_time": string | null,"consultation_start_time": string | null,"created_at": string,"deleted_at": string | null,"doctor_id": string,"family_member_id": string | null,"hospital_id": string,"id": string,"is_walk_in": boolean,"notes": string | null,"patient_id": string,"payment_method": Database["public"]['Enums']["payment_method"],"payment_status": Database["public"]['Enums']["payment_status"],"prescription": Json | null,"qr_payload": string | null,"slot_date": string,"slot_end_time": string | null,"slot_start_time": string | null,"source": string,"state": Database["public"]['Enums']["appointment_state"],"token_number": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "actual_duration_minutes"?: number | null,"amount_paid"?: number,"checkin_method"?: string | null,"consultation_end_time"?: string | null,"consultation_start_time"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"doctor_id": string,"family_member_id"?: string | null,"hospital_id": string,"id"?: string,"is_walk_in"?: boolean,"notes"?: string | null,"patient_id": string,"payment_method"?: Database["public"]['Enums']["payment_method"],"payment_status"?: Database["public"]['Enums']["payment_status"],"prescription"?: Json | null,"qr_payload"?: string | null,"slot_date": string,"slot_end_time": string,"slot_start_time": string,"source"?: string,"state"?: Database["public"]['Enums']["appointment_state"],"token_number": number,"updated_at"?: string
+                    "actual_duration_minutes"?: number | null,"amount_paid"?: number,"booking_reservation_id"?: string | null,"checkin_method"?: string | null,"consultation_end_time"?: string | null,"consultation_start_time"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"doctor_id": string,"family_member_id"?: string | null,"hospital_id": string,"id"?: string,"is_walk_in"?: boolean,"notes"?: string | null,"patient_id": string,"payment_method"?: Database["public"]['Enums']["payment_method"],"payment_status"?: Database["public"]['Enums']["payment_status"],"prescription"?: Json | null,"qr_payload"?: string | null,"slot_date": string,"slot_end_time"?: string | null,"slot_start_time"?: string | null,"source"?: string,"state"?: Database["public"]['Enums']["appointment_state"],"token_number": number,"updated_at"?: string
                   }
                   Update: {
-                    "actual_duration_minutes"?: number | null,"amount_paid"?: number,"checkin_method"?: string | null,"consultation_end_time"?: string | null,"consultation_start_time"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"doctor_id"?: string,"family_member_id"?: string | null,"hospital_id"?: string,"id"?: string,"is_walk_in"?: boolean,"notes"?: string | null,"patient_id"?: string,"payment_method"?: Database["public"]['Enums']["payment_method"],"payment_status"?: Database["public"]['Enums']["payment_status"],"prescription"?: Json | null,"qr_payload"?: string | null,"slot_date"?: string,"slot_end_time"?: string,"slot_start_time"?: string,"source"?: string,"state"?: Database["public"]['Enums']["appointment_state"],"token_number"?: number,"updated_at"?: string
+                    "actual_duration_minutes"?: number | null,"amount_paid"?: number,"booking_reservation_id"?: string | null,"checkin_method"?: string | null,"consultation_end_time"?: string | null,"consultation_start_time"?: string | null,"created_at"?: string,"deleted_at"?: string | null,"doctor_id"?: string,"family_member_id"?: string | null,"hospital_id"?: string,"id"?: string,"is_walk_in"?: boolean,"notes"?: string | null,"patient_id"?: string,"payment_method"?: Database["public"]['Enums']["payment_method"],"payment_status"?: Database["public"]['Enums']["payment_status"],"prescription"?: Json | null,"qr_payload"?: string | null,"slot_date"?: string,"slot_end_time"?: string | null,"slot_start_time"?: string | null,"source"?: string,"state"?: Database["public"]['Enums']["appointment_state"],"token_number"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -802,6 +802,12 @@ isOneToOne: false
                            },
 "phase7d_resolve_card":
 { Args: { "p_actor": string,"p_digest": string }; Returns: Json
+                           },
+"phase7e_booking":
+{ Args: { "p_actor": string,"p_input": Json }; Returns: Json
+                           },
+"phase7e_synthetic_checkout":
+{ Args: { "p_actor": string,"p_fixture_key": string,"p_reservation": string }; Returns: boolean
                            },
 "prepare_operator_enrollment":
 { Args: { "p_challenge_hash": string,"p_encrypted_factor": string,"p_factor_id": string,"p_invitation_hash": string,"p_portal": string }; Returns: boolean

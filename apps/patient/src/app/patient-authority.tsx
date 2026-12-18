@@ -402,6 +402,10 @@ function DirectoryScreen({ page, search, directory, favourites, locale, stale, t
         {!stale && <p>{doctor.availability === "available" ? t("Available", "उपलब्ध", "उपलब्ध") :
           doctor.availability === "unavailable" ? t("Unavailable", "अनुपलब्ध", "उपलब्ध नाही") :
             t("Availability unknown", "उपलब्धता अज्ञात", "उपलब्धता माहीत नाही")}</p>}
+        {page === "doctor" && !stale && doctor.availability === "available" &&
+          <a href={`#book?hospital=${doctor.hospital_id}&doctor=${doctor.id}`}>
+            {t("Book a visit", "भेंट बुक करें", "भेट नोंदवा")}
+          </a>}
         <Button kind="secondary" aria-pressed={favourites.includes(doctor.id)}
           onClick={() => toggle(doctor.id, !favourites.includes(doctor.id))}>
           {favourites.includes(doctor.id) ? t("Remove favourite", "पसंदीदा हटाएँ", "आवडीतून काढा") :

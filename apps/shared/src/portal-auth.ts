@@ -82,6 +82,43 @@ export async function phase7dRequest(request: Request, portal: 'patient' | 'hosp
   }
 }
 
+export async function phase7eRequest(request: Request, portal: 'patient' | 'hospital') {
+  try {
+    const { origin, transport, store, db } = runtime(portal);
+    const input = await readAuthRequest(request, origin);
+    if (!input || typeof input.action !== 'string') return response({ error: 'Invalid request' }, 400);
+    const token = readSessionToken(request.headers.get('cookie') ?? '', portal, transport);
+    const actor = hashToken(token);
+    const current = token && await store.get(token, portal);
+    if (!actor || !current) return response({ error: 'Sign in again' }, 401);
+    if (current === 'refreshing') return response({ error: 'Retry shortly' }, 503);
+    const actions = portal === 'patient' ? ['read', 'quote', 'reserve', 'confirm', 'cancel', 'release', 'synthetic_confirm']
+      : ['walkin_reserve', 'walkin_confirm', 'reservation_policy', 'disrupt'];
+    if (!actions.includes(input.action)) return response({ error: 'Unavailable' }, 403);
+    const fixture = process.env.OCAIS_7E_SYNTHETIC_KEY;
+    const checkout = process.env.NODE_ENV === 'development' && portal === 'patient'
+      && /^http:\/\/127\.0\.0\.1:\d+$/u.test(origin)
+      && /^http:\/\/127\.0\.0\.1:\d+$/u.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
+      && /^[a-f0-9]{64}$/u.test(fixture ?? '');
+    const action = input.action === 'synthetic_confirm' ? 'confirm' : input.action;
+    if (input.action === 'synthetic_confirm') {
+      if (!checkout || !isId(input.id) || !isId(input.request)) return response({ error: 'Unavailable' }, 403);
+      const evidence = await db.rpc('phase7e_synthetic_checkout', {
+        p_actor: actor, p_reservation: input.id, p_fixture_key: fixture,
+      });
+      if (evidence.error || evidence.data !== true) return response({ error: 'Checkout unavailable' }, 403);
+    }
+    const result = await db.rpc('phase7e_booking', {
+      p_actor: actor,
+      p_input: { ...input, action, fixtureKey: checkout && action === 'confirm' ? fixture : undefined },
+    });
+    if (result.error || !result.data) return response({ error: 'Booking unavailable' }, 409);
+    return response(action === 'read' ? { ...result.data, syntheticCheckout: checkout } : result.data);
+  } catch {
+    return response({ error: 'Booking service unavailable' }, 503);
+  }
+}
+
 export function staffContextVersion(nativeId: string) {
   return createHash('sha256').update('hospital-live:' + nativeId).digest('hex');
 }

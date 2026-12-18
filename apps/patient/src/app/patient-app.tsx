@@ -11,6 +11,7 @@ import { Icon, type SymbolName } from "./icons";
 import { Specialties } from "./visit/directory";
 import { Visit } from "./visit";
 import { visitCopy } from "./visit/copy";
+import { BookingScreen } from "./booking-screen";
 import { PatientAuthority, useSignedPreferences } from "./patient-authority";
 import { RecordsPages, recordTitles } from "./records";
 import "./patient-app.css";
@@ -301,6 +302,8 @@ function Screen({
       </div>
     );
   if (page === "link-walk-in") return <WalkInLink locale={locale} />;
+  if (!preview && ["book", "checkout", "confirmation", "appointments"].includes(page))
+    return <BookingScreen key={page} page={page} search={search} />;
   if (!preview && ["find", "all", "doctors", "hospitals", "doctor", "hospital", "family", "favourites", "card"].includes(page))
     return <PatientAuthority key={page} page={page} search={search} />;
   if (!preview && page !== "support") {

@@ -64,7 +64,7 @@ test("signed branch review, private enrollment, setup and activation fences", as
   browser,
   page,
 }) => {
-  test.setTimeout(250000);
+  test.setTimeout(300000);
   const reviewer = await browser.newPage();
   const member = await browser.newPage();
   let branch = randomUUID();
@@ -569,6 +569,25 @@ test("signed branch review, private enrollment, setup and activation fences", as
   branch = original;
   version = originalVersion;
   await run(reviewer, "decide");
+  const offset = 12 - new Date().getUTCHours();
+  const zone = "Etc/GMT" + (offset ? (offset > 0 ? "-" : "+") + Math.abs(offset) : "");
+  sql(`update public.hospitals set timezone='${zone}' where id='${branch}'`);
+  const workDate = sql(`select (now() at time zone '${zone}')::date`);
+  const desk = await browser.newPage();
+  await desk.goto(hospital + "/login");
+  await desk.getByLabel("Setup branch ID").fill(branch);
+  await desk.getByLabel("Role", { exact: true }).selectOption("receptionist");
+  await desk.getByLabel("Staff account ID").fill(receptionEnrollment.account);
+  await desk.getByLabel("PIN", { exact: true }).fill("74829164");
+  await desk.getByRole("button", { name: "Continue" }).click();
+  await desk.getByLabel("Six-digit code").fill(otp(receptionEnrollment.seed, 1));
+  await desk.getByRole("button", { name: "Verify code" }).click();
+  await expect(desk.getByRole("heading", { name: "Reception dashboard" })).toBeVisible();
+  await staffCommand(desk, "attendance", "attendance_verify", {
+    staffId: doctorEnrollment.account, assignmentId: doctorAssignment.id,
+    source: "in_person_review", evidence: randomUUID(), workDate,
+  });
+  await desk.close();
   const patientView = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await patientView.goto(patient + "/login");
   await patientView.getByRole("textbox", { name: "Mobile number", exact: true }).fill(
@@ -597,6 +616,23 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await expect(patientView.getByText("8 years of experience", { exact: false })).toBeVisible();
   await patientView.getByRole("button", { name: "Save favourite" }).click();
   await expect(patientView.getByRole("button", { name: "Remove favourite" })).toBeVisible();
+  await patientView.getByRole("link", { name: "Book a visit" }).click();
+  await expect(patientView.getByRole("heading", { name: "Book a visit" })).toBeVisible();
+  await patientView.context().setOffline(true);
+  await expect(patientView.getByRole("button", { name: "Reserve capacity" })).toHaveCount(0);
+  await patientView.context().setOffline(false);
+  await patientView.getByRole("button", { name: "Reserve capacity" }).click();
+  await expect(patientView.getByRole("heading", { name: "Checkout", exact: true })).toBeVisible();
+  await expect(patientView.getByText(/Reserved until/u)).toBeVisible();
+  await patientView.getByRole("button", { name: "Confirm test checkout" }).click();
+  await expect(patientView.getByRole("heading", { name: "Your visit" })).toBeVisible();
+  await expect(patientView.getByText("001", { exact: true })).toBeVisible();
+  await patientView.getByRole("button", { name: "Cancel visit" }).click();
+  await expect(patientView.getByText(/Voluntary cancellation and no-show/u)).toBeVisible();
+  await patientView.getByRole("button", { name: "Confirm cancellation" }).click();
+  await expect(patientView.getByText("Cancelled", { exact: true })).toBeVisible();
+  await expect(patientView.getByText("001", { exact: true })).toBeVisible();
+
   await patientView.goto(patient + "/dashboard#favourites");
   await expect(patientView.getByRole("heading", { name: "Synthetic Doctor" })).toBeVisible();
   await patientView.goto(patient + "/dashboard#card");

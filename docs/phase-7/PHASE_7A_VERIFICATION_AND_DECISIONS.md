@@ -32,3 +32,9 @@ Retention schedule requires approved durations by class before production. Ancho
 7M requires persistent volumes, encrypted automated database and separate file backups, protected authentication recovery material, pre-migration copy, disk monitoring and failure alerts. Restore in isolation with outbound delivery disabled. Verify version chain, ACLs, Auth, storage hashes, revocations since backup, sessions, token maxima, balances and outbox cursors before permitting writes. Reconcile newer security and payment evidence independently. Block reopening on gaps. Owner approval of recovery objectives, retention and custody, then measured Phase 9 recovery evidence, precede production.
 
 **Stop at design review.** Supervisory and owner approval of 7A is required before 7B or any proposed migration.
+
+## Phase 7E owner decisions
+
+- Enforce at most three unresolved checkouts per canonical beneficiary and initiating account across channels. The reservation defaults to five minutes. A scoped Administrator can set a branch reservation window from three to ten minutes.
+- Retry preserves the original deadline. Cutoff, stop and break block new claims. A valid claim keeps its deadline through changes and converts only after current eligibility, service date and evidence checks. Capacity reductions protect existing commitments.
+- Expiry releases the seat. Late or conflicting evidence stays available for reconciliation and does not allocate another visit or initiate another charge.

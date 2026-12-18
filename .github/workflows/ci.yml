@@ -147,9 +147,9 @@ jobs:
       - name: Exercise portal authentication in a browser
         run: pnpm run test:auth-browser
 
-      - name: Verify Phase 7C staffing and Phase 7D patient authority
+      - name: Verify Phase 7C–7E staffing, patient and booking authority
         working-directory: ./packages/database
-        run: pnpm vitest run tests/phase7c.test.ts tests/phase7d.test.ts
+        run: pnpm vitest run tests/phase7c.test.ts tests/phase7d.test.ts tests/phase7e.test.ts
 
       - name: Stop Supabase
         if: always()
