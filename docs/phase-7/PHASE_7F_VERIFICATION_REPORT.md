@@ -8,4 +8,6 @@ The inherited 402-case baseline remains intact. Local verification passed 93 inh
 
 The clean signed Chromium journey passed in 1.6 minutes. It covers Patient QR generation and a leased scanner, desk registration and booking, offline protected-session denial, recovered manual arrival, repeat printing, and Patient linkage submission appearing in the refreshed Receptionist activity view. The Doctor selector was confirmed as `combobox "Doctor"` with “Choose Doctor” and “Synthetic Doctor” options.
 
+The inherited Auth suite runs before the signed browser suite in CI. Its scanner fixture now removes its Phase 7F arrival evidence before deleting the appointment and patient, and checks deletion errors. The signed Receptionist regression verifies the live patient lookup and registration surface while preserving the existing cross-portal and collections checks.
+
 Fresh reset applies all 41 migrations. Exact-head CI on draft PR #5 remains the final record for the inherited portal/browser coverage and all six mandatory gates. Physical printer and camera testing remain external acceptance gates. B01–B10, BREAK-002, OFFLINE-001, TEST-001, QUALITY-001, Phase 8E.1 and Phase 7M continue to govern acceptance. [Draft CI](https://github.com/sahillwankhade/OCAIS-V2/pull/5/checks)

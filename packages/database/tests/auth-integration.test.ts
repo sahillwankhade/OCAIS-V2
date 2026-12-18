@@ -118,8 +118,10 @@ beforeAll(async () => {
 }, 30_000);
 
 afterAll(async () => {
-  await database.from('payments').delete().in('id', [patientPayment, unrelatedPayment]);
-  await database.from('appointments').delete().in('id', [stationAppointment, unrelatedAppointment, familyAppointment]);
+  // A successful station scan retains Phase 7F arrival evidence on the fixture visit.
+  policyFixtureSql('DELETE FROM ocais_private.desk_arrivals WHERE appointment_id=' + fixtureLiteral(stationAppointment));
+  expect((await database.from('payments').delete().in('id', [patientPayment, unrelatedPayment])).error).toBeNull();
+  expect((await database.from('appointments').delete().in('id', [stationAppointment, unrelatedAppointment, familyAppointment])).error).toBeNull();
   await database.from('family_members').delete().eq('id', familyMember);
   await database.from('patients').delete().eq('id', externalPatient);
   await database.rpc('invalidate_operator_sessions', { p_account_id: staffId, p_portal: 'hospital', p_reset_mfa: false });
@@ -127,8 +129,8 @@ afterAll(async () => {
   // Retain the synthetic device enrollment audit anchors; disable their issuer.
   policyFixtureSql("UPDATE public.staff_accounts SET disabled_at=clock_timestamp() WHERE id=" + fixtureLiteral(staffId));
   if (patientUser) {
-    await database.from('patients').delete().eq('user_id', patientUser);
-    await database.auth.admin.deleteUser(patientUser);
+    expect((await database.from('patients').delete().eq('user_id', patientUser)).error).toBeNull();
+    expect((await database.auth.admin.deleteUser(patientUser)).error).toBeNull();
   }
 });
 

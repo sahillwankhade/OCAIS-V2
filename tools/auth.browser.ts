@@ -420,8 +420,12 @@ for (const account of staff) {
     await expect(page.getByRole('heading', { name: account.heading })).toBeVisible();
     await expect(page.locator('.staff-context')).toContainText('Batch B synthetic hospital');
     await expect(page.locator('.sample-tools,.metrics,a[href="#collections"]')).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Hospital authority' })).toBeVisible();
-    await expect(page.getByText('Booking, queue and financial operations remain closed', { exact: false })).toBeVisible();
+    if (account.role === 'receptionist') {
+      await expect(page.getByText('Patient lookup or registration', { exact: true })).toBeVisible();
+    } else {
+      await expect(page.getByRole('heading', { name: 'Hospital authority' })).toBeVisible();
+      await expect(page.getByText('Booking, queue and financial operations remain closed', { exact: false })).toBeVisible();
+    }
     expect((await page.request.get(admin + '/api/auth')).status()).toBe(401);
     const headers = { Origin: hospital, 'X-OCAIS-Request': '1' };
     const recovery = { action: 'reset-pin', target: staff[1].id, confirmation: credential, newPin: '63819527' };
