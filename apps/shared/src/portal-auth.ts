@@ -82,6 +82,46 @@ export async function phase7dRequest(request: Request, portal: 'patient' | 'hosp
   }
 }
 
+export async function phase7fRequest(request: Request, portal: 'patient' | 'hospital') {
+  try {
+    const { store, origin, transport, db } = runtime(portal);
+    const input = await readAuthRequest(request, origin);
+    if (!input || typeof input.action !== 'string') return response({ error: 'Invalid request' }, 400);
+    const token = readSessionToken(request.headers.get('cookie') ?? '', portal, transport);
+    const actor = hashToken(token);
+    const current = token && await store.get(token, portal);
+    if (!actor || !current) return response({ error: 'Sign in again' }, 401);
+    if (current === 'refreshing') return response({ error: 'Retry shortly' }, 503);
+    const key = process.env.OCAIS_7E_SYNTHETIC_KEY;
+    const fixture = portal === 'hospital' && process.env.NODE_ENV === 'development'
+      && /^http:\/\/127\.0\.0\.1:\d+$/u.test(origin)
+      && /^http:\/\/127\.0\.0\.1:\d+$/u.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
+      && /^[a-f0-9]{64}$/u.test(key ?? '');
+    if (portal === 'hospital' && !fixture &&
+        (['pay_online', 'test_capture', 'test_no_debit', 'cash_confirm', 'upgrade'].includes(input.action)
+          || input.action === 'book' && input.paid === true)) return response({ error: 'Operation unavailable' }, 403);
+    const data = { ...input, fixtureKey: fixture ? key : undefined };
+    const { data: result, error } = await db.rpc(portal === 'patient' ? 'phase7f_patient' : 'phase7f_desk', {
+      p_actor: actor, p_input: data,
+    });
+    if (error || !result || typeof result !== 'object' || Array.isArray(result)) {
+      return response({ error: 'Operation unavailable' }, 403);
+    }
+    if (input.action === 'read' && portal === 'hospital') return response({ ...result, syntheticCheckout: fixture });
+    if (input.action === 'arrival_identifier' && input.lowData !== true && typeof result.identifier === 'string') {
+      const qr = await QRCode.toDataURL(result.identifier, { width: 240, margin: 4 });
+      return response({ ...result, qr });
+    }
+    if (input.action === 'pay_online' && fixture && result.state === 'pending' && typeof result.id === 'string') {
+      const qr = await QRCode.toDataURL('ocais-test:2000:INR:' + result.id, { width: 200, margin: 4 });
+      return response({ ...result, qr });
+    }
+    return response(result);
+  } catch {
+    return response({ error: 'Service unavailable' }, 503);
+  }
+}
+
 export async function phase7eRequest(request: Request, portal: 'patient' | 'hospital') {
   try {
     const { origin, transport, store, db } = runtime(portal);
@@ -93,7 +133,7 @@ export async function phase7eRequest(request: Request, portal: 'patient' | 'hosp
     if (!actor || !current) return response({ error: 'Sign in again' }, 401);
     if (current === 'refreshing') return response({ error: 'Retry shortly' }, 503);
     const actions = portal === 'patient' ? ['read', 'quote', 'reserve', 'confirm', 'cancel', 'release', 'synthetic_confirm']
-      : ['walkin_reserve', 'walkin_confirm', 'reservation_policy', 'disrupt'];
+      : ['reservation_policy', 'disrupt'];
     if (!actions.includes(input.action)) return response({ error: 'Unavailable' }, 403);
     const fixture = process.env.OCAIS_7E_SYNTHETIC_KEY;
     const checkout = process.env.NODE_ENV === 'development' && portal === 'patient'

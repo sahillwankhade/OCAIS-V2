@@ -525,7 +525,7 @@ begin
   update public.qr_nonces set consumed=true,consumed_at=clock_timestamp() where nonce_hash=n.nonce_hash;
   insert into public.audit_logs(hospital_id,role,action,entity_type,entity_id)
     values(station.hospital_id,'scan','device_qr_verified','authentication',station.device_id);
-  return jsonb_build_object('verified',true,'tokenNumber',answer->'token','arrivedAt',answer->'arrivedAt');
+  return jsonb_build_object('verified',true,'tokenNumber',answer->'token');
 end $$;
 
 create function public.phase7f_desk(p_actor text,p_input jsonb)

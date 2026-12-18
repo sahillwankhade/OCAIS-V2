@@ -14,6 +14,7 @@ Preserve migrations 1–39 byte for byte. The planning groups below describe depen
 | 38 | 20261217142310_availability_and_readiness.sql | Availability and revision-bound activation readiness |
 | 39 | 20261218035030_patient_family_and_verified_discovery.sql | Signed patient records and purposes, verified discovery, favourites and revocable cards |
 | 40 | 20261218093341_queue_first_booking.sql | Capacity claims, checkout evidence, immutable token history and queue-first appointments |
+| 41 | 20261218101600_reception_operations.sql | Desk subjects, consent, shared allocation, restricted linkage, arrival evidence and token slips |
 
 ## Planning groups
 

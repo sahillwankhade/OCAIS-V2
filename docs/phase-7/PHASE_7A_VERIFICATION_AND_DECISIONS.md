@@ -38,3 +38,10 @@ Retention schedule requires approved durations by class before production. Ancho
 - Enforce at most three unresolved checkouts per canonical beneficiary and initiating account across channels. The reservation defaults to five minutes. A scoped Administrator can set a branch reservation window from three to ten minutes.
 - Retry preserves the original deadline. Cutoff, stop and break block new claims. A valid claim keeps its deadline through changes and converts only after current eligibility, service date and evidence checks. Capacity reductions protect existing commitments.
 - Expiry releases the seat. Late or conflicting evidence stays available for reconciliation and does not allocate another visit or initiate another charge.
+
+## Phase 7F local decisions
+
+- Desk subjects use a tenant-scoped identifier with name, age and registration consent. A demographic match prompts restricted review. Existing accounts use a 30-minute revocable booking consent reference and the existing canonical family authority.
+- The Phase 7E allocator serves all desk lanes. Physical presence chooses the protected lane independently of price. A durable local payment intent references a reservation or an existing upgrade visit.
+- Historical linkage proceeds through hospital evidence, independent review and a distinct administrator association. The token slip locator alone grants no access. Arrival provenance is a separate manual or leased-station record.
+- Provider verification, payment receipt issuance and entitlement remain gated for 7I. Printer stock, cameras, displays, and multi-device connectivity retain their external acceptance gates.

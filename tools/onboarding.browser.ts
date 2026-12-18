@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { randomUUID, createHmac } from "node:crypto";
+import { randomBytes, randomUUID, createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getServerClient } from "../packages/database/src";
@@ -587,7 +587,6 @@ test("signed branch review, private enrollment, setup and activation fences", as
     staffId: doctorEnrollment.account, assignmentId: doctorAssignment.id,
     source: "in_person_review", evidence: randomUUID(), workDate,
   });
-  await desk.close();
   const patientView = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await patientView.goto(patient + "/login");
   await patientView.getByRole("textbox", { name: "Mobile number", exact: true }).fill(
@@ -632,11 +631,98 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await patientView.getByRole("button", { name: "Confirm test checkout" }).click();
   await expect(patientView.getByRole("heading", { name: "Your visit" })).toBeVisible();
   await expect(patientView.getByText("001", { exact: true })).toBeVisible();
+  const device = randomUUID();
+  const credential = randomBytes(32).toString("hex");
+  sql(`insert into public.hospital_devices(device_id,hospital_id,doctor_id,device_type)
+    select '${device}','${branch}',doctor_id,'SCAN' from public.appointments
+      where hospital_id='${branch}' and token_number=1 and booking_reservation_id is not null;
+    insert into ocais_private.station_leases(device_id,hospital_id,doctor_id,device_type,enrolled_by,enrolled_at,credential_hash,expires_at)
+      select device_id,hospital_id,doctor_id,device_type,'${receptionEnrollment.account}',now(),
+        extensions.digest('${credential}','sha256'),now()+interval '20 minutes'
+      from public.hospital_devices where device_id='${device}'`);
+  await patientView.getByText("Arrival code", { exact: true }).click();
+  const identifier = patientView.waitForResponse((response) =>
+    response.url().endsWith("/api/reception") && response.request().postDataJSON().action === "arrival_identifier",
+  );
+  await patientView.getByRole("button", { name: "Generate arrival code" }).click();
+  const arrival = await identifier;
+  expect(arrival.ok()).toBe(true);
+  await expect(patientView.getByRole("img", { name: "Arrival QR" })).toBeVisible();
+  const scanner = await browser.newPage();
+  await scanner.addInitScript(() => { Object.defineProperty(window, "BarcodeDetector", { value: undefined }); });
+  await scanner.goto("http://127.0.0.1:4394/");
+  await scanner.getByRole("button", { name: "Use camera" }).click();
+  await expect(scanner.getByRole("status")).toContainText("Camera scanning is unavailable");
+  await scanner.getByLabel("Station ID").fill(device);
+  await scanner.getByLabel("Station credential").fill(credential);
+  await scanner.getByLabel("Arrival code").fill((await arrival.json()).identifier);
+  await scanner.getByRole("button", { name: "Confirm arrival" }).click();
+  await expect(scanner.getByRole("status")).toHaveText("Arrival recorded for token 001.");
+  await scanner.close();
   await patientView.getByRole("button", { name: "Cancel visit" }).click();
   await expect(patientView.getByText(/Voluntary cancellation and no-show/u)).toBeVisible();
   await patientView.getByRole("button", { name: "Confirm cancellation" }).click();
   await expect(patientView.getByText("Cancelled", { exact: true })).toBeVisible();
   await expect(patientView.getByText("001", { exact: true })).toBeVisible();
+
+  await desk.goto(hospital + "/dashboard#booking");
+  desk.setDefaultTimeout(12_000);
+  await desk.getByText("Patient lookup or registration", { exact: true }).click();
+  await desk.getByLabel("Full name", { exact: true }).fill("Synthetic Browser Desk Patient");
+  await desk.getByLabel("Age", { exact: true }).fill("38");
+  await desk.getByLabel("Patient consents to desk registration").check();
+  await desk.getByRole("button", { name: "Register desk patient" }).click();
+  await expect(desk.getByText("Desk patient registered", { exact: true })).toBeVisible();
+  const deskDoctor = desk.getByRole("combobox", { name: "Doctor", exact: true });
+  await expect(deskDoctor).toBeVisible();
+  await deskDoctor.selectOption({ label: "Synthetic Doctor" });
+  await desk.getByLabel("Patient is physically present").check();
+  await desk.getByRole("button", { name: "Confirm desk booking" }).click();
+  await expect(desk.getByRole("status").filter({ hasText: "Visit confirmed · Token 002" })).toBeVisible();
+  await desk.goto(hospital + "/dashboard#visits");
+  const deskVisit = desk.getByRole("article").filter({ has: desk.getByRole("heading", { name: /Token 002/u }) });
+  await expect(deskVisit.getByText("Waiting · Arrival unknown", { exact: true })).toBeVisible();
+  await desk.context().setOffline(true);
+  await expect(desk.getByRole("status")).toContainText("Checking session. Protected access is paused.");
+  await expect(desk.getByText("Record manual arrival", { exact: true })).toHaveCount(0);
+  await desk.context().setOffline(false);
+  await deskVisit.getByText("Record manual arrival", { exact: true }).click();
+  await deskVisit.getByLabel("Verify the correct patient is here").check();
+  const arrivalRequests: string[] = [];
+  await desk.route("**/api/reception", async (route) => {
+    const command = route.request().postDataJSON();
+    if (command.action !== "manual_arrival") { await route.continue(); return; }
+    arrivalRequests.push(command.request);
+    if (arrivalRequests.length === 1) {
+      const response = await route.fetch();
+      expect(response.ok()).toBe(true);
+      await route.abort();
+    } else await route.continue();
+  });
+  await deskVisit.getByRole("button", { name: "Confirm arrival" }).click();
+  await expect(desk.getByRole("alert").filter({ hasText: "Response interrupted." })).toBeVisible();
+  await deskVisit.getByRole("button", { name: "Confirm arrival" }).click();
+  await expect(deskVisit.getByText(/Waiting · Arrived/u)).toBeVisible();
+  expect(arrivalRequests).toEqual([arrivalRequests[0], arrivalRequests[0]]);
+  await desk.unroute("**/api/reception");
+  await deskVisit.getByRole("button", { name: "Prepare token slip" }).click();
+  await expect(desk.getByRole("button", { name: "Print token slip" })).toBeVisible();
+  const locator = desk.locator("section code");
+  await expect(locator).toBeVisible();
+  const reference = await locator.innerText();
+  await deskVisit.getByRole("combobox").selectOption("80");
+  await deskVisit.getByRole("button", { name: "Prepare token slip" }).click();
+  await expect(desk.locator('[data-stock="80"] code')).toHaveText(reference);
+  await patientView.goto(patient + "/dashboard#link-walk-in");
+  await expect(patientView.getByRole("heading", { name: "Link Walk-in Booking" })).toBeVisible();
+  const linkage = patientView.locator("form").filter({ has: patientView.getByRole("button", { name: "Request linkage" }) });
+  await linkage.getByRole("combobox", { name: "Hospital" }).selectOption(branch);
+  await linkage.getByLabel("Visit locator on the token slip").fill(reference);
+  await linkage.getByRole("button", { name: "Request linkage" }).click();
+  await expect(patientView.getByText("Request submitted. Visit reception for verification.", { exact: true })).toBeVisible();
+  await desk.goto(hospital + "/dashboard#activity");
+  await expect(desk.getByRole("article").filter({ hasText: "Token 002" }).getByText("Waiting for verification")).toBeVisible();
+  await desk.close();
 
   await patientView.goto(patient + "/dashboard#favourites");
   await expect(patientView.getByRole("heading", { name: "Synthetic Doctor" })).toBeVisible();

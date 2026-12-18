@@ -17,7 +17,7 @@ const headings = {
 export async function PortalDashboard({ portal, patientContent, hospitalContent }: {
   portal: HumanPortal;
   patientContent?: React.ReactNode;
-  hospitalContent?: (active: Pick<StaffContextOption, 'role' | 'hospitalName'>, switcher: React.ReactNode) => React.ReactNode;
+  hospitalContent?: (active: Pick<StaffContextOption, 'role' | 'hospitalName' | 'hospitalId'>, switcher: React.ReactNode) => React.ReactNode;
 }) {
   const cookie = (await headers()).get('cookie') ?? '';
   const current = await loadPortalSession(portal, cookie);
@@ -39,7 +39,7 @@ export async function PortalDashboard({ portal, patientContent, hospitalContent 
     const version = staffContextVersion(current.nativeId);
     return <StaffSession key={version} version={version}>
       {match && hospitalContent
-        ? hospitalContent({ role: active[0].role, hospitalName: active[0].hospitalName }, <><StaffContextSwitcher contexts={contexts} />{localBranches() && identity.role==='admin' && <BranchSetup key={identity.hospitalId} branch={identity.hospitalId}/>}</>)
+        ? hospitalContent({ role: active[0].role, hospitalName: active[0].hospitalName, hospitalId: active[0].hospitalId }, <><StaffContextSwitcher contexts={contexts} />{localBranches() && identity.role==='admin' && <BranchSetup key={identity.hospitalId} branch={identity.hospitalId}/>}</>)
         : <main><LocalizedText value="This request could not be completed. Try again." /> <a href="/dashboard"><LocalizedText value="Try again" /></a></main>}
     </StaffSession>;
   }

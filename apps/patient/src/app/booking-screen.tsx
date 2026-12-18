@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@ocaise/ui";
 import { localize } from "./copy";
+import { ArrivalIdentifier } from "./visit-linkage";
 import { usePatient } from "./preferences";
 
 type Booking = {
@@ -15,6 +16,7 @@ type Booking = {
   expiresAt: string;
   state: string;
   token?: number;
+  appointmentId?: string;
   reasons?: string[];
 };
 type Bookings = {
@@ -168,12 +170,13 @@ export function BookingScreen({ page, search }: { page: string; search: string }
             <p>{t("No appointments yet.", "अभी कोई अपॉइंटमेंट नहीं।", "अद्याप भेटी नाहीत.")}</p>}
           {records.reservations.map((record) => <article className="profile-summary stack" key={record.id}>
             {show(record)}
+            {record.appointmentId && record.state === "confirmed" && <ArrivalIdentifier visitId={record.appointmentId} />}
             {["reserved", "confirmed", "disrupted", "reconcile"].includes(record.state) &&
               <a href={"#" + (record.state === "reserved" ? "checkout" : "confirmation") + "?reservation=" + record.id}>
                 {t("View visit", "भेंट देखें", "भेट पाहा")}
               </a>}
           </article>)}
-          {records.legacy.map((record) => <article className="profile-summary stack" key={record.appointmentId}>{show(record)}</article>)}
+          {records.legacy.map((record) => <article className="profile-summary stack" key={record.appointmentId}>{show(record)}{record.state === "booked" && <ArrivalIdentifier visitId={record.appointmentId} />}</article>)}
         </> : !current ? <p>{t("This booking is unavailable.", "यह बुकिंग उपलब्ध नहीं है।", "ही बुकिंग उपलब्ध नाही.")} <a href="#appointments">{t("Appointments", "अपॉइंटमेंट", "भेटी")}</a></p> : <>
           {show(current)}
           <a href="#appointments">{t("Appointments", "अपॉइंटमेंट", "भेटी")}</a>
@@ -187,6 +190,7 @@ export function BookingScreen({ page, search }: { page: string; search: string }
               {t("Release reservation", "आरक्षण छोड़ें", "आरक्षण सोडा")}</Button>
           </>}
           {page === "confirmation" && current.state === "confirmed" && <>
+            {current.appointmentId && <ArrivalIdentifier visitId={current.appointmentId} />}
             <p>{t("Waiting. Arrival and live estimates are unavailable here.", "प्रतीक्षा। आगमन और लाइव अनुमान यहाँ उपलब्ध नहीं हैं।", "प्रतीक्षा. आगमन आणि प्रत्यक्ष अंदाज येथे उपलब्ध नाहीत.")}</p>
             {cancel ? <div className="stack"><p>{fee}</p>
               <Button disabled={busy} onClick={() => mutate("cancel", { id, acknowledged: true }, () => { setCancel(false); refresh(); })}>

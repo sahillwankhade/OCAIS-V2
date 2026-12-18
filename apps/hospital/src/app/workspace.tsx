@@ -8,6 +8,7 @@ import {
   useAuthLanguage,
   type AuthLanguage,
 } from "@ocaise/apps-shared/auth-localization";
+import { ReceptionDesk } from "./reception-desk";
 import { HospitalAuthority } from "./hospital-authority";
 
 const headings = {
@@ -34,6 +35,7 @@ const destinations = {
   attendance: ["clock", "Attendance & leave", "उपस्थिति और छुट्टी", "हजेरी व रजा"],
   devices: ["card", "Cabins & devices", "कक्ष और उपकरण", "कक्ष व उपकरणे"],
   reports: ["receipt", "Operational reports", "संचालन रिपोर्ट", "कामकाज अहवाल"],
+  linkage: ["ticket", "Walk-in linkage", "वॉक-इन लिंक", "प्रत्यक्ष भेट जोडणी"],
   settings: ["settings", "Settings", "सेटिंग्स", "सेटिंग्ज"],
   booking: ["ticket", "New booking", "नई बुकिंग", "नवीन नोंदणी"],
   lookup: ["search", "Patient lookup", "रोगी खोजें", "रुग्ण शोधा"],
@@ -62,6 +64,7 @@ const routes: Record<Role, Destination[]> = {
     "attendance",
     "devices",
     "reports",
+    "linkage",
     "settings",
   ],
   receptionist: ["booking", "lookup", "queue", "visits", "slips", "activity"],
@@ -124,7 +127,7 @@ export function Workspace({
   const arrival =
     role === "receptionist" &&
     hash === "#arrival" &&
-    typeof children === "function";
+    (authority || typeof children === "function");
   const current =
     items.find((i) => i.href === (arrival ? "#visits" : hash)) ?? items[0];
   const pageKey = arrival ? "arrival" : current.href.slice(1);
@@ -211,7 +214,8 @@ export function Workspace({
               : current.label}
         </h1>
         {authority ? (
-          <HospitalAuthority role={role} page={pageKey} />
+          role === "receptionist" || (role === "admin" && pageKey === "linkage") ?
+            <ReceptionDesk role={role} page={pageKey} /> : <HospitalAuthority role={role} page={pageKey} />
         ) : typeof children === "function" ? (
           children(pageKey)
         ) : overview && children ? (

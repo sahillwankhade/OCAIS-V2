@@ -1,6 +1,6 @@
 import { defineConfig } from '@playwright/test';
 
-const portals = { patient: 4390, hospital: 4391, admin: 4392, display: 4393 } as const;
+const portals = { patient: 4390, hospital: 4391, admin: 4392, display: 4393, scan: 4394 } as const;
 export default defineConfig({
   testDir: '.',
   testMatch: ['auth.browser.ts', 'onboarding.browser.ts'],
