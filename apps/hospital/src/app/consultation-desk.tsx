@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useQueueLive } from "@ocaise/apps-shared/queue-live";
 import { Button } from "@ocaise/ui";
 import type { Role } from "./workspace";
 
@@ -14,13 +15,16 @@ type Visit = {
   note_status: "pending" | "documented" | null;
   grace_seconds: number | null;
   first_held_at: string | null;
+  position: number | null;
+  earliest: string | null;
+  latest: string | null;
 };
 type Restriction = { id: string; kind: "break" | "booking_stop"; version: number; hospitalWide: boolean; deferred: boolean; endsAt: string | null };
-type View = { revision: number; asOf: string; current: string | null; next: string | null; admissionPaused: boolean; rows: Visit[]; restrictions: Restriction[] };
+type View = { waitingCount: number; congested: boolean | null; disrupted: boolean; revision: number; asOf: string; current: string | null; next: string | null; admissionPaused: boolean; rows: Visit[]; restrictions: Restriction[] };
 type Doctor = { id: string; name: string };
 type Note = { revision: number; body: string | null; followupOn: string | null };
 type Result = { state: string };
-type Pending = { visit: Visit; action: "entry" | "arrival" | "recall" | "hold" | "unhold" };
+type Pending = { visit: Visit; action: "entry" | "arrival" | "recall" | "hold" | "unhold" | "expire_hold" };
 
 const actions = {
   entry: ["Confirm entry", "I verified the patient and saw them enter the cabin."],
@@ -28,12 +32,14 @@ const actions = {
   recall: ["Verify and recall", "I verified the patient is present and ready."],
   hold: ["Hold visit", "I verified the absence or the patient requested a deferral."],
   unhold: ["Verify and return", "I verified the patient has returned and is ready."],
+  expire_hold: ["Review expired hold", "I verified absence, continuity and all return evidence."],
 } as const;
 
 const results: Record<string, string> = {
   consulting: "Consultation started.", completed: "Consultation finished.", arrived: "Arrival recorded.",
   called: "Patient called.", missed: "Visit marked missed.", waiting: "Visit returned to the queue.",
   held: "Visit held.", started: "Restriction started.", deferred: "Break scheduled after consultation.",
+  no_show: "No-show recorded.", disruption: "Facility interruption recorded.", restored: "Facility connection restored.",
   ended: "Restriction ended.", documented: "Note saved.", recommended: "Follow-up recommendation saved.",
 };
 
@@ -70,6 +76,14 @@ export function ConsultationDesk({ role, hospitalId }: { role: Role; hospitalId:
   const storageKey = ["ocais-consultation-receipt", hospitalId, role, doctorId].join(":");
   const selection = doctorId || null;
   const wide = hospitalWide || !selection;
+
+  useQueueLive<View>(doctors ? "/api/consultation?doctor=" + encodeURIComponent(doctorId) : null,
+    (latest) => {
+      if (locked.current) return;
+      setView(previous => previous && Date.parse(previous.asOf)>Date.parse(latest.asOf) ? previous : latest);
+      setError("");
+    },
+    () => { setView(undefined); setPending(undefined); setNote(undefined); setError("Queue connection interrupted. Rechecking authority."); });
 
   const refresh = useCallback(async () => {
     const attempt = ++epoch.current;
@@ -209,7 +223,7 @@ export function ConsultationDesk({ role, hospitalId }: { role: Role; hospitalId:
   function confirm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending && new FormData(event.currentTarget).get("verified")) {
-      void run(pending.action, { visitId: pending.visit.id, verified: true });
+      void run(pending.action, { visitId: pending.visit.id, verified: true, continuityVerified: pending.action === "expire_hold" });
     }
   }
 
@@ -243,9 +257,14 @@ export function ConsultationDesk({ role, hospitalId }: { role: Role; hospitalId:
     <div role="status" aria-live="polite">{message || (!error && !view ? "Checking queue…" : "")}</div>
     {error && <p role="alert">{error}</p>}
     {view && <>
-      <p>Updated {stamp(view.asOf)}. {view.admissionPaused ? "Consultation entry is paused." : null}</p>
+      <p>Updated {stamp(view.asOf)}. {view.waitingCount} waiting or called. {view.admissionPaused ? "Consultation entry is paused." : null}</p>
+      {view.congested && <p role="status">Estimated queue exceeds the remaining operating period.</p>}
       <section className="panel stack" aria-label="Breaks and booking">
         <h2>Breaks and booking</h2>
+        {role !== "doctor" && <Button kind="secondary" disabled={busy} onClick={() => {
+          if (window.confirm(view.disrupted ? "Confirm facility operations are restored?" : "Confirm the entire facility is disrupted?"))
+            void run(view.disrupted ? "disruption_end" : "disruption_start", { hospitalWide: true, verified: true });
+        }}>{view.disrupted ? "Confirm facility restored" : "Report facility disruption"}</Button>}
         {role !== "doctor" && <label>Scope <select value={wide ? "hospital" : "doctor"}
           onChange={(event) => setHospitalWide(event.target.value === "hospital")}>
           <option value="doctor" disabled={!selection}>Selected doctor</option><option value="hospital">Entire hospital</option>
@@ -272,6 +291,9 @@ export function ConsultationDesk({ role, hospitalId }: { role: Role; hospitalId:
         {view.rows.map((visit) => <article className="panel stack" key={visit.id} aria-label={"Token " + token(visit)}>
           <h3>Token {token(visit)} · {visit.state}</h3>
           {view.next === visit.id && <p>Next eligible</p>}
+          {visit.position !== null && <p>Position {visit.position} · {visit.earliest && visit.latest
+            ? stamp(visit.earliest) + " – " + stamp(visit.latest) : "Estimate unavailable"}</p>}
+          {visit.state === "held" && visit.first_held_at && <p>Hold ends {stamp(new Date(Date.parse(visit.first_held_at)+1800000).toISOString())}</p>}
           {visit.arrived_at && <p>Arrival recorded at {stamp(visit.arrived_at)}</p>}
           {visit.started_at && <p>Started {stamp(visit.started_at)}{visit.finished_at ? " · Finished " + stamp(visit.finished_at)
             + " · " + Math.floor((Date.parse(visit.finished_at)-Date.parse(visit.started_at))/60000) + " min" : ""}</p>}
@@ -289,10 +311,12 @@ export function ConsultationDesk({ role, hospitalId }: { role: Role; hospitalId:
               onClick={() => void run("mark_missed", { visitId: visit.id })}>Mark missed</Button>}
             {visit.state === "missed" && <Button kind="secondary" type="button" disabled={busy}
               onClick={() => setPending({ visit, action: "recall" })}>Verify and recall</Button>}
-            {(visit.state === "waiting" || visit.state === "missed") && !holdExpired(visit) && <Button kind="secondary" type="button" disabled={busy}
+            {(visit.state === "waiting" || visit.state === "missed" || visit.state === "called") && !holdExpired(visit) && <Button kind="secondary" type="button" disabled={busy}
               onClick={() => setPending({ visit, action: "hold" })}>Hold visit</Button>}
             {visit.state === "held" && !holdExpired(visit) && <Button kind="secondary" type="button" disabled={busy}
               onClick={() => setPending({ visit, action: "unhold" })}>Verify and return</Button>}
+            {visit.state === "held" && holdExpired(visit) && <Button kind="secondary" disabled={busy}
+              onClick={() => setPending({ visit, action: "expire_hold" })}>Review expired hold</Button>}
             {view.current === visit.id && <Button kind="secondary" type="button" disabled={busy}
               onClick={() => void run("finish")}>Finish consultation</Button>}
             {role === "doctor" && visit.note_status && <Button kind="secondary" type="button" disabled={busy}

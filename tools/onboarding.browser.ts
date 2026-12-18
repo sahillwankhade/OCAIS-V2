@@ -648,6 +648,26 @@ test("signed branch review, private enrollment, setup and activation fences", as
   const arrival = await identifier;
   expect(arrival.ok()).toBe(true);
   await expect(patientView.getByRole("img", { name: "Arrival QR" })).toBeVisible();
+  await test.step("Phase 7H mobile entitled tracking, manual travel and denied location permission", async () => {
+    const confirmationUrl = patientView.url();
+    await patientView.goto(patient + "/dashboard#live");
+    await expect(patientView.getByText("No entitled visits are available.")).toBeVisible();
+    const fixtureKey = process.env.OCAIS_7E_SYNTHETIC_KEY!;
+    sql(`insert into ocais_private.queue_test_entitlements(appointment_id,patient_id,fixture_digest,expires_at)
+      select a.id,a.patient_id,extensions.digest('${fixtureKey}','sha256'),now()+interval '10 minutes'
+      from public.appointments a where a.hospital_id='${branch}' and a.token_number=1;
+      insert into ocais_private.queue_travel_destinations values('${branch}',18.52,73.86)`);
+    await expect(patientView.getByLabel("Journey minutes")).toBeVisible({ timeout: 15000 });
+    const cdp = await patientView.context().newCDPSession(patientView);
+    await cdp.send("Browser.setPermission", { permission: { name: "geolocation" }, setting: "denied", origin: patient });
+    await patientView.getByRole("button", { name: "Share device location" }).click();
+    await expect(patientView.getByText("Location permission unavailable. Enter travel duration.")).toBeVisible();
+    await patientView.getByLabel("Journey minutes").fill("15");
+    await expect(patientView.getByLabel("Arrival buffer minutes")).toHaveValue("20");
+    await expect(patientView.getByText(/Recommended departure|Prepare to depart/u)).toBeVisible();
+    await cdp.detach();
+    await patientView.goto(confirmationUrl);
+  });
   const scanner = await browser.newPage();
   await scanner.addInitScript(() => { Object.defineProperty(window, "BarcodeDetector", { value: undefined }); });
   await scanner.goto("http://127.0.0.1:4394/");
@@ -659,6 +679,11 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await scanner.getByRole("button", { name: "Confirm arrival" }).click();
   await expect(scanner.getByRole("status")).toHaveText("Arrival recorded for token 001.");
   await scanner.close();
+  const confirmationUrl = patientView.url();
+  await patientView.goto(patient + "/dashboard#live");
+  await expect(patientView.getByText("Arrival verified", { exact: true })).toBeVisible({ timeout: 15000 });
+  await expect(patientView.getByLabel("Journey minutes")).toHaveCount(0);
+  await patientView.goto(confirmationUrl);
   await patientView.getByRole("button", { name: "Cancel visit" }).click();
   await expect(patientView.getByText(/Voluntary cancellation and no-show/u)).toBeVisible();
   await patientView.getByRole("button", { name: "Confirm cancellation" }).click();
@@ -803,7 +828,20 @@ test("signed branch review, private enrollment, setup and activation fences", as
     expect(nodes.some((node) => node.role?.value === "button" && node.name?.value === "Confirm entry")).toBe(true);
     await cdp.detach();
 
+    await test.step("Phase 7H direct Hold and verified return synchronize across signed roles", async () => {
+      await second.getByRole("button", { name: "Hold visit", exact: true }).click();
+      await second.getByRole("checkbox", { name: /verified the absence/u }).check();
+      await second.getByRole("button", { name: "Hold visit for token 003" }).click();
+      await expect(next.getByRole("heading", { name: "Token 003 · held" })).toBeVisible({ timeout: 15000 });
+      await expect(current.getByRole("heading", { name: "Token 002 · consulting" })).toBeVisible();
+      await next.getByRole("button", { name: "Verify and return", exact: true }).click();
+      await next.getByRole("checkbox", { name: /verified the patient has returned/u }).check();
+      await next.getByRole("button", { name: "Verify and return for token 003" }).click();
+      await expect(second.getByRole("heading", { name: "Token 003 · waiting" })).toBeVisible({ timeout: 15000 });
+      await expect(next.getByText("Next eligible", {exact:true})).toBeVisible();
+    });
     await doctorSession.route("**/api/consultation", async (route) => {
+      if (route.request().method() !== "POST") { await route.continue(); return; }
       const command = route.request().postDataJSON();
       if (command.action === "entry") {
         const response = await route.fetch();

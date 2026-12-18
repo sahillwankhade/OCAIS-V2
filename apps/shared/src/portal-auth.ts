@@ -82,6 +82,36 @@ export async function phase7dRequest(request: Request, portal: 'patient' | 'hosp
   }
 }
 
+export async function smartQueueLive(request: Request, portal: 'hospital' | 'patient') {
+  try {
+    const { store, origin, transport, db } = runtime(portal);
+    const source = request.headers.get('origin');
+    if ((source !== null && source !== origin) || request.headers.get('x-ocais-request') !== '1')
+      return response({ error: 'Invalid request' }, 403);
+    const token = readSessionToken(request.headers.get('cookie') ?? '', portal, transport);
+    const actor = hashToken(token);
+    const query = new URL(request.url).searchParams;
+    const doctor = query.get('doctor');
+    if (!actor || !token || (doctor && !isId(doctor))) return response({ error: 'Not authorized' }, 403);
+    const fixture = process.env.NODE_ENV === 'development' && /^http:\/\/127\.0\.0\.1:\d+$/u.test(origin)
+      && /^http:\/\/127\.0\.0\.1:\d+$/u.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
+      ? process.env.OCAIS_7E_SYNTHETIC_KEY ?? '' : '';
+    const read = async (signal: AbortSignal) => {
+      const current = await store.get(token, portal);
+      if (!current || current === 'refreshing' || signal.aborted) return null;
+      const result = portal === 'hospital'
+        ? await db.rpc('phase7g_queue', { p_actor: actor, p_input: { action: 'read', doctorId: doctor } }).abortSignal(signal)
+        : await db.rpc('phase7h_patient_queue', { p_actor: actor, p_fixture_key: fixture }).abortSignal(signal);
+      return result.error ? null : result.data;
+    };
+    if (query.get('live') === '1') return liveStream(request, read);
+    const result = await read(request.signal);
+    return result && typeof result === 'object' ? response(result) : response({ error: 'Queue unavailable' }, 403);
+  } catch {
+    return response({ error: 'Queue unavailable' }, 503);
+  }
+}
+
 export async function phase7gRequest(request: Request) {
   try {
     const { store, origin, transport, db } = runtime('hospital');

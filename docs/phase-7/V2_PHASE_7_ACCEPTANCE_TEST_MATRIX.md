@@ -24,7 +24,9 @@ All rows are **not-tested** for the proposed business implementation. Phase 6 ev
 | --- | --- | --- |
 | Windows signed Scan arrival | Local timeout retained from Phase 7F. The signed journey completed in accepted CI. | Reproduce the local station confirmation with client, route and database timing. |
 | Physical camera and printer | Pending hardware acceptance. | Perform camera and manual fallback checks on an approved station, then verify 58 mm and 80 mm printer output. |
-| Supervisory Phase 7G review | Pending. | Review signed consultation, queue and note evidence before authorizing Phase 7H. |
+| Supervisory Phase 7G review | Accepted for local engineering. | Phase 7G exact-head CI 50363410935. |
+| Supervisory Phase 7H review | Pending. | Review queue, protected expiry, uncertainty, travel and reconnect evidence. |
+| Smart Queue calibration and physical multi-device recovery | Pending later validation. | Phase 7M, 8E.1 and 9B require independent duration calibration, real devices and cutoff/reconnect evidence. |
 
 ## 7M environment and later gates
 

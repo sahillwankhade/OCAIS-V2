@@ -91,6 +91,8 @@ export function BookingScreen({ page, search }: { page: string; search: string }
     if (state === "reconcile" || state === "review_required") return t("This checkout needs review before another attempt.", "फिर कोशिश करने से पहले इस चेकआउट की समीक्षा ज़रूरी है।", "पुन्हा प्रयत्न करण्यापूर्वी चेकआउटची तपासणी आवश्यक आहे.");
     if (state === "reserved" || state === "payment_pending") return t("Checkout pending", "चेकआउट लंबित", "चेकआउट प्रलंबित");
     if (state === "confirmed" || state === "booked") return t("Confirmed", "पुष्टि हुई", "निश्चित");
+    if (state === "in_consult") return t("In consultation", "परामर्श चल रहा है", "तपासणी सुरू आहे");
+    if (state === "no_show") return t("No-show recorded", "अनुपस्थिति दर्ज", "गैरहजेरी नोंदली");
     if (state === "completed") return t("Completed", "पूरा हुआ", "पूर्ण");
     if (state === "cancelled") return t("Cancelled", "रद्द", "रद्द");
     if (state === "disrupted") return t("Hospital disruption. Contact reception.", "अस्पताल में व्यवधान। रिसेप्शन से संपर्क करें।", "रुग्णालयात व्यत्यय. स्वागत कक्षाशी संपर्क साधा.");
@@ -191,7 +193,7 @@ export function BookingScreen({ page, search }: { page: string; search: string }
           </>}
           {page === "confirmation" && current.state === "confirmed" && <>
             {current.appointmentId && <ArrivalIdentifier visitId={current.appointmentId} />}
-            <p>{t("Waiting. Arrival and live estimates are unavailable here.", "प्रतीक्षा। आगमन और लाइव अनुमान यहाँ उपलब्ध नहीं हैं।", "प्रतीक्षा. आगमन आणि प्रत्यक्ष अंदाज येथे उपलब्ध नाहीत.")}</p>
+            <a href="#live">{t("Visit confirmed. Open the Virtual Waiting Room for entitled tracking.", "भेंट की पुष्टि हुई। ट्रैकिंग के लिए वर्चुअल प्रतीक्षा कक्ष खोलें।", "भेट निश्चित झाली. ट्रॅकिंगसाठी आभासी प्रतीक्षा कक्ष उघडा.")}</a>
             {cancel ? <div className="stack"><p>{fee}</p>
               <Button disabled={busy} onClick={() => mutate("cancel", { id, acknowledged: true }, () => { setCancel(false); refresh(); })}>
                 {t("Confirm cancellation", "रद्द करने की पुष्टि करें", "रद्द करण्याची पुष्टी करा")}</Button>

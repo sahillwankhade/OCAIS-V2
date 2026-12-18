@@ -1,5 +1,6 @@
 "use client";
 
+import { SmartWaitingRoom } from "./smart-waiting-room";
 import { useEffect, useRef, useState } from "react";
 import { ActionLink, Brand, Navigation, copy } from "@ocaise/ui";
 import { PatientMfaSettings } from "@ocaise/apps-shared/security-settings";
@@ -303,6 +304,7 @@ function Screen({
       </div>
     );
   if (page === "link-walk-in") return preview ? <WalkInLink locale={locale} /> : <VisitLinkage />;
+  if (!preview && page === "live") return <SmartWaitingRoom />;
   if (!preview && ["book", "checkout", "confirmation", "appointments"].includes(page))
     return <BookingScreen key={page} page={page} search={search} />;
   if (!preview && ["find", "all", "doctors", "hospitals", "doctor", "hospital", "family", "favourites", "card"].includes(page))

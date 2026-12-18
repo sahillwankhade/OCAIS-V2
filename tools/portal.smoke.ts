@@ -36,10 +36,10 @@ test('serves the portal, health endpoint, compiled tokens and local fonts', asyn
     await expect(page.getByLabel('Arrival code')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Confirm arrival' })).toBeVisible();
   } else {
-    await expect(page.getByRole('heading', { name: 'OCAIS V2' })).toBeVisible();
-    await expect(page.locator('.text-slate-600')).toContainText(new RegExp(info.project.name, 'i'));
-    await expect(page.locator('main')).toHaveCSS('display', 'flex');
-    await expect(page.locator('.text-slate-600')).toHaveCSS('color', 'rgb(71, 85, 105)');
+    await expect(page.getByRole('heading', { name: 'Queue display' })).toBeVisible();
+    await expect(page.getByLabel('Station ID')).toBeVisible();
+    await expect(page.getByLabel('Station credential')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Connect display' })).toBeVisible();
   }
   const fonts = await page.evaluate(async () => {
     const body = getComputedStyle(document.body);

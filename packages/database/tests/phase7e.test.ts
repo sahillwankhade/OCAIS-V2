@@ -677,3 +677,84 @@ it("Phase 7G orders concurrent break activation and entry without changing the v
   expect(sql("select has_function_privilege('authenticated','public.phase7g_queue(text,jsonb)','execute')")).toBe("f");
   expect(sql("select has_table_privilege('service_role','ocais_private.consultation_notes','select')")).toBe("f");
 }, 30000);
+
+it("Phase 7H holds a called visit and orders verified returns behind a valid call", async () => {
+  const c = await clinic();
+  const ids = [];
+  for (const name of ["First", "Second", "Third"])
+    ids.push((await deskBook(c, (await registerDesk(c, "Synthetic " + name))!.id))!.appointmentId!);
+  queueDesk(c);
+  const [first, second, third] = ids;
+  const act = (action: string, revision: number, visitId: string) =>
+    consultation(c.staff, c, action, { revision, expectedCurrent: null, visitId, verified: true });
+  expect(await act("call", 0, first!)).toMatchObject({ state: "called" });
+  expect(await act("hold", 1, first!)).toMatchObject({ state: "held" });
+  expect(await act("hold", 2, second!)).toMatchObject({ state: "held" });
+  expect(await act("call", 3, third!)).toMatchObject({ state: "called" });
+  expect(await act("unhold", 4, second!)).toMatchObject({ state: "waiting" });
+  expect(await act("unhold", 5, first!)).toMatchObject({ state: "waiting" });
+  expect(await consultation(c.staff, c, "read")).toMatchObject({
+    next: third, waitingCount: 3, rows: [
+      { id: first, position: 3 }, { id: second, position: 2 }, { id: third, position: 1 },
+    ],
+  });
+}, 30000);
+
+it("Phase 7H only expires a held visit with complete continuity and never cancels a returned or disrupted visit", async () => {
+  const c = await clinic();
+  const ids: string[] = [];
+  for (const name of ["Expiry", "Return", "Disruption"])
+    ids.push((await deskBook(c, (await registerDesk(c, "Synthetic " + name))!.id))!.appointmentId!);
+  queueDesk(c);
+  const [first, second, third] = ids as [string,string,string];
+  const act = (action: string, revision: number, visitId: string) =>
+    consultation(c.staff, c, action, { revision, expectedCurrent: null, visitId, verified: true, continuityVerified: true });
+  for (const [i, id] of ids.entries()) expect(await act("hold", i, id)).toMatchObject({ state: "held" });
+  sql(`update ocais_private.queue_marks set first_held_at=now()-interval '31 minutes' where appointment_id in (${ids.map(q).join(",")})`);
+  expect(await act("unhold", 3, first)).toBeNull();
+  expect(await act("expire_hold", 3, first)).toBeNull();
+  sql(`insert into ocais_private.queue_signals
+    select ${q(c.hospitalId)},t from generate_series(date_bin(interval '10 seconds',now()-interval '32 minutes','2000-01-01'),now(),interval '10 seconds') t
+    on conflict do nothing;
+    insert into ocais_private.queue_returns(appointment_id,hold_cycle,actor,accepted_at,return_order)
+    select appointment_id,hold_cycle,${q(c.staff.id)},first_held_at+interval '29 minutes 59 seconds',nextval('ocais_private.queue_return_order')
+      from ocais_private.queue_marks where appointment_id=${q(second)}`);
+  expect(await act("expire_hold", 3, second)).toMatchObject({ state: "waiting" });
+  const request = randomUUID();
+  const expiry = { revision: 4, expectedCurrent: null, visitId: first, verified: true, continuityVerified: true, request };
+  expect(await consultation(c.staff, c, "expire_hold", expiry)).toMatchObject({ state: "no_show" });
+  expect(await consultation(c.staff, c, "expire_hold", expiry)).toMatchObject({ state: "no_show" });
+  expect(sql(`select count(*) from ocais_private.queue_expiries where appointment_id=${q(first)}`)).toBe("1");
+  expect(sql(`select a.state||':'||a.token_number||':'||r.state from public.appointments a
+    join ocais_private.booking_reservations r on r.id=a.booking_reservation_id where a.id=${q(first)}`)).toBe("NO_SHOW:1:confirmed");
+  expect(await consultation(c.staff, c, "disruption_start", { hospitalWide: true, verified: true })).toMatchObject({ state: "disruption" });
+  expect(await act("expire_hold", 5, third)).toBeNull();
+  expect(await reserve(await patient(), c)).toMatchObject({ state: "unavailable" });
+  expect(await consultation(c.staff, c, "disruption_end", { hospitalWide: true, verified: true })).toMatchObject({ state: "restored" });
+  expect(await act("expire_hold", 5, third)).toBeNull();
+  expect(sql(`select state from public.appointments where id=${q(third)}`)).toBe("BOOKED");
+}, 30000);
+
+it("Phase 7H gates private tracking on isolated entitlement and shares queue estimates without leaking clinical data", async () => {
+  const c = await clinic(), customer = await patient(), foreign = await patient();
+  const reservation = await reserve(customer,c);
+  await evidence(customer,reservation!.id);
+  const paid = await call(customer,"confirm",{ id:reservation!.id,fixtureKey:fixture });
+  const visitId = paid!.appointmentId!;
+  const track = async (actor: Actor, key = fixture) => {
+    const { data,error } = await db.rpc("phase7h_patient_queue", { p_actor: actor.token,p_fixture_key:key });
+    expect(error).toBeNull();
+    return data;
+  };
+  expect(await track(customer)).toEqual({ visits: [] });
+  sql(`insert into ocais_private.queue_test_entitlements
+    values(${q(visitId)},${q(customer.id)},extensions.digest(${q(fixture)},'sha256'),now()+interval '5 minutes')`);
+  expect(await track(foreign)).toEqual({ visits: [] });
+  expect(await track(customer,"wrong")).toEqual({ visits: [] });
+  expect(await track(customer)).toMatchObject({ visits: [{ id:visitId,token:1,estimate:{position:1},arrivalBufferMinutes:20 }] });
+  queueDesk(c);
+  const staff = await consultation(c.staff,c,"read");
+  expect(staff).toMatchObject({ waitingCount: 1, rows: [{id:visitId,position:1}] });
+  expect(await consultation(c.staff,c,"start_break",{hospitalWide:false})).toMatchObject({state:"started"});
+  expect(await track(customer)).toMatchObject({visits:[{estimate:{position:1,earliest:null,latest:null}}]});
+}, 30000);
