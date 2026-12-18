@@ -678,8 +678,8 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await expect(patientView.getByRole("img", { name: "Arrival QR" })).toBeVisible();
   await test.step("Phase 7H mobile entitled tracking, manual travel and denied location permission", async () => {
     const confirmationUrl = patientView.url();
-    await patientView.goto(patient + "/dashboard#live");
     sql(`insert into ocais_private.queue_travel_destinations values('${branch}',18.52,73.86)`);
+    await patientView.goto(patient + "/dashboard#live");
     await expect(patientView.getByLabel("Journey minutes")).toBeVisible({ timeout: 15000 });
     const cdp = await patientView.context().newCDPSession(patientView);
     const { targetInfo } = await cdp.send("Target.getTargetInfo");
