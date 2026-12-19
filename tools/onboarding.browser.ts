@@ -47,7 +47,7 @@ async function operator(page: Page, roles: string[]) {
   );
   sql(`insert into ocais_private.verified_operators(operator_id,person_id,ready_at) values ('${id}',gen_random_uuid(),now());
     insert into ocais_private.privileged_delegations(operator_mapping,capability)
-    select id,unnest(array[${roles.map((role) => "'" + (role.startsWith("branch_") || role.startsWith("finance_") || role === "staff_review" ? role : "branch_" + role) + "'").join(",")}]) from ocais_private.verified_operators where operator_id='${id}'`);
+    select id,unnest(array[${roles.map((role) => "'" + (role.startsWith("branch_") || role.startsWith("finance_") || role === "notification_read" || role === "staff_review" ? role : "branch_" + role) + "'").join(",")}]) from ocais_private.verified_operators where operator_id='${id}'`);
   await page.goto(admin + "/login");
   await page.getByLabel("Administrator account ID").fill(id);
   await page.getByLabel("Password", { exact: true }).fill(password);
@@ -103,7 +103,7 @@ test("signed branch review, private enrollment, setup and activation fences", as
   sql(`insert into ocais_private.branch_people(person,email,full_name,verification_ref)
     values(gen_random_uuid(),'${email}','Test Admin',gen_random_uuid())`);
   const [makerId] = await Promise.all([
-    operator(page, ["request", "issue", "review"]),
+    operator(page, ["request", "issue", "review","notification_read"]),
     operator(reviewer, ["review", "staff_review"]),
   ]);
   const post = (p: Page, body: object, origin = admin) =>
@@ -655,6 +655,16 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await patientView.context().setOffline(false);
   await patientView.getByRole("button",{name:"Confirm simulated capture"}).click();
   await expect(patientView.getByRole("heading", { name: "Your visit" })).toBeVisible();
+  await patientView.goto(patient+"/dashboard#notifications");
+  await expect(patientView.getByText("Your appointment is confirmed. View your assigned token.")).toBeVisible();
+  await expect(patientView.getByText("Payment verified. Your receipt is available.")).toBeVisible();
+  await patientView.getByRole("button",{name:"Mark all read"}).click();
+  await expect(patientView.getByText("0 unread",{exact:true})).toBeVisible();
+  await patientView.locator('select[name="patient-language"]').selectOption("hi");
+  await expect(patientView.getByRole("heading",{name:"सूचनाएँ"})).toBeVisible();
+  await patientView.locator('select[name="patient-language"]').selectOption("mr");
+  await expect(patientView.getByRole("heading",{name:"सूचना"})).toBeVisible();
+  await patientView.locator('select[name="patient-language"]').selectOption("en");
   await expect(patientView.getByText("001", { exact: true })).toBeVisible();
   await patientView.goto(patient + "/dashboard#appointments");
   await patientView.getByRole("button",{name:"Load authorized payments"}).click();
@@ -1062,6 +1072,12 @@ test("signed branch review, private enrollment, setup and activation fences", as
       await Promise.allSettled([financeMaker.close(),financeReviewer.close()]);
     }
   });
+  await desk.goto(hospital+"/dashboard#activity");
+  await desk.getByRole("button",{name:"Load delivery status"}).click();
+  await expect(desk.getByText(/Essential failures/)).toBeVisible();
+  await page.goto(admin+"/dashboard");
+  await page.getByRole("button",{name:"Load delivery status"}).click();
+  await expect(page.getByText(/Synthetic expense/)).toBeVisible();
   await desk.close();
   expect((await post(member, { action: "status" }, hospital)).ok()).toBe(false);
   await run(page, "save", {

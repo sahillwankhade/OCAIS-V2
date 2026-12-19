@@ -135,6 +135,21 @@ export async function phase7gRequest(request: Request) {
   }
 }
 
+export async function phase7jRequest(request: Request, portal: HumanPortal) {
+  try {
+    const { origin,transport,store,db }=runtime(portal);
+    const input=await readAuthRequest(request,origin);
+    if (!input || typeof input.action!=='string') return response({error:'Invalid request'},400);
+    const token=readSessionToken(request.headers.get('cookie')??'',portal,transport);
+    const actor=hashToken(token);
+    const current=token && await store.get(token,portal);
+    if (!actor || !current || current==='refreshing') return response({error:'Unavailable'},401);
+    const result=portal==='patient' ? await db.rpc('phase7j_notifications',{p_actor:actor,p_input:input})
+      : input.action==='read' ? await db.rpc('phase7j_overview',{p_actor:actor,p_portal:portal}) : null;
+    return result?.data && !result.error ? response(result.data as object) : response({error:'Unavailable'},403);
+  } catch {return response({error:'Unavailable'},503);}
+}
+
 export async function phase7iWebhook(request: Request) {
   const fixture = process.env.OCAIS_7E_SYNTHETIC_KEY ?? '';
   const local = process.env.NODE_ENV === 'development' && /^http:\/\/127\.0\.0\.1:\d+$/u.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
@@ -591,7 +606,7 @@ export async function portalAuthPost(request: Request, portal: HumanPortal) {
         }
         return response({ verified: true });
       }
-      if (input.action === 'request-otp') return await patient.requestOtp(input.phone, ip)
+      if (input.action === 'request-otp') return await patient.requestOtp(input.phone, ip, input.channel ?? "whatsapp")
         ? response({ next: 'otp' })
         : response({ error: 'Enter a valid mobile number.' }, 400);
       if (input.action === 'verify-otp') {

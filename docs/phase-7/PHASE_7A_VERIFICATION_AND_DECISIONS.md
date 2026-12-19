@@ -49,3 +49,7 @@ Retention schedule requires approved durations by class before production. Ancho
 ## Phase 7I commercial and provider gates
 
 The approved service price remains 2,000 INR paise. Local synthetic payment, cash and bank evidence are isolated. Production merchant identity, tax treatment, provider charges, evidenced settlement/refund capabilities, cash limits and remittance deadlines require owner and financial/legal acceptance. No production figures have been inferred.
+
+## Phase 7J delivery gates
+
+MSG91 account, Meta templates, DLT, live signed delivery reports, real Web Push keys and device behavior, congestion thresholds and expense evidence remain external gates. The existing native OTP fixture and shared policy limits are preserved.

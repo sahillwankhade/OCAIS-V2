@@ -55,6 +55,7 @@ export function AuthScreen({ portal, expired, patientBrand, patientIntent }: {
   const [setupId, setSetupId] = useState('');
   const [directoryError, setDirectoryError] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [otpChannel,setOtpChannel]=useState<'whatsapp'|'sms'>('whatsapp');
 
   useEffect(() => {
     if (patient && previous.current !== step) heading.current?.focus();
@@ -154,7 +155,7 @@ export function AuthScreen({ portal, expired, patientBrand, patientIntent }: {
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    if (step === 'phone') void submit({ action: 'request-otp', phone });
+    if (step === 'phone') void submit({ action: 'request-otp', phone, channel: otpChannel });
     if (step === 'otp') void submit({ action: 'verify-otp', code: form.get('code'), phone, remember });
     if (step === 'mfa' || step === 'enrollment') void submit({ action: 'verify-mfa', code: form.get('code') });
     if (step === 'appointment') void submit({ action: 'prepare-appointment-enrollment', appointment: form.get('appointment'),
@@ -310,9 +311,16 @@ export function AuthScreen({ portal, expired, patientBrand, patientIntent }: {
         </div>}
         {(step === 'recovery' || step === 'recovery-code' || step === 'recovery-mfa') &&
           <a href="/login" className={link + ' mt-3 inline-flex items-center'}>{t('Back to sign in')}</a>}
+        {patient && step === 'phone' && <label className="mt-3 block">
+          {t('OTP delivery preference')}
+          <select aria-label={t('OTP delivery preference')} value={otpChannel} disabled={!ready||pending} onChange={event=>setOtpChannel(event.target.value==='sms'?'sms':'whatsapp')}>
+            <option value="whatsapp">{t('WhatsApp preferred (local SMS fixture)')}</option>
+            <option value="sms">{t('SMS alternative')}</option>
+          </select>
+        </label>}
         {step === 'otp' && <div className="mt-3 flex flex-wrap justify-between gap-2">
           <button className={link + ' disabled:text-slate-600'} type="button" disabled={pending || seconds > 0}
-            onClick={() => void submit({ action: 'request-otp', phone })}>{seconds > 0 ? t('Resend in {seconds}s', { seconds }) : t('Resend code')}</button>
+            onClick={() => void submit({ action: 'request-otp', phone, channel: otpChannel })}>{seconds > 0 ? t('Resend in {seconds}s', { seconds }) : t('Resend code')}</button>
           <button className={link} type="button" disabled={pending} onClick={() => { setStep('phone'); setMessage(''); }}>{t('Change mobile number')}</button>
         </div>}
         <details className="mt-8 border-t border-slate-300 pt-4 text-sm leading-relaxed text-slate-800">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { notificationRequest } from "@ocaise/apps-shared/notification-ui";
 import { useQueueLive } from "@ocaise/apps-shared/queue-live";
 import { localize } from "./copy";
 import { usePatient } from "./preferences";
@@ -75,6 +76,12 @@ export function SmartWaitingRoom() {
               value={journeys[visit.id] ?? ""} onChange={event => setJourneys(current => ({ ...current, [visit.id]: event.target.value }))} /></label>
             <label>{t("Arrival buffer minutes", "आगमन के अतिरिक्त मिनट", "आगमनासाठी अतिरिक्त मिनिटे")} <input type="number" min="0" max="120"
               value={buffers[visit.id] ?? String(visit.arrivalBufferMinutes)} onChange={event => setBuffers(current => ({ ...current, [visit.id]: event.target.value }))} /></label>
+            {departure && <button className="secondary" type="button" disabled={stale} onClick={async()=>{
+              try {
+                await notificationRequest({action:"travel",visitId:visit.id,journeyMinutes:Number(journeys[visit.id]),bufferMinutes:Number(buffers[visit.id]??visit.arrivalBufferMinutes)});
+                setLocation(current=>({...current,[visit.id]:t("Travel reminder saved.","यात्रा अनुस्मारक सहेजा गया।","प्रवासाची आठवण जतन केली.")}));
+              } catch {setLocation(current=>({...current,[visit.id]:t("Travel reminder unavailable.","यात्रा अनुस्मारक उपलब्ध नहीं है।","प्रवासाची आठवण उपलब्ध नाही.")}));}
+            }}>{t("Save travel reminders","यात्रा अनुस्मारक सहेजें","प्रवासाची आठवण जतन करा")}</button>}
             {departure && <p>{departure.getTime() <= Date.now() ? t("Prepare to depart now or contact reception.", "अब निकलने की तैयारी करें या रिसेप्शन से संपर्क करें।", "आता निघण्याची तयारी करा किंवा स्वागत कक्षाशी संपर्क साधा.") :
               t("Recommended departure", "प्रस्थान की सिफारिश", "शिफारस केलेली निघण्याची वेळ")+" "+time(departure.toISOString())}</p>}
           </div>}

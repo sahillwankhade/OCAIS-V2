@@ -1,5 +1,6 @@
 "use client";
 
+import { NotificationOverview } from "@ocaise/apps-shared/notification-ui";
 import { PaymentCheckout, PaymentHistory } from "@ocaise/apps-shared/payment-ui";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@ocaise/ui";
@@ -206,7 +207,7 @@ export function ReceptionDesk({ page, role }: { page: string; role: "receptionis
     </section>}
 
     {payment && view.syntheticCheckout && <PaymentCheckout key={"reservationId" in payment ? payment.reservationId : payment.visitId} {...payment} cash onConfirmed={() => void refresh()} />}
-    {page === "activity" && <PaymentHistory />}
+    {page === "activity" && <><PaymentHistory /><NotificationOverview /></>}
     {["activity", "linkage"].includes(page) && <section className="stack">
       <h2>{t("Walk-in linkage", "वॉक-इन लिंक", "प्रत्यक्ष भेट जोडणी")}</h2>
       {view.links.length === 0 && <p>{t("No linkage requests.", "कोई लिंक अनुरोध नहीं है।", "जोडणी विनंत्या नाहीत.")}</p>}

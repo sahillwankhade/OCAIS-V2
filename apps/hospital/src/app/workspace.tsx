@@ -10,6 +10,7 @@ import {
 } from "@ocaise/apps-shared/auth-localization";
 import { ReceptionDesk } from "./reception-desk";
 import { HospitalAuthority } from "./hospital-authority";
+import { NotificationOverview } from "@ocaise/apps-shared/notification-ui";
 import { PaymentHistory } from "@ocaise/apps-shared/payment-ui";
 import { ConsultationDesk } from "./consultation-desk";
 
@@ -223,7 +224,7 @@ export function Workspace({
             ? <ConsultationDesk role={role} hospitalId={hospitalId} />
             : role === "receptionist" || (role === "admin" && pageKey === "linkage")
               ? <ReceptionDesk role={role} page={pageKey} />
-              : <><HospitalAuthority role={role} page={pageKey} />{role === "admin" && pageKey === "reports" && <PaymentHistory />}</>
+              : <><HospitalAuthority role={role} page={pageKey} />{role === "admin" && pageKey === "reports" && <><PaymentHistory /><NotificationOverview /></>}</>
         ) : typeof children === "function" ? (
           children(pageKey)
         ) : overview && children ? (

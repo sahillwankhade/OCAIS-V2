@@ -55,3 +55,7 @@ Gate writes independently. On mismatch stop new commands, drain workers, retain 
 ## Applied Phase 7I.1 migration
 
 45 — `20261219025000_financial_authority_closure.sql` adds paid-visit financial safeguards, independent unmatched resolution and immutable command outcomes. Migrations 1–44 are byte-identical.
+
+## Phase 7J migration
+
+46 — `20261219050000_notification_authority.sql`: private notification event/job authority, preferences, subscriptions, attempts, signed synthetic evidence, travel and escalation.

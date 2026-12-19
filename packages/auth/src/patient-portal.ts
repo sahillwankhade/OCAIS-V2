@@ -68,11 +68,13 @@ export function createPatientPortal(options: PortalSessionOptions, store: Return
   }
 
   return {
-    async requestOtp(input: unknown, ip: string) {
+    async requestOtp(input: unknown, ip: string, channel: unknown = "whatsapp") {
       const phone = normalizePhone(input);
-      if (!phone) return false;
+      if (!phone || (channel !== "whatsapp" && channel !== "sms")) return false;
       const allowed = await allowAuthAttempt(service, rateKey, 'otp', phone, ip);
       if (allowed && await allowAuthAttempt(service, rateKey, 'otpCooldown', phone, ip)) {
+        // Native Supabase remains the issuer. MSG91 routing is gated pending verified Send SMS Hook configuration.
+        // Both requested delivery channels use the same isolated native SMS fixture for local verification.
         await createAuthClient().auth.signInWithOtp({ phone });
       }
       return true;

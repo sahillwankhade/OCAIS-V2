@@ -28,6 +28,7 @@
     "./admission": "./src/admission.ts",
     "./branch-api": "./src/branch-api.ts",
     "./payment-ui": "./src/payment-ui.tsx",
+    "./notification-ui": "./src/notification-ui.tsx",
     "./queue-live": "./src/queue-live.ts",
     "./reception-client": "./src/reception-client.ts",
     "./staff-api": "./src/staff-api.ts",

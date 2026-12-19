@@ -49,3 +49,10 @@ Run five test builds against persistent local Supabase/Docker volumes on an exis
 | Financial authority, unmatched association and command recovery | [Corrective closure evidence](PHASE_7I_1_CORRECTIVE_CLOSURE_REPORT.md) | Supervisory review |
 | Unicode receipts | Latin and Devanagari document checks | Physical printer pending |
 | Windows receptionist queue refresh | Bounded signed-browser diagnostics | Retain separately if reproduced |
+
+## Phase 7J local acceptance
+
+| Area | Evidence | Status |
+|---|---|---|
+| Notification events, durable claims, callback and retry | [Phase 7J verification](PHASE_7J_VERIFICATION_REPORT.md) | Local verification |
+| MSG91, Web Push, approved templates, costs and device permission | External account/provider and device proof | Outstanding |

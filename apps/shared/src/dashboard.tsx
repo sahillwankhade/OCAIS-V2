@@ -1,3 +1,4 @@
+import { NotificationOverview } from './notification-ui';
 import { FinancialReview } from './financial-review';
 import { BranchRegister, BranchSetup } from './branch-forms';
 import { localBranches } from './branch-api';
@@ -48,7 +49,7 @@ export async function PortalDashboard({ portal, patientContent, hospitalContent 
     <h1 className="mt-5 text-2xl font-semibold tracking-tight"><LocalizedText value={headings[current.session.identity.role]} /></h1>
     {current.session.identity.role === 'patient' && <PatientMfaSettings />}
     {portal==='admin' && localBranches() && <BranchRegister/>}
-    {portal==='admin' && <FinancialReview/>}
+    {portal==='admin' && <><FinancialReview/><NotificationOverview/></>}
   </>;
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-4 text-[0.9375rem] text-slate-950 sm:px-6 sm:py-5">

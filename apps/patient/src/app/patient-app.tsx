@@ -15,6 +15,7 @@ import { visitCopy } from "./visit/copy";
 import { VisitLinkage } from "./visit-linkage";
 import { BookingScreen } from "./booking-screen";
 import { PatientAuthority, useSignedPreferences } from "./patient-authority";
+import { NotificationInbox } from "@ocaise/apps-shared/notification-ui";
 import { RecordsPages, recordTitles } from "./records";
 import "./patient-app.css";
 import "./records/records.css";
@@ -304,6 +305,7 @@ function Screen({
       </div>
     );
   if (page === "link-walk-in") return preview ? <WalkInLink locale={locale} /> : <VisitLinkage />;
+  if (!preview && page === "notifications") return <NotificationInbox />;
   if (!preview && page === "live") return <SmartWaitingRoom />;
   if (!preview && ["book", "checkout", "confirmation", "appointments"].includes(page))
     return <BookingScreen key={page} page={page} search={search} />;

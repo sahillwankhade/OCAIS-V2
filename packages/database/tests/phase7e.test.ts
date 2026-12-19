@@ -1049,3 +1049,82 @@ it("Phase 7I.1 retains expired matched funds in suspense and rejects revoked app
     and operator_mapping in (select id from ocais_private.verified_operators where operator_id=${q(checker.id)})`);
   expect(await correctiveFinance(checker,"unmatched_approve",approval)).toBeNull();
 },30000);
+
+it("Phase 7J persists one authorized inbox notification per verified booking and payment",async()=>{
+  const c=await clinic(),customer=await patient(),outsider=await patient();
+  const claim=await reserve(customer,c);
+  const payment=await financePayment(customer,"start",{reservationId:claim!.id,method:"qr"});
+  const ref=randomUUID();
+  expect(await providerEvent(payment!,{paymentRef:ref})).toMatchObject({state:"confirmed"});
+  expect(await providerEvent(payment!,{paymentRef:ref})).toMatchObject({state:"confirmed"});
+  const invoke=async(actor:Actor,input:object)=>{
+    const {data,error}=await db.rpc("phase7j_notifications",{p_actor:actor.token,p_input:input});
+    expect(error).toBeNull();return data as {items:Array<{id:string;category:string;read:boolean}>;unread:number};
+  };
+  const first=await invoke(customer,{action:"read"});
+  expect(first.items.map(item=>item.category).sort()).toEqual(["booking_confirmed","next","payment_verified"]);
+  expect((await invoke(customer,{action:"read"})).items).toEqual(first.items);
+  expect((await invoke(outsider,{action:"read"})).items).toEqual([]);
+  expect((await invoke(customer,{action:"mark_all"})).unread).toBe(0);
+},30000);
+
+it("Phase 7J preserves callback identity, concurrency, retries and cost evidence",async()=>{
+  const c=await clinic(),customer=await patient();
+  const claim=await reserve(customer,c);
+  const payment=await financePayment(customer,"start",{reservationId:claim!.id,method:"qr"});
+  const paid=await providerEvent(payment!,{});
+  expect(paid).toMatchObject({state:"confirmed"});
+  const visit=sql(`select appointment_id from ocais_private.payment_fulfilments where intent_id=${q(payment!.id)}`);
+  sql(`insert into ocais_private.queue_disruptions(hospital_id,started_at,actor) values(${q(c.hospitalId)},now(),${q(c.staff.id)})`);
+  const event=sql(`select id from ocais_private.notification_events where appointment_id=${q(visit)} and category='disruption'`);
+  const invoke=async(input:object)=>{
+    const {data,error}=await db.rpc("phase7j_delivery",{p_fixture_key:fixture,p_input:input});
+    expect(error).toBeNull();return data as {jobId:string;attemptId:string;state:string}|null;
+  };
+  const claims=await Promise.all([invoke({action:"claim",eventId:event}),invoke({action:"claim",eventId:event})]);
+  const captured=claims.find(Boolean)!;
+  expect(claims.filter(Boolean)).toHaveLength(1);
+  const body=JSON.stringify({attemptId:captured.attemptId,eventRef:randomUUID(),outcome:"delivered",costPaise:3,segments:0});
+  expect(await invoke({action:"callback",body,signature:"0".repeat(64)})).toBeNull();
+  const evidence={action:"callback",body,signature:createHmac("sha256",fixture).update(body).digest("hex")};
+  expect(await invoke(evidence)).toMatchObject({state:"delivered"});
+  expect(await invoke(evidence)).toMatchObject({state:"delivered"});
+  expect(sql(`select sum(cost_paise) from ocais_private.notification_delivery_evidence where attempt_id=${q(captured.attemptId)}`)).toBe("3");
+},30000);
+
+it("Phase 7J bounds transient retries, recovers unknown outcomes and escalates essential fallback",async()=>{
+  const c=await clinic(),customer=await patient();
+  const claim=await reserve(customer,c);
+  const payment=await financePayment(customer,"start",{reservationId:claim!.id,method:"qr"});
+  expect(await providerEvent(payment!,{})).toMatchObject({state:"confirmed"});
+  const visit=sql(`select appointment_id from ocais_private.payment_fulfilments where intent_id=${q(payment!.id)}`);
+  sql(`insert into ocais_private.queue_disruptions(hospital_id,started_at,actor) values(${q(c.hospitalId)},now(),${q(c.staff.id)})`);
+  const event=sql(`select id from ocais_private.notification_events where appointment_id=${q(visit)} and category='disruption'`);
+  const invoke=async(input:object)=>{
+    const {data,error}=await db.rpc("phase7j_delivery",{p_fixture_key:fixture,p_input:input});
+    expect(error).toBeNull();return data as {jobId:string;attemptId:string;channel:string;state:string}|null;
+  };
+  const callback=(attemptId:string,outcome:string)=>{
+    const body=JSON.stringify({attemptId,eventRef:randomUUID(),outcome,costPaise:0,segments:0});
+    return invoke({action:"callback",body,signature:createHmac("sha256",fixture).update(body).digest("hex")});
+  };
+  const first=await invoke({action:"claim",eventId:event});
+  expect(first?.channel).toBe("push");
+  expect(await callback(first!.attemptId,"unknown")).toMatchObject({state:"unknown"});
+  expect(await invoke({action:"claim",eventId:event})).toBeNull();
+  expect(await callback(first!.attemptId,"transient")).toMatchObject({state:"pending"});
+  for(let retry=1;retry<=3;retry++){
+    sql(`update ocais_private.notification_jobs set due_at=now()-interval '1 second' where id=${q(first!.jobId)}`);
+    const attempt=await invoke({action:"claim",eventId:event});
+    expect(attempt?.jobId).toBe(first!.jobId);
+    expect(await callback(attempt!.attemptId,"transient")).toMatchObject({state:retry===3?"failed":"pending"});
+  }
+  const wa=await invoke({action:"claim",eventId:event});
+  expect(wa?.channel).toBe("whatsapp");
+  expect(await callback(wa!.attemptId,"permanent")).toMatchObject({state:"failed"});
+  const sms=await invoke({action:"claim",eventId:event});
+  expect(sms?.channel).toBe("sms");
+  expect(await callback(sms!.attemptId,"permanent")).toMatchObject({state:"failed"});
+  expect(await invoke({action:"claim",eventId:event})).toBeNull();
+  expect(sql(`select count(*) from ocais_private.notification_escalations where event_id=${q(event)}`)).toBe("1");
+},30000);

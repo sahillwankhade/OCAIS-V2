@@ -1,0 +1,7 @@
+# Phase 7J verification
+
+Accepted source c59dce2635ea6f92758e90bdfe5d3f8a26baf430 and CI 50438228999. Recovery independently restored the verified Git bundle and isolated database with 45 migrations, 11 appointments, two consultations, two fulfilments, four journals and two entitlements. The previous 90 and 87 appointment counts were distinct synthetic fixture snapshots. Their own upgrade digests matched; the different counts do not demonstrate migration-related loss. This migration rehearsal preserved the same current appointment, consultation and financial digests in the 46-migration database.
+
+The focused regression cycle caught missing notification authority, SQL ambiguity, and duplicate callback risks. The new cases cover booking/payment event deduplication, signed ownership, unread updates, concurrent delivery claims, forged and duplicate signed evidence, unknown recovery, bounded retries, fallback and escalation, and the provider contracts. The existing signed patient journey checks localized inbox and mark-all read. Exact-head test evidence is tracked on [draft PR #5](https://github.com/sahillwankhade/OCAIS-V2/pull/5/checks).
+
+Historical Windows queue and scanner timeouts, physical printer/camera and real multi-device/localization review remain acceptance items. Preserve B01–B10, COST-001, OFFLINE-001, QUALITY-001, TEST-001, 7M, 8D and 8E.1. External MSG91, Web Push and actual provider costs are unverified. No production delivery, real patient data, payment or deployment was used.
