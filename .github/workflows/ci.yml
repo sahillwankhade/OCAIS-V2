@@ -147,7 +147,7 @@ jobs:
       - name: Exercise portal authentication in a browser
         run: pnpm run test:auth-browser
 
-      - name: Verify Phase 7C–7H staffing, patient and operational authority
+      - name: Verify Phase 7C–7I.1 staffing, patient, operational and financial authority
         working-directory: ./packages/database
         run: pnpm vitest run tests/phase7c.test.ts tests/phase7d.test.ts tests/phase7e.test.ts
 

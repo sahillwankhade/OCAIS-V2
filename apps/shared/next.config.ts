@@ -11,7 +11,12 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   serverExternalPackages: ['pdfkit'],
   webpack(config, { isServer }) {
-    if (isServer) config.module.rules.push({ test: /receipt-font\.ttf$/u, resourceQuery: /inline/u, type: 'asset/inline' });
+    if (isServer) config.module.rules.push({
+      test: /receipt-font\.ttf$/u,
+      resourceQuery: /inline/u,
+      type: 'asset',
+      parser: { dataUrlCondition: () => true },
+    });
     return config;
   },
   async headers() {
