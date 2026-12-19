@@ -1,4 +1,6 @@
 import { NotificationOverview } from './notification-ui';
+import { ReportingDashboard } from './report-ui';
+import { MaintenanceEditor, MaintenanceNotices } from './maintenance-ui';
 import { FinancialReview } from './financial-review';
 import { BranchRegister, BranchSetup } from './branch-forms';
 import { localBranches } from './branch-api';
@@ -30,7 +32,7 @@ export async function PortalDashboard({ portal, patientContent, hospitalContent 
     </main>
   );
   if (!current) redirect('/login?expired=1');
-  if (portal === 'patient' && current.session.identity.role === 'patient' && patientContent) return patientContent;
+  if (portal === 'patient' && current.session.identity.role === 'patient' && patientContent) return <><MaintenanceNotices />{patientContent}</>;
   if (portal === 'hospital') {
     const identity = current.session.identity;
     if (!('staffId' in identity)) redirect('/login?expired=1');
@@ -40,6 +42,7 @@ export async function PortalDashboard({ portal, patientContent, hospitalContent 
       active[0].hospitalId === identity.hospitalId;
     const version = staffContextVersion(current.nativeId);
     return <StaffSession key={version} version={version}>
+      <MaintenanceNotices />
       {match && hospitalContent
         ? hospitalContent({ role: active[0].role, hospitalName: active[0].hospitalName, hospitalId: active[0].hospitalId }, <><StaffContextSwitcher contexts={contexts} />{localBranches() && identity.role==='admin' && <BranchSetup key={identity.hospitalId} branch={identity.hospitalId}/>}</>)
         : <main><LocalizedText value="This request could not be completed. Try again." /> <a href="/dashboard"><LocalizedText value="Try again" /></a></main>}
@@ -49,7 +52,7 @@ export async function PortalDashboard({ portal, patientContent, hospitalContent 
     <h1 className="mt-5 text-2xl font-semibold tracking-tight"><LocalizedText value={headings[current.session.identity.role]} /></h1>
     {current.session.identity.role === 'patient' && <PatientMfaSettings />}
     {portal==='admin' && localBranches() && <BranchRegister/>}
-    {portal==='admin' && <><FinancialReview/><NotificationOverview/></>}
+    {portal==='admin' && <><MaintenanceNotices/><ReportingDashboard platform/><FinancialReview/><NotificationOverview/><MaintenanceEditor/></>}
   </>;
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-4 text-[0.9375rem] text-slate-950 sm:px-6 sm:py-5">

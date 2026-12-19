@@ -63,3 +63,7 @@ Gate writes independently. On mismatch stop new commands, drain workers, retain 
 ## Phase 7J forward safeguards
 
 47 — `20261219120000_notification_safeguards.sql` replaces notification functions for subscription consent, delivery eligibility, in-app due publication and cost attribution. Migrations 1–46 remain unchanged.
+
+## Phase 7K migration
+
+Migration 48 (`20261219150000_reporting_authority.sql`) adds bounded reporting projections, private export jobs, summary revisions and scheduling authority, configurable cohort and prediction policy, and targeted maintenance notices. Existing migrations 1–47 stay byte-identical. No production policy row or scheduler activation is included.

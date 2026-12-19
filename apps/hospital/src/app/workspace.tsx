@@ -13,6 +13,7 @@ import { HospitalAuthority } from "./hospital-authority";
 import { NotificationOverview } from "@ocaise/apps-shared/notification-ui";
 import { PaymentHistory } from "@ocaise/apps-shared/payment-ui";
 import { ConsultationDesk } from "./consultation-desk";
+import { ReportingDashboard } from "@ocaise/apps-shared/report-ui";
 
 const headings = {
   admin: "Hospital administration",
@@ -224,7 +225,7 @@ export function Workspace({
             ? <ConsultationDesk role={role} hospitalId={hospitalId} />
             : role === "receptionist" || (role === "admin" && pageKey === "linkage")
               ? <ReceptionDesk role={role} page={pageKey} />
-              : <><HospitalAuthority role={role} page={pageKey} />{role === "admin" && pageKey === "reports" && <><PaymentHistory /><NotificationOverview /></>}</>
+              : <><HospitalAuthority role={role} page={pageKey} />{role === "admin" && pageKey === "reports" && <><ReportingDashboard /><PaymentHistory /><NotificationOverview /></>}{role === "doctor" && pageKey === "personal" && <ReportingDashboard finance={false} />}</>
         ) : typeof children === "function" ? (
           children(pageKey)
         ) : overview && children ? (

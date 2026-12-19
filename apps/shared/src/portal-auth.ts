@@ -671,3 +671,62 @@ export async function portalAuthPost(request: Request, portal: HumanPortal) {
     return response({ error: 'Authentication is temporarily unavailable.' }, 503);
   }
 }
+
+export async function phase7kRequest(request: Request, portal: HumanPortal) {
+  try {
+    const { origin, transport, store, db } = runtime(portal);
+    const input = await readAuthRequest(request, origin, 8192);
+    if (!input || typeof input.action !== 'string') return response({ error: 'Invalid request' }, 400);
+    const token = readSessionToken(request.headers.get('cookie') ?? '', portal, transport);
+    const actor = hashToken(token);
+    const current = token && await store.get(token, portal);
+    if (!actor || !current || current === 'refreshing') return response({ error: 'Unavailable' }, 401);
+    if (input.action === 'read') {
+      const { data, error } = await db.rpc('phase7k_report', { p_actor: actor, p_portal: portal, p_input: input });
+      return data && !error ? response(data as object) : response({ error: 'Report unavailable' }, 403);
+    }
+    if (input.action === 'notice') {
+      if (!input.notice || typeof input.notice !== 'object' || Array.isArray(input.notice)) return response({ error: 'Invalid request' }, 400);
+      const { data, error } = await db.rpc('phase7k_notices', { p_actor: actor, p_portal: portal, p_input: input.notice });
+      return data && !error ? response({ notice: data }) : response({ error: 'Notice unavailable' }, 403);
+    }
+    if (!['request', 'generate', 'download'].includes(input.action)) return response({ error: 'Invalid request' }, 400);
+    const localFixture = process.env.NODE_ENV === 'development' &&
+      /^http:\/\/127\.0\.0\.1:\d+$/u.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '') &&
+      /^[a-f0-9]{64}$/u.test(process.env.OCAIS_7E_SYNTHETIC_KEY ?? '');
+    const { data, error } = await db.rpc('phase7k_export', { p_actor: actor, p_portal: portal, p_input: { ...input, localFixture } });
+    if (!data || error) return response({ error: 'Export unavailable' }, 403);
+    if (input.action !== 'download') return response(data as object);
+    const { snapshot, format, language, generatedAt } = data as unknown as {
+      snapshot: import('./report-copy').ReportData; format: 'pdf' | 'csv' | 'xlsx';
+      language: import('./report-copy').ReportLanguage; generatedAt: string;
+    };
+    const { reportRows } = await import('./report-copy');
+    const rows = reportRows(snapshot, language, generatedAt);
+    const { csvReport, xlsxReport } = await import('./report-files');
+    const { unicodePdf } = await import('./payment-receipt');
+    const content = format === 'csv' ? csvReport(rows) : format === 'xlsx' ? xlsxReport(rows)
+      : await unicodePdf(String(rows[0][0]), language, rows.map(row => row.join(' · ')));
+    const contentTypes = {
+      csv: 'text/csv; charset=utf-8', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      pdf: 'application/pdf',
+    } as const;
+    return new Response(typeof content === 'string' ? content : new Uint8Array(content), {
+      headers: { ...noStore, 'X-Content-Type-Options': 'nosniff', 'Content-Type': contentTypes[format],
+        'Content-Disposition': 'attachment; filename="ocais-report.' + format + '"' },
+    });
+  } catch {
+    return response({ error: 'Unavailable' }, 503);
+  }
+}
+
+export async function phase7kStationNotices(request: Request, portal: 'scan' | 'display') {
+  try {
+    const language = new URL(request.url).searchParams.get('language') ?? 'en';
+    const db = getServerClient();
+    const { data, error } = await db.rpc('phase7k_notices', { p_actor: '', p_portal: portal, p_input: {action:'active', language} });
+    return error || !data ? response({ notice: [] }, 503) : response({ notice: data });
+  } catch {
+    return response({ notice: [] }, 503);
+  }
+}

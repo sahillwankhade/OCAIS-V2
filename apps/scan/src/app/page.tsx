@@ -1,5 +1,7 @@
 "use client";
 
+import { MaintenanceNotices } from "../../../shared/src/maintenance-ui";
+
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 type Detector = { detect(source: HTMLVideoElement): Promise<{ rawValue: string }[]> };
@@ -92,7 +94,7 @@ export default function ScanHomePage() {
   }
 
   return <main className="mx-auto max-w-lg p-6">
-    <h1 className="text-2xl font-bold">{t("Scan arrival", "उपस्थिति स्कैन", "हजेरी स्कॅन")}</h1>
+    <h1 className="text-2xl font-bold">{t("Scan arrival", "उपस्थिति स्कैन", "हजेरी स्कॅन")}</h1><MaintenanceNotices station locale={locale} />
     <label>{t("Language", "भाषा", "भाषा")} <select value={locale} onChange={(event) => {
       setLocale(event.target.value as typeof locale);
       setMessage("");

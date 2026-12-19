@@ -53,3 +53,7 @@ The approved service price remains 2,000 INR paise. Local synthetic payment, cas
 ## Phase 7J delivery gates
 
 MSG91 account, Meta templates, DLT, live signed delivery reports, real Web Push keys and device behavior, congestion thresholds and expense evidence remain external gates. The existing native OTP fixture and shared policy limits are preserved.
+
+## Phase 7K policy decisions pending
+
+Set production cohort thresholds and overlap rules, export expiry and retention limits, the prediction sampling milestone, and scheduler activation. Agree audited delegation provisioning for hospital finance, expanded maintenance audience targeting and the approved external delivery basis before activation. No production defaults were inferred. Preserve Phase 9B calibration and Phase 9C privacy acceptance.

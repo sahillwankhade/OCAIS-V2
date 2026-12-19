@@ -8,6 +8,7 @@
   "dependencies": {
     "@ocaise/auth": "workspace:^",
     "@ocaise/database": "workspace:^",
+    "fflate": "0.8.2",
     "next": "^15.0.0",
     "pdfkit": "0.17.2",
     "qrcode": "1.5.4",
@@ -29,6 +30,7 @@
     "./branch-api": "./src/branch-api.ts",
     "./payment-ui": "./src/payment-ui.tsx",
     "./notification-ui": "./src/notification-ui.tsx",
+    "./report-ui": "./src/report-ui.tsx",
     "./queue-live": "./src/queue-live.ts",
     "./reception-client": "./src/reception-client.ts",
     "./staff-api": "./src/staff-api.ts",

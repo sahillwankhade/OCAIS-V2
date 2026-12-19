@@ -47,7 +47,7 @@ async function operator(page: Page, roles: string[]) {
   );
   sql(`insert into ocais_private.verified_operators(operator_id,person_id,ready_at) values ('${id}',gen_random_uuid(),now());
     insert into ocais_private.privileged_delegations(operator_mapping,capability)
-    select id,unnest(array[${roles.map((role) => "'" + (role.startsWith("branch_") || role.startsWith("finance_") || role === "notification_read" || role === "staff_review" ? role : "branch_" + role) + "'").join(",")}]) from ocais_private.verified_operators where operator_id='${id}'`);
+    select id,unnest(array[${roles.map((role) => "'" + (role.startsWith("branch_") || role.startsWith("finance_") || role === "notification_read" || role === "staff_review" || role === "notice_publish" || role === "report_read" ? role : "branch_" + role) + "'").join(",")}]) from ocais_private.verified_operators where operator_id='${id}'`);
   await page.goto(admin + "/login");
   await page.getByLabel("Administrator account ID").fill(id);
   await page.getByLabel("Password", { exact: true }).fill(password);
@@ -1041,7 +1041,7 @@ test("signed branch review, private enrollment, setup and activation fences", as
 
       await Promise.all([
         operator(financeMaker,["finance_read","finance_request"]),
-        operator(financeReviewer,["finance_read","finance_review"]),
+        operator(financeReviewer,["finance_read","finance_review","notice_publish","report_read"]),
       ]);
       async function openFinancialReview(target:Page) {
         const [result]=await Promise.all([
@@ -1091,6 +1091,64 @@ test("signed branch review, private enrollment, setup and activation fences", as
       await expect(independent.getByText("Approved",{exact:true})).toBeVisible();
       expect(sql(`select count(*) from ocais_private.finance_journals j join ocais_private.finance_proposals p
         on p.id=j.source_id where p.reference='${reference}' and j.purpose='remittance'`)).toBe("1");
+      await test.step("Phase 7K signed authority, localized exports and audience-scoped notices", async () => {
+        const dashboard=financeReviewer.getByRole("region",{name:"Reports and analytics"});
+        await dashboard.getByRole("button",{name:"Load report"}).click();
+        await expect(dashboard.getByRole("heading",{name:"Booking revenue"})).toBeVisible();
+        await expect(dashboard.getByText("Gross cash collections",{exact:true})).toBeVisible();
+
+        sql("insert into ocais_private.reporting_policy(singleton,minimum_cohort,export_lifetime,environment) values(true,2,interval '5 minutes','synthetic')");
+        try {
+          await desk.goto(hospital+"/dashboard#activity");
+          const reports=desk.getByRole("region",{name:"Reports and analytics"});
+          await reports.getByLabel("Report",{exact:true}).selectOption("finance");
+          await reports.getByRole("button",{name:"Load report"}).click();
+          await expect(reports.getByText("Gross cash collections",{exact:true})).toBeVisible();
+          await expect(reports.getByText(/₹\s*20\.00/u)).toBeVisible();
+          const xlsx=desk.waitForEvent("download");
+          await reports.getByRole("button",{name:"Export XLSX"}).click();
+          expect(readFileSync(await (await xlsx).path()).subarray(0,2).toString()).toBe("PK");
+
+          await desk.getByRole("combobox",{name:"Language"}).selectOption("mr");
+          const localized=desk.getByRole("region",{name:"अहवाल आणि विश्लेषण"});
+          const pdf=desk.waitForEvent("download");
+          await localized.getByRole("button",{name:"निर्यात PDF"}).click();
+          const file=readFileSync(await (await pdf).path());
+          expect(file.subarray(0,5).toString()).toBe("%PDF-");
+          expect(file.toString("latin1")).toContain("/ActualText");
+          const inspector=await desk.context().newCDPSession(desk);
+          const {nodes}=await inspector.send("Accessibility.getFullAXTree");
+          expect(nodes.some(node=>node.role?.value==="button" && node.name?.value==="निर्यात PDF")).toBe(true);
+          await inspector.detach();
+          await desk.getByRole("combobox",{name:"भाषा"}).selectOption("en");
+        } finally {
+          sql("delete from ocais_private.reporting_policy");
+        }
+
+        const editor=financeReviewer.getByRole("region",{name:"Maintenance announcements"});
+        await editor.getByRole("button",{name:"Manage announcements"}).click();
+        await editor.getByLabel("English",{exact:true}).fill("Synthetic scheduled hospital maintenance");
+        await editor.getByLabel("हिन्दी",{exact:true}).fill("अस्पताल की परीक्षण रखरखाव सूचना");
+        await editor.getByLabel("मराठी",{exact:true}).fill("रुग्णालयाची चाचणी देखभाल सूचना");
+        await editor.getByLabel("hospital",{exact:true}).check();
+        await editor.getByLabel("Hospital ID for a hospital-only notice").fill(branch);
+        const dates=await financeReviewer.evaluate(()=>{
+          const date=(shift:number)=>new Date(Date.now()+shift-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
+          return [date(-60000),date(5*60000)];
+        });
+        await editor.getByLabel("Start (device local time)").fill(dates[0]);
+        await editor.getByLabel("Expiry (device local time)").fill(dates[1]);
+        await editor.getByRole("button",{name:"Save draft"}).click();
+        await expect(editor.getByRole("heading",{name:"Announcement preview"})).toBeVisible();
+        await editor.getByRole("button",{name:"Publish",exact:true}).click();
+        await expect(editor.getByText("Published",{exact:true})).toBeVisible();
+        await desk.reload();
+        await expect(desk.getByText("Synthetic scheduled hospital maintenance",{exact:true})).toBeVisible();
+        await editor.getByRole("button",{name:"Withdraw",exact:true}).click();
+        await expect(editor.getByText("Withdrawn",{exact:true})).toBeVisible();
+        await desk.reload();
+        await expect(desk.getByText("Synthetic scheduled hospital maintenance",{exact:true})).toHaveCount(0);
+      });
     } finally {
       sql(`update public.hospitals set name='Synthetic Branch' where id='${branch}'`);
       await Promise.allSettled([financeMaker.close(),financeReviewer.close()]);

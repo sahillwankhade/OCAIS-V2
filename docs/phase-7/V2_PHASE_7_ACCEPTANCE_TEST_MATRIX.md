@@ -60,3 +60,11 @@ Run five test builds against persistent local Supabase/Docker volumes on an exis
 ## Interrupted verification follow-up
 
 Phase 7J notification locale navigation returns to the confirmed appointment before verifying token 001. The subscription consent, expiry and callback regressions are included in the final authority test suite. External provider approval and physical device verification remain pending.
+
+## Phase 7K recovery and release gates
+
+| Area | Evidence | Outstanding acceptance |
+| --- | --- | --- |
+| Reports and secure exports | [Metrics](V2_REPORTING_METRIC_DEFINITIONS.md), [verification](PHASE_7K_VERIFICATION_REPORT.md) | Privacy overlap and suppression policy, export retention, real workload and device validation |
+| Prediction and staffing depth | [Metric definitions](V2_REPORTING_METRIC_DEFINITIONS.md) | Approved sample policy, source coverage, calibration and production load |
+| Maintenance notices | [Security review](PHASE_7K_SECURITY_REVIEW.md) | Approved expanded tenant targeting and external delivery, localization and multi-device review |

@@ -839,6 +839,18 @@ isOneToOne: false
 "phase7j_overview":
 { Args: { "p_actor": string,"p_portal": string }; Returns: Json
                            },
+"phase7k_export":
+{ Args: { "p_actor": string,"p_input": Json,"p_portal": string }; Returns: Json
+                           },
+"phase7k_notices":
+{ Args: { "p_actor": string,"p_input": Json,"p_portal": string }; Returns: Json
+                           },
+"phase7k_report":
+{ Args: { "p_actor": string,"p_input": Json,"p_portal": string }; Returns: Json
+                           },
+"phase7k_summarize":
+{ Args: { "p_anchor": string,"p_hospital": string,"p_period": string }; Returns: number
+                           },
 "prepare_operator_enrollment":
 { Args: { "p_challenge_hash": string,"p_encrypted_factor": string,"p_factor_id": string,"p_invitation_hash": string,"p_portal": string }; Returns: boolean
                            },

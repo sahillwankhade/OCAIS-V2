@@ -327,3 +327,5 @@ The owner approved Phase 6 engineering. [Requirement and feature mapping](../pha
 ## Phase 7B local authority
 
 SA-02 / SA-SPEC-001 and HOS-01–02 / HOS-SPEC-001 map to [registration, review and provisioning](../phase-7/PHASE_7B_IMPLEMENTATION_REPORT.md), migrations 31–34. HA-04 setup access remains scoped to authorized departments. [Security boundaries](../phase-7/PHASE_7B_SECURITY_REVIEW.md) and [verification](../phase-7/PHASE_7B_VERIFICATION_REPORT.md) cover signed synthetic evidence only. Production verification, staffing and activation remain gated. TEST-001 and QUALITY-001 carry all unverified interactions into 8E.1. Preserve OFFLINE-001, 7M and B01–B10.
+
+Phase 7K adds local reporting authority, controlled exports and maintenance publishing under REPORT-SPEC-001 and approved features 26, 48 and 50. See [metric definitions](../phase-7/V2_REPORTING_METRIC_DEFINITIONS.md), [security](../phase-7/PHASE_7K_SECURITY_REVIEW.md) and [verification](../phase-7/PHASE_7K_VERIFICATION_REPORT.md). Phase 7M, 8D, 8E.1 and Phase 9 acceptance requirements remain in force.

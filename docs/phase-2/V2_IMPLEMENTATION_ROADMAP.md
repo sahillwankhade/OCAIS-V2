@@ -198,3 +198,5 @@ boundaries, B01–B10 and release gates remain in force.
 ## Phase 6H · Final UI verification
 
 The [final review](../phase-6/PHASE_6H_FINAL_UI_REVIEW.md) covers five portals and three Hospital roles. [Engineering closure](../phase-6/PHASE_6_FINAL_COMPLETION_REPORT.md) requires all six CI jobs on the delivery commit. Supervisory and owner acceptance precede 7A. The [handoff](../phase-6/PHASE_7_HANDOFF.md) assigns outstanding language, assistive-technology, hardware and multi-device evidence and preserves 7M backup and recovery obligations.
+
+Phase 7K local implementation and acceptance are tracked in the [implementation report](../phase-7/PHASE_7K_IMPLEMENTATION_REPORT.md) and [metric definitions](../phase-7/V2_REPORTING_METRIC_DEFINITIONS.md). Production reporting privacy, export retention, external provider evidence, calibration, and multi-device validation remain gated. No Phase 7L work was included.

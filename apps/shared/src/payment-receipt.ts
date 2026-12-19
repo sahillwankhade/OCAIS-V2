@@ -4,7 +4,10 @@ import fontData from "./fonts/receipt-font.ttf?inline";
 import { paymentCopy, receiptLines, type PaymentLanguage, type Receipt } from "./payment-copy";
 
 export function receiptPdf(receipt:Receipt, language:PaymentLanguage) {
-  const title=paymentCopy(language)("receipt");
+  return unicodePdf(paymentCopy(language)("receipt"), language, receiptLines(receipt,language));
+}
+
+export function unicodePdf(title: string, language: PaymentLanguage, lines: readonly string[]) {
   // Skip the default Helvetica file. The embedded font is the only runtime font asset.
   const document=new PDFDocument({size:"A4",lang:language,pdfVersion:"1.5",font:"",info:{Title:"OCAIS · "+title}});
   const font=Buffer.from(fontData.slice(fontData.indexOf(",")+1),"base64");
@@ -16,7 +19,7 @@ export function receiptPdf(receipt:Receipt, language:PaymentLanguage) {
   });
 
   document.font(font).fontSize(12);
-  for (const line of receiptLines(receipt,language)) {
+  for (const line of lines) {
     document.markContent("Span",{actual:line});
     document.text(line,{lineGap:4});
     document.endMarkedContent();
