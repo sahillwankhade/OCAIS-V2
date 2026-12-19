@@ -16,3 +16,11 @@ Workflow source is .github/workflows/ci.yml. All six jobs run independently on u
 No pass, skip or failure count can be assigned before execution. The local Docker server reported 29.10.1. Runner OS equivalence and candidate runtime versions still need measurement.
 
 Local Phase 7L development and local commits are authorized. Remaining included GitHub Actions allowance and billing-period end date are UNVERIFIED. Hosted CI authorization is NOT GRANTED. Additional expenditure authorization is ₹0.
+
+## Preliminary execution (not final-candidate rehearsal)
+
+Windows Node 22.24.0, pnpm 9.0.0 and Supabase CLI 3.5.0. WSL has only the Docker Desktop distribution. Clean frozen installation, 126 unit tests, lint, 14 uncached typechecks and five uncached builds passed from the f9586a5 checkout. Durations were 50.69, 8.68, 19.51, 27.19 and 82.45 seconds respectively. Earlier development runs produced 146 passing portal browser cases. The dependency audit passed. TruffleHog 3.100.1 scanned a local checkout through 016293a with network verification disabled and exited zero. These are preliminary results.
+
+The first isolated database run had 89 passing and four failing cases because the onboarding SQL fixture specified the default port. The fix keeps explicit loopback and container guards and selects matching API credentials. The following signed run had 16 passing and one failing case at patient registration before the new booking assertion. It was launched without CI=true, choosing the locally reused registration identity rather than the dedicated CI identity. The fresh-stack repeat uses the CI identity. Generated public types matched after newline normalization (62,690 characters).
+
+Evidence directory: D:/OCAIS-Backups/phase7l-rehearsal-cd91fe5. No final candidate has been certified.
