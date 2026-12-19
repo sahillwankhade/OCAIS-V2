@@ -36,7 +36,7 @@ export function StaffSession({ version, children }: { version: string; children:
           headers: { 'X-OCAIS-Request': '1' } });
         if (active !== stream || active.signal.aborted) return;
         if (response.status === 403) {
-          window.location.replace('/dashboard');
+          window.location.reload();
           return;
         }
         if (!response.ok || !response.body) return;
@@ -62,7 +62,8 @@ export function StaffSession({ version, children }: { version: string; children:
                 setLive(false);
                 // A fresh server render distinguishes a changed context from a
                 // terminated login, including when BroadcastChannel was asleep.
-                window.location.replace('/dashboard');
+                if (frame.kind === 'changed') window.location.replace('/dashboard');
+                else window.location.reload();
                 return;
               }
               if (frame.kind !== 'snapshot') continue;

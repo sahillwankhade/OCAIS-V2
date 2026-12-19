@@ -869,6 +869,14 @@ test("signed branch review, private enrollment, setup and activation fences", as
     await expect(desk.getByRole("status").filter({ hasText: "Visit confirmed · Token 003" })).toBeVisible();
 
     await desk.goto(hospital + "/dashboard#queue");
+    await test.step("Staff session revalidation preserves the selected queue", async () => {
+      await desk.route("**/api/live", route => route.fulfill({ status: 403 }), { times: 1 });
+      const denied = desk.waitForResponse(response => response.url().endsWith("/api/live") && response.status() === 403);
+      await desk.reload();
+      await denied;
+      await expect(desk.getByRole("button", { name: "Refresh queue" })).toBeVisible();
+      await expect(desk).toHaveURL(hospital + "/dashboard#queue");
+    });
     const first = desk.getByRole("article", { name: "Token 002" });
     const second = desk.getByRole("article", { name: "Token 003" });
     const verifyEntry = async (visit: ReturnType<Page["getByRole"]>, token: string) => {
