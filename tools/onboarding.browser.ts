@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { randomBytes, randomUUID, createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { inflateSync } from "node:zlib";
 import { join } from "node:path";
 import { getServerClient } from "../packages/database/src";
 import { hashPassword } from "../packages/auth/src/credentials";
@@ -1095,7 +1096,7 @@ test("signed branch review, private enrollment, setup and activation fences", as
         const dashboard=financeReviewer.getByRole("region",{name:"Reports and analytics"});
         await dashboard.getByRole("button",{name:"Load report"}).click();
         await expect(dashboard.getByRole("heading",{name:"Booking revenue"})).toBeVisible();
-        await expect(dashboard.getByText("Gross cash collections",{exact:true})).toBeVisible();
+        await expect(dashboard.locator("dt").filter({hasText:"Gross cash collections"})).toBeVisible();
 
         sql("insert into ocais_private.reporting_policy(singleton,minimum_cohort,export_lifetime,environment) values(true,2,interval '5 minutes','synthetic')");
         try {
@@ -1103,7 +1104,7 @@ test("signed branch review, private enrollment, setup and activation fences", as
           const reports=desk.getByRole("region",{name:"Reports and analytics"});
           await reports.getByLabel("Report",{exact:true}).selectOption("finance");
           await reports.getByRole("button",{name:"Load report"}).click();
-          await expect(reports.getByText("Gross cash collections",{exact:true})).toBeVisible();
+          await expect(reports.locator("dt").filter({hasText:"Gross cash collections"})).toBeVisible();
           await expect(reports.getByText(/₹\s*20\.00/u)).toBeVisible();
           const xlsx=desk.waitForEvent("download");
           await reports.getByRole("button",{name:"Export XLSX"}).click();
@@ -1115,7 +1116,12 @@ test("signed branch review, private enrollment, setup and activation fences", as
           await localized.getByRole("button",{name:"निर्यात PDF"}).click();
           const file=readFileSync(await (await pdf).path());
           expect(file.subarray(0,5).toString()).toBe("%PDF-");
-          expect(file.toString("latin1")).toContain("/ActualText");
+          const streams=[...file.toString("latin1").matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/gu)]
+            .map(match=>{try{return inflateSync(Buffer.from(match[1],"latin1")).toString("latin1");}catch{return match[1];}}).join("\n");
+          expect(streams).toContain("/ActualText");
+          const escapes:Record<string,string>={t:"\t",r:"\r",n:"\n",b:"\b",f:"\f"};
+          const decoded=streams.replace(/\\([\\()])/gu,"$1").replace(/\\([trnbf])/gu,(_,key:string)=>escapes[key]);
+          expect(decoded.includes(Buffer.from("एकूण रोख संकलन","utf16le").swap16().toString("latin1"))).toBe(true);
           const inspector=await desk.context().newCDPSession(desk);
           const {nodes}=await inspector.send("Accessibility.getFullAXTree");
           expect(nodes.some(node=>node.role?.value==="button" && node.name?.value==="निर्यात PDF")).toBe(true);

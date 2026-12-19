@@ -720,7 +720,7 @@ alter table ocais_private.report_summary_cursor enable row level security;
 revoke all on ocais_private.report_summary_dirty,ocais_private.report_summary_cursor from public,anon,authenticated,service_role;
 
 create function ocais_private.report_mark_summary_dirty()
-returns trigger language plpgsql set search_path='' as $$
+returns trigger language plpgsql security definer set search_path='' as $$
 declare hospital uuid; day_value date;
 begin
   if tg_table_name='appointments' then hospital:=new.hospital_id; day_value:=new.slot_date;

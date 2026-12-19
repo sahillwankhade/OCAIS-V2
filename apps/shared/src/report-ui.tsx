@@ -106,7 +106,7 @@ export function ReportingDashboard({ platform = false, finance = true }: { platf
     <form onSubmit={read} onChange={() => setDirty(true)} className="stack">
       <fieldset disabled={busy || !ready} className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1">{t("Report", "रिपोर्ट", "अहवाल")}
-          <select value={kind} onChange={event => {
+          <select aria-label={t("Report", "रिपोर्ट", "अहवाल")} value={kind} onChange={event => {
             setKind(event.target.value);
             setPeriod(platform && event.target.value === "finance" ? "monthly" : "today");
           }}>
@@ -115,7 +115,7 @@ export function ReportingDashboard({ platform = false, finance = true }: { platf
           </select>
         </label>
         <label className="grid gap-1">{t("Period", "अवधि", "कालावधी")}
-          <select value={period} onChange={event => setPeriod(event.target.value)}>
+          <select aria-label={t("Period", "अवधि", "कालावधी")} value={period} onChange={event => setPeriod(event.target.value)}>
             {periods.map((value, i) => <option value={value} key={value}>{t(...periodNames[i] as [string,string,string])}</option>)}
           </select>
         </label>
