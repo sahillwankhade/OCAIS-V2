@@ -1171,3 +1171,53 @@ it("Phase 7J rejects expired delivery and forged callback credentials",async()=>
   const {data:denied,error:authError}=await db.rpc("phase7j_delivery",{p_fixture_key:"0".repeat(64),p_input:{action:"claim"}});
   expect(authError).toBeNull();expect(denied).toBeNull();
 },30000);
+
+it("Phase 7J coalesces pending travel schedules and suppresses them on verified arrival",async()=>{
+  const c=await clinic(),customer=await patient();
+  const claim=await reserve(customer,c);
+  const payment=await financePayment(customer,"start",{reservationId:claim!.id,method:"qr"});
+  expect(await providerEvent(payment!,{})).toMatchObject({state:"confirmed"});
+  const visit=sql(`select appointment_id from ocais_private.payment_fulfilments where intent_id=${q(payment!.id)}`);
+  const invoke=async(input:object)=>{
+    const {data,error}=await db.rpc("phase7j_notifications",{p_actor:customer.token,p_input:input});
+    expect(error).toBeNull();return data;
+  };
+  sql(`update public.doctors set delay_minutes=60 where id=${q(c.doctorId)}`);
+  expect(await invoke({action:"travel",visitId:visit,journeyMinutes:10,bufferMinutes:20})).not.toBeNull();
+  const schedule=()=>sql(`select count(*)||':'||count(distinct id)||':'||round(extract(epoch from(max(due_at)-min(due_at)))/60)
+    from ocais_private.notification_events where appointment_id=${q(visit)} and category in ('prepare','depart')`);
+  expect(schedule()).toBe("2:2:10");
+  const old=sql(`select due_at from ocais_private.notification_events where appointment_id=${q(visit)} and category='depart'`);
+  sql(`update public.doctors set delay_minutes=90 where id=${q(c.doctorId)}`);
+  await invoke({action:"read"});
+  expect(sql(`select (due_at>${q(old)}::timestamptz+interval '25 minutes')::text from ocais_private.notification_events
+    where appointment_id=${q(visit)} and category='depart'`)).toBe("true");
+  expect(schedule()).toBe("2:2:10");
+  // Arrival is recorded by the existing signed reception authority.
+  expect(await reception(c.staff,"manual_arrival",{visitId:visit,present:true})).not.toBeNull();
+  await invoke({action:"read"});
+  expect(sql(`select count(*) from ocais_private.notification_events where appointment_id=${q(visit)}
+    and category in ('prepare','depart') and suppressed_at is not null`)).toBe("2");
+},30000);
+
+it("Phase 7J revokes delegated patient notifications without affecting the beneficiary inbox",async()=>{
+  const c=await clinic(),delegate=await patient(),member=await patient(),fam=randomUUID();
+  sql(`insert into ocais_private.patient_family(id,owner,beneficiary,full_name,relationship,age,gender_response)
+    values(${q(fam)},${q(delegate.id)},${q(member.id)},'Synthetic family','PARENT',30,'OTHER');
+    insert into ocais_private.patient_purpose_consent(family_id,beneficiary,delegate,purpose,approved_at,expires_at,digest)
+    values(${q(fam)},${q(member.id)},${q(delegate.id)},'booking',now(),now()+interval '1 hour',
+    replace(gen_random_uuid()::text||gen_random_uuid()::text,'-',''))`);
+  const claim=await reserve(delegate,c,{familyId:fam});
+  expect(claim).toMatchObject({state:"reserved"});
+  const payment=await financePayment(delegate,"start",{reservationId:claim!.id,method:"qr"});
+  expect(await providerEvent(payment!,{})).toMatchObject({state:"confirmed"});
+  const inbox=async(actor:Actor)=>{
+    const {data,error}=await db.rpc("phase7j_notifications",{p_actor:actor.token,p_input:{action:"read"}});
+    expect(error).toBeNull();return (data as {items:Array<{category:string}>}).items.map(item=>item.category);
+  };
+  expect(await inbox(delegate)).toContain("booking_confirmed");
+  expect(await inbox(member)).toContain("booking_confirmed");
+  sql(`update ocais_private.patient_purpose_consent set revoked_at=now() where family_id=${q(fam)}`);
+  expect(await inbox(delegate)).not.toContain("booking_confirmed");
+  expect(await inbox(member)).toContain("booking_confirmed");
+},30000);

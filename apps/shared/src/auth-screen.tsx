@@ -311,7 +311,7 @@ export function AuthScreen({ portal, expired, patientBrand, patientIntent }: {
         </div>}
         {(step === 'recovery' || step === 'recovery-code' || step === 'recovery-mfa') &&
           <a href="/login" className={link + ' mt-3 inline-flex items-center'}>{t('Back to sign in')}</a>}
-        {patient && step === 'phone' && <label className="mt-3 block">
+        {patient && (step === 'phone' || step === 'otp') && <label className="mt-3 block">
           {t('OTP delivery preference')}
           <select aria-label={t('OTP delivery preference')} value={otpChannel} disabled={!ready||pending} onChange={event=>setOtpChannel(event.target.value==='sms'?'sms':'whatsapp')}>
             <option value="whatsapp">{t('WhatsApp preferred (local SMS fixture)')}</option>
