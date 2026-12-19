@@ -1,0 +1,21 @@
+# Phase 7L recovery verification
+
+The clean starting branch codex/phase-7-business-features and draft PR #5 both pointed to 21e74f2428967d0bedeadd7355e0c1bbabb0c7f9. GitHub run 50524596273 passed all six jobs on that commit.
+
+| Backup in D:/OCAIS-Backups | SHA-256 | Verification |
+|---|---|---|
+| phase-7L-start-21e74f2.bundle | 4F52CCF6B21DCCD8F88CFE0C28FF0E5FDCC06B196DCCA62A68037F18967C68F7 | git bundle verify reported complete history and list-heads matched the starting commit |
+| phase-7L-start-21e74f2.dump | 8147FCB0C24CEB18F9BD9C8F8FCC2AE6A10437131B6FA0850083916953FEDA7A | Archive copied back from D: and restored with pg_restore --single-transaction --exit-on-error to phase7l_restore_21e74f2, a separate template0 database on the local development server |
+
+| Source and restored relation | Matching rows | Matching digest of sorted row hashes |
+|---|---:|---|
+| public.appointments | 17 | 0821b5caec43c69460a605d9f9cabf8f |
+| ocais_private.consultations | 2 | 8f89eb69b45e32ebdc512ccce0738545 |
+| ocais_private.finance_journals | 4 | bc06a955d4372be8475d70e8bf37fa5c |
+| ocais_private.notification_events | 4 | 7f301d55c59056100d581d770b7fea7ac |
+| ocais_private.report_exports | 4 | c3f71e9a24d8fdc75291f64759282ed4 |
+| supabase_migrations.schema_migrations | 49 | ee9100cedf3ebf4624b0c2ebf79d361f |
+
+Digest input was the concatenation of sorted MD5 hashes of each row rendered as JSONB text. The development source remained online. Full schema-only dumps, including privileges and owners, were compared using a fixed pg_dump restriction key. PostgreSQL flattened nested AND expressions in the restored platform_nominees_official_email_check and staff_schedule_periods_weekdays_check constraints. Direct catalog inspection confirmed the same ordered predicates. No other statement differences appeared in the line comparison. Final candidate recovery remains pending.
+
+Local Phase 7L development and local commits are authorized. Remaining included GitHub Actions allowance and billing-period end date are UNVERIFIED. Hosted CI authorization is NOT GRANTED. Additional expenditure authorization is ₹0.

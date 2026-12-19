@@ -202,3 +202,15 @@ The [final review](../phase-6/PHASE_6H_FINAL_UI_REVIEW.md) covers five portals a
 Phase 7K local implementation and acceptance are tracked in the [implementation report](../phase-7/PHASE_7K_IMPLEMENTATION_REPORT.md) and [metric definitions](../phase-7/V2_REPORTING_METRIC_DEFINITIONS.md). Production reporting privacy, export retention, external provider evidence, calibration, and multi-device validation remain gated. No Phase 7L work was included.
 
 Phase 7K.1 corrective engineering, migration 49 and the original scenario coverage are documented in the [corrective closure report](../phase-7/PHASE_7K_1_CORRECTIVE_CLOSURE_REPORT.md). Overlap policy, production retention, external messaging and other inherited acceptance gates remain pending. Phase 7L is outside this phase.
+
+### Phase 7L business email amendment
+
+The approved planned services are Supabase, Hostinger VPS, domain registration, MSG91, Razorpay and business email. External backup storage, maps/routing and monitoring remain conditional. Business email planning authorizes no purchase, DNS change or delivery. Existing authentication and notification channels retain their assigned responsibilities.
+
+| Phase | Business email work |
+|---|---|
+| 10B | Assign mailbox owners, delegates and recovery responsibilities. Plan general enquiries, support and onboarding separately from restricted accounts, security, privacy, founder and automated sending access. |
+| 10C | Compare providers and submit domain, mailbox count, aliases, pricing and access arrangements for approval. |
+| 10D | After approval, purchase and configure the domain and service, SPF, DKIM, DMARC and MFA. |
+| 10E | Verify authorized sending and receiving, sender restrictions, recovery and access removal. |
+| 11 | Use approved addresses for hospital pilot communication. |

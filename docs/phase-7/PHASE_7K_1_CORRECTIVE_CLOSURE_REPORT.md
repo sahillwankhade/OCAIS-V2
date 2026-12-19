@@ -59,3 +59,7 @@ The session-freshness and reviewer reuse change passed the full original onboard
 ### Final local result
 
 With the final corrective diff, the complete signed browser suite passed in a single run (17 passed, zero failed, zero skipped, 6.5 minutes). The 93 initial database integration cases passed again immediately beforehand. The authority step that GitHub had skipped passed locally twice, with all 76 cases. Local totals are 458 passing regressions: 126 unit, 146 portal, 169 database and 17 signed browser cases. All 457 inherited cases and one new focused case passed. The prior failed attempts remain in the recovery logs; the final browser acceptance log is `acceptance-browser.log`. All 49 existing migrations are byte-identical to the authorized checkpoint. Lint, 14 typechecks, five production builds, generated-type parity and dependency review passed. No hosted run has been started on the corrective commit.
+
+### Subsequent hosted acceptance
+
+[CI run 50524596273](https://github.com/sahillwankhade/OCAIS-V2/actions/runs/50524596273) subsequently passed all six jobs on 21e74f2428967d0bedeadd7355e0c1bbabb0c7f9. That commit is the accepted Phase 7L starting point. The earlier local result and failed attempts above describe the sequence before hosted confirmation.
