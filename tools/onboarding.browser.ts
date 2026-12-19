@@ -728,6 +728,11 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await patientView.goto(patient + "/dashboard#appointments");
   await patientView.getByRole("button",{name:"Load authorized payments"}).click();
   await expect(patientView.getByRole("heading",{name:"Payment receipt"})).toBeVisible();
+  await patientView.goto(patient + "/dashboard#profile");
+  await patientView.getByRole("link", { name: "Payment history" }).click();
+  await expect(patientView.getByRole("heading", { name: "Payment history", level: 1 })).toBeVisible();
+  await patientView.getByRole("button", { name: "Load authorized payments" }).click();
+  await expect(patientView.getByRole("heading", { name: "Payment receipt" })).toBeVisible();
   const download=patientView.waitForEvent("download",{timeout:20000}).catch(()=>null);
   const pdfResponse=patientView.waitForResponse(response=>response.url().endsWith("/api/payments")
     && response.request().postDataJSON()?.action==="receipt_pdf",{timeout:20000});

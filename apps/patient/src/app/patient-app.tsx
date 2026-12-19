@@ -13,6 +13,7 @@ import { Specialties } from "./visit/directory";
 import { Visit } from "./visit";
 import { visitCopy } from "./visit/copy";
 import { VisitLinkage } from "./visit-linkage";
+import { PaymentHistory } from "@ocaise/apps-shared/payment-ui";
 import { BookingScreen } from "./booking-screen";
 import { PatientAuthority, useSignedPreferences } from "./patient-authority";
 import { NotificationInbox } from "@ocaise/apps-shared/notification-ui";
@@ -305,6 +306,7 @@ function Screen({
       </div>
     );
   if (page === "link-walk-in") return preview ? <WalkInLink locale={locale} /> : <VisitLinkage />;
+  if (!preview && page === "payments") return <div className="stack">{back}<h1>{r.payments}</h1><PaymentHistory /></div>;
   if (!preview && page === "notifications") return <NotificationInbox />;
   if (!preview && page === "live") return <SmartWaitingRoom />;
   if (!preview && ["book", "checkout", "confirmation", "appointments"].includes(page))
