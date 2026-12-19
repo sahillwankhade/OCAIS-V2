@@ -1144,8 +1144,9 @@ it("Phase 7J bounds transient retries, recovers unknown outcomes and escalates e
   expect(sql(`select count(*) from ocais_private.notification_escalations where event_id=${q(event)}`)).toBe("1");
   const reportActor=await financeOperator();
   sql("insert into ocais_private.privileged_delegations(operator_mapping,capability) select id,'notification_read' from ocais_private.verified_operators where operator_id="+q(reportActor.id));
+  expect(sql("select string_agg(category,',' order by category) from ocais_private.notification_events where hospital_id="+q(c.hospitalId))).toBe("booking_confirmed,disruption,next,payment_verified");
   expect(await reporting(reportActor,"admin",{kind:"notifications",hospital:c.hospitalId,period:"daily",anchor:c.day})).toMatchObject({
-    data:{logical:3,paidSyntheticPaise:18,escalated:1,channels:[
+    data:{logical:4,paidSyntheticPaise:18,escalated:1,channels:[
       {channel:"push",submitted:4,retries:3,syntheticPaise:12}, {channel:"sms",submitted:1,syntheticPaise:3}, {channel:"whatsapp",submitted:1,syntheticPaise:3},
     ]},
   });
