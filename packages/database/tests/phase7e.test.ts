@@ -1128,3 +1128,46 @@ it("Phase 7J bounds transient retries, recovers unknown outcomes and escalates e
   expect(await invoke({action:"claim",eventId:event})).toBeNull();
   expect(sql(`select count(*) from ocais_private.notification_escalations where event_id=${q(event)}`)).toBe("1");
 },30000);
+
+it("Phase 7J protects subscription scope and delivers essential disruption without payment",async()=>{
+  const c=await clinic(),customer=await patient(),otherCustomer=await patient();
+  const grant=await patientReception(customer,"grant",{hospitalId:c.hospitalId,consent:true});
+  const visit=await reception(c.staff,"book",{doctorId:c.doctorId,consentId:grant!.id,physical:true,present:true,paid:false});
+  expect(visit).toMatchObject({state:"confirmed"});
+  const visitId=visit!.appointmentId!;
+  const invoke=async(actor:Actor,input:object)=>{
+    const {data,error}=await db.rpc("phase7j_notifications",{p_actor:actor.token,p_input:input});
+    expect(error).toBeNull();return data as {items:Array<{category:string}>;unread:number}|null;
+  };
+  expect(await invoke(customer,{action:"travel",visitId,journeyMinutes:20,bufferMinutes:20})).toBeNull();
+  const prefs={action:"preferences",language:"mr",routine:false,push:true};
+  const unconsented={action:"subscribe",deviceId:randomUUID(),endpoint:"https://push.invalid/"+randomUUID(),publicKey:"a".repeat(32),authKey:"b".repeat(20)};
+  expect(await invoke(customer,unconsented)).toBeNull();
+  await invoke(customer,prefs);
+  await invoke(otherCustomer,prefs);
+  const subscription={action:"subscribe",deviceId:randomUUID(),endpoint:"https://push.invalid/"+randomUUID(),publicKey:"a".repeat(32),authKey:"b".repeat(20)};
+  expect(await invoke(customer,subscription)).not.toBeNull();
+  expect(await invoke(otherCustomer,subscription)).toBeNull();
+  expect(await invoke(customer,{action:"unsubscribe",deviceId:subscription.deviceId})).not.toBeNull();
+  expect(sql(`select retired_at is not null from ocais_private.notification_subscriptions where patient_id=${q(customer.id)}`)).toBe("t");
+  sql(`insert into ocais_private.queue_disruptions(hospital_id,started_at,actor) values(${q(c.hospitalId)},now(),${q(c.staff.id)})`);
+  const inbox=await invoke(customer,{action:"read"});
+  expect(inbox?.items.map(item=>item.category)).toEqual(["disruption"]);
+  expect((await invoke(otherCustomer,{action:"read"}))?.items).toEqual([]);
+},30000);
+
+it("Phase 7J rejects expired delivery and forged callback credentials",async()=>{
+  const c=await clinic(),customer=await patient();
+  const claim=await reserve(customer,c);
+  const payment=await financePayment(customer,"start",{reservationId:claim!.id,method:"qr"});
+  expect(await providerEvent(payment!,{})).toMatchObject({state:"confirmed"});
+  const visit=sql(`select appointment_id from ocais_private.payment_fulfilments where intent_id=${q(payment!.id)}`);
+  sql(`insert into ocais_private.queue_disruptions(hospital_id,started_at,actor) values(${q(c.hospitalId)},now(),${q(c.staff.id)})`);
+  const event=sql(`select id from ocais_private.notification_events where appointment_id=${q(visit)} and category='disruption'`);
+  sql(`update ocais_private.notification_events set due_at=now()-interval '2 minutes',expires_at=now()-interval '1 minute' where id=${q(event)}`);
+  const {data,error}=await db.rpc("phase7j_delivery",{p_fixture_key:fixture,p_input:{action:"claim",eventId:event}});
+  expect(error).toBeNull();expect(data).toBeNull();
+  expect(sql(`select state from ocais_private.notification_jobs where event_id=${q(event)} and channel='push'`)).toBe("expired");
+  const {data:denied,error:authError}=await db.rpc("phase7j_delivery",{p_fixture_key:"0".repeat(64),p_input:{action:"claim"}});
+  expect(authError).toBeNull();expect(denied).toBeNull();
+},30000);

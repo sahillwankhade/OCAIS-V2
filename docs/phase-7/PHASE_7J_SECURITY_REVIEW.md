@@ -5,3 +5,7 @@ The authoritative event sources are PostgreSQL booking, payment, queue, attendan
 Local worker claims use locking, unique job/channel identity and stable attempt references. Signed synthetic callbacks distinguish acceptance, delivery, unknown and failed outcomes. Unknown outcomes are not automatically retried. Expiry, suppression and current entitlement are checked before claiming. No external provider credentials or raw sensitive payloads are stored. Subscription keys remain private and the service worker caches no protected responses. The generic notification destination requires current portal authentication and resource authorization.
 
 ECC TDD/security review, Ponytail, Supabase PostgreSQL guidance and Cloudflare's focused source audit were applied. Superpowers and Impeccable were not available in the current plugin cache. Playwright tests exercise the signed notification entry points. Live provider callback authentication, real push-device behavior, production delivery consent and deployment controls remain external acceptance.
+
+## Forward safeguards
+
+Migration 47 denies unconsented subscription registration, validates endpoint and key shape, retires subscriptions without a current authorized session and rechecks patient identity on routine push claims. Pending in-app jobs become available on a current authorized read when due. Delivery deduplication and replay use the existing immutable attempt/evidence authority. Temporary unavailable follow-up or consent conditions are checked again at claim time. No provider endpoint is contacted.

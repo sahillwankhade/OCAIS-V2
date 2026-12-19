@@ -59,3 +59,7 @@ Gate writes independently. On mismatch stop new commands, drain workers, retain 
 ## Phase 7J migration
 
 46 — `20261219050000_notification_authority.sql`: private notification event/job authority, preferences, subscriptions, attempts, signed synthetic evidence, travel and escalation.
+
+## Phase 7J forward safeguards
+
+47 — `20261219120000_notification_safeguards.sql` replaces notification functions for subscription consent, delivery eligibility, in-app due publication and cost attribution. Migrations 1–46 remain unchanged.

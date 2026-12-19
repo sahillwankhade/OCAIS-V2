@@ -56,3 +56,7 @@ Run five test builds against persistent local Supabase/Docker volumes on an exis
 |---|---|---|
 | Notification events, durable claims, callback and retry | [Phase 7J verification](PHASE_7J_VERIFICATION_REPORT.md) | Local verification |
 | MSG91, Web Push, approved templates, costs and device permission | External account/provider and device proof | Outstanding |
+
+## Interrupted verification follow-up
+
+Phase 7J notification locale navigation returns to the confirmed appointment before verifying token 001. The subscription consent, expiry and callback regressions are included in the final authority test suite. External provider approval and physical device verification remain pending.

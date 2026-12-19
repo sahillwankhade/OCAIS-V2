@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback,useEffect,useState } from "react";
+import { useCallback,useEffect,useRef,useState } from "react";
 import { useAuthLanguage } from "./auth-localization";
 
 const messages:Record<string,[string,string,string]>={
@@ -25,7 +25,7 @@ const messages:Record<string,[string,string,string]>={
   followup_today:["Follow-up suggested today. Check availability.","आज फॉलो-अप सुझाया गया है। उपलब्धता देखें।","आज पुनर्भेट सुचवली आहे. उपलब्धता पाहा."],
 };
 type Inbox={items:Array<{id:string;category:string;read:boolean;createdAt:string}>;unread:number;preferences:{language:string;routine:boolean;push:boolean}};
-type Overview={counts:Array<{channel:string;state:string;count:number}>;essentialFailures:number;syntheticCostPaise:number|null};
+type Overview={counts:Array<{channel:string;state:string;count:number}>;essentialFailures:number;syntheticCostPaise:number|null;paidBookingCostPaise:number|null;paidBookingsWithMessages:number|null};
 export async function notificationRequest<T>(input:object):Promise<T> {
   if (!navigator.onLine) throw new Error("offline");
   const response=await fetch("/api/notifications",{method:"POST",cache:"no-store",headers:{"Content-Type":"application/json","X-OCAIS-Request":"1"},body:JSON.stringify(input),signal:AbortSignal.timeout(10000)});
@@ -39,24 +39,32 @@ export function NotificationInbox() {
   const [stale,setStale]=useState(false);
   const [busy,setBusy]=useState(false);
   const [permission,setPermission]=useState<string>("default");
+  const version=useRef(0);
+  const mutating=useRef(false);
   const load=useCallback(async()=>{
-    try {setData(await notificationRequest<Inbox>({action:"read"}));setStale(false);}
-    catch {setStale(true);}
+    if(mutating.current) return;
+    const request=++version.current;
+    try {
+      const snapshot=await notificationRequest<Inbox>({action:"read"});
+      if(request===version.current){setData(snapshot);setStale(false);}
+    } catch {if(request===version.current)setStale(true);}
   },[]);
   useEffect(()=>{
     void load();
     setPermission(typeof Notification==="undefined"?"unavailable":Notification.permission);
     const interval=setInterval(()=>void load(),10000);
-    const offline=()=>setStale(true);
+    const offline=()=>{version.current++;setStale(true);};
     window.addEventListener("online",load);window.addEventListener("offline",offline);
-    return()=>{clearInterval(interval);window.removeEventListener("online",load);window.removeEventListener("offline",offline);};
+    return()=>{version.current++;clearInterval(interval);window.removeEventListener("online",load);window.removeEventListener("offline",offline);};
   },[load]);
   async function command(action:string,input:object={}) {
-    if (busy || stale) return;
+    if (mutating.current || stale || !navigator.onLine) return;
+    mutating.current=true;
+    version.current++;
     setBusy(true);
-    try {setData(await notificationRequest<Inbox>({action,...input}));}
+    try {const snapshot=await notificationRequest<Inbox>({action,...input});setData(snapshot);setStale(!navigator.onLine);}
     catch {setStale(true);}
-    finally {setBusy(false);}
+    finally {mutating.current=false;setBusy(false);}
   }
   return <section className="stack" aria-label={t("Notifications","सूचनाएँ","सूचना")}>
     <h1>{t("Notifications","सूचनाएँ","सूचना")}</h1>
@@ -104,8 +112,23 @@ export function NotificationOverview() {
     {data&&<>
       <p>{t("Essential failures","आवश्यक संदेश विफल","आवश्यक संदेश अयशस्वी")}: {data.essentialFailures}</p>
       {data.syntheticCostPaise!=null&&<p>{t("Synthetic expense","परीक्षण खर्च","चाचणी खर्च")}: ₹{(data.syntheticCostPaise/100).toFixed(2)}</p>}
+      {data.paidBookingCostPaise!=null&&<p>{t("Paid booking messaging expense (synthetic)","सशुल्क बुकिंग संदेश खर्च (परीक्षण)","सशुल्क भेट संदेश खर्च (चाचणी)")}: ₹{(data.paidBookingCostPaise/100).toFixed(2)}
+        {data.paidBookingsWithMessages ? " · "+t("Per booking","प्रति बुकिंग","प्रति भेट")+" ₹"+(data.paidBookingCostPaise/data.paidBookingsWithMessages/100).toFixed(2) : ""}</p>}
+
       <div style={{overflowX:"auto"}}><table><thead><tr><th>{t("Channel","माध्यम","माध्यम")}</th><th>{t("Status","स्थिति","स्थिती")}</th><th>{t("Count","संख्या","संख्या")}</th></tr></thead>
-        <tbody>{data.counts.map(row=><tr key={row.channel+row.state}><td>{row.channel}</td><td>{row.state}</td><td>{row.count}</td></tr>)}</tbody></table></div>
+        <tbody>{data.counts.map(row=><tr key={row.channel+row.state}><td>{channelLabel(row.channel,language)}</td><td>{stateLabel(row.state,language)}</td><td>{row.count}</td></tr>)}</tbody></table></div>
     </>}
   </section>;
 }
+
+const channelNames:Record<string,[string,string,string]> = {
+  in_app:["In-app","ऐप में","अॅपमध्ये"],push:["Web Push","वेब पुश","वेब पुश"],whatsapp:["WhatsApp","WhatsApp","WhatsApp"],sms:["SMS","SMS","SMS"]
+};
+const stateNames:Record<string,[string,string,string]> = {
+  pending:["Pending","लंबित","प्रलंबित"],claimed:["Claimed","प्रक्रिया में","प्रक्रियेत"],
+  accepted:["Accepted","स्वीकार किया","स्वीकृत"],delivered:["Delivered","वितरित","वितरित"],
+  failed:["Failed","विफल","अयशस्वी"],unknown:["Outcome unknown","परिणाम अज्ञात","निकाल अज्ञात"],
+  expired:["Expired","समाप्त","मुदत संपली"],suppressed:["Suppressed","रोका गया","रोखलेले"]
+};
+function channelLabel(value:string,language:string){return channelNames[value]?.[language==="hi"?1:language==="mr"?2:0]??value;}
+function stateLabel(value:string,language:string){return stateNames[value]?.[language==="hi"?1:language==="mr"?2:0]??value;}

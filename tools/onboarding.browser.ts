@@ -655,6 +655,14 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await patientView.context().setOffline(false);
   await patientView.getByRole("button",{name:"Confirm simulated capture"}).click();
   await expect(patientView.getByRole("heading", { name: "Your visit" })).toBeVisible();
+  const confirmedVisitUrl = patientView.url();
+  expect(new URL(confirmedVisitUrl).hash).toMatch(/^#confirmation\?reservation=/u);
+  const confirmedReservation = new URLSearchParams(new URL(confirmedVisitUrl).hash.split("?")[1]).get("reservation");
+  expect(confirmedReservation).toMatch(/^[a-f0-9-]{36}$/u);
+  const confirmedToken = () => sql(`select a.token_number from public.appointments a
+    join ocais_private.booking_reservations r on r.appointment_id=a.id
+    where r.id='${confirmedReservation}' and r.state='confirmed' and a.state='BOOKED'`);
+  expect(confirmedToken()).toBe("1");
   await patientView.goto(patient+"/dashboard#notifications");
   await expect(patientView.getByText("Your appointment is confirmed. View your assigned token.")).toBeVisible();
   await expect(patientView.getByText("Payment verified. Your receipt is available.")).toBeVisible();
@@ -665,6 +673,9 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await patientView.locator('select[name="patient-language"]').selectOption("mr");
   await expect(patientView.getByRole("heading",{name:"सूचना"})).toBeVisible();
   await patientView.locator('select[name="patient-language"]').selectOption("en");
+  expect(confirmedToken()).toBe("1");
+  await patientView.goto(confirmedVisitUrl);
+  await expect(patientView.getByRole("heading", { name: "Your visit" })).toBeVisible();
   await expect(patientView.getByText("001", { exact: true })).toBeVisible();
   await patientView.goto(patient + "/dashboard#appointments");
   await patientView.getByRole("button",{name:"Load authorized payments"}).click();
