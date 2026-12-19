@@ -745,7 +745,12 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await receiptLocale.selectOption("mr");
   await expect(patientView.getByRole("button",{name:"पावतीची PDF डाउनलोड करा"})).toBeVisible();
   await receiptLocale.selectOption("en");
-  await patientView.getByRole("link", { name: "Appointments", exact: true }).last().click();
+  await patientView.goto(patient + "/dashboard#support");
+  await expect(patientView.getByText("Online support requests are unavailable.", { exact: false })).toBeVisible();
+  await patientView.getByText("I was charged but have no booking", { exact: true }).click();
+  await patientView.getByRole("link", { name: "Payment history", exact: true }).click();
+  await expect(patientView.getByRole("heading", { name: "Payment history", level: 1 })).toBeVisible();
+  await patientView.locator("main").getByRole("link", { name: "Appointments", exact: true }).click();
   await expect(patientView.getByRole("link", { name: "View visit" })).toBeVisible();
   await patientView.getByRole("link",{name:"View visit"}).click();
 
