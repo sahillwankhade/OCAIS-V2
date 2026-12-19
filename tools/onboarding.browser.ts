@@ -962,6 +962,8 @@ test("signed branch review, private enrollment, setup and activation fences", as
   });
   await test.step("Phase 7I.1 signed cash and independently reviewed remittance recover interrupted commands", async () => {
     const [financeMaker,financeReviewer]=await Promise.all([browser.newPage(),browser.newPage()]);
+    financeMaker.setDefaultTimeout(20000);
+    financeReviewer.setDefaultTimeout(20000);
     const name="श्री क्षेत्र रुग्णालय";
     sql(`update public.hospitals set name='${name}' where id='${branch}';
       insert into ocais_private.desk_cash_hospitals(hospital_id,expires_at)
@@ -980,14 +982,17 @@ test("signed branch review, private enrollment, setup and activation fences", as
       await desk.getByLabel("Patient is physically present").check();
       await desk.getByLabel("Service fee").selectOption("paid");
       await desk.getByRole("button",{name:"Confirm desk booking"}).click();
+      const collectCash=desk.getByRole("button",{name:"Collect cash"});
+      await expect(collectCash).toBeEnabled();
       const reservation=sql(`select id from ocais_private.booking_reservations where hospital_id='${branch}'
         and amount_paise=2000 and state='reserved' order by created_at desc limit 1`);
+      expect(reservation).toMatch(/^[a-f0-9-]{36}$/u);
       const denied=await desk.request.post(hospital+"/api/reception",{
         headers:{origin:hospital,"x-ocais-request":"1"},
         data:{action:"cash_confirm",reservationId:reservation,request:randomUUID(),cashReceived:true},
       });
       expect(denied.status()).toBe(403);
-      await desk.getByRole("button",{name:"Collect cash"}).click();
+      await collectCash.click();
       await desk.getByRole("checkbox",{name:"I received exactly INR 20 in this isolated test."}).check();
       await desk.getByRole("button",{name:"Confirm test cash receipt"}).click();
       await expect(desk.getByRole("heading",{name:"Payment receipt"})).toBeVisible();
@@ -1004,7 +1009,15 @@ test("signed branch review, private enrollment, setup and activation fences", as
         operator(financeMaker,["finance_read","finance_request"]),
         operator(financeReviewer,["finance_read","finance_review"]),
       ]);
-      await financeMaker.getByRole("button",{name:"Load financial reconciliation"}).click();
+      async function openFinancialReview(target:Page) {
+        const [result]=await Promise.all([
+          target.waitForResponse(response=>response.url().endsWith("/api/payments") &&
+            response.request().postDataJSON()?.action==="read"),
+          target.getByRole("button",{name:"Load financial reconciliation"}).click(),
+        ]);
+        expect(result.status()).toBe(200);
+      }
+      await openFinancialReview(financeMaker);
       const record=financeMaker.getByRole("row").filter({hasText:capture});
       await record.getByRole("button",{name:"Submit proposal"}).click();
       await financeMaker.getByLabel("Amount in paise").fill("2000");
@@ -1025,7 +1038,7 @@ test("signed branch review, private enrollment, setup and activation fences", as
       await financeMaker.getByRole("button",{name:"Confirm command"}).click();
       await expect(financeMaker.getByRole("alert").filter({hasText:"The outcome is unconfirmed."})).toBeVisible();
       await financeMaker.reload();
-      await financeMaker.getByRole("button",{name:"Load financial reconciliation"}).click();
+      await openFinancialReview(financeMaker);
       await financeMaker.getByRole("button",{name:"Recover pending command"}).click();
       await expect(financeMaker.getByRole("status").filter({hasText:"Financial command recorded."})).toBeVisible();
       const own=financeMaker.getByRole("row").filter({hasText:reference});
@@ -1033,7 +1046,7 @@ test("signed branch review, private enrollment, setup and activation fences", as
       await expect(own.getByRole("button",{name:"Approve independently"})).toHaveCount(0);
 
       await financeReviewer.goto(admin+"/dashboard");
-      await financeReviewer.getByRole("button",{name:"Load financial reconciliation"}).click();
+      await openFinancialReview(financeReviewer);
       const independent=financeReviewer.getByRole("row").filter({hasText:reference});
       await independent.getByRole("button",{name:"Approve independently"}).click();
       await financeReviewer.getByRole("checkbox",{name:"I reviewed the evidence and confirm this command."}).check();
@@ -1045,8 +1058,8 @@ test("signed branch review, private enrollment, setup and activation fences", as
       expect(sql(`select count(*) from ocais_private.finance_journals j join ocais_private.finance_proposals p
         on p.id=j.source_id where p.reference='${reference}' and j.purpose='remittance'`)).toBe("1");
     } finally {
-      await Promise.all([financeMaker.close(),financeReviewer.close()]);
       sql(`update public.hospitals set name='Synthetic Branch' where id='${branch}'`);
+      await Promise.allSettled([financeMaker.close(),financeReviewer.close()]);
     }
   });
   await desk.close();

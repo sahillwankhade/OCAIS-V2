@@ -72,7 +72,7 @@ function ReceiptView({ receipt, intentId }: {receipt:Receipt;intentId:string}) {
 export function PaymentCheckout({ reservationId, visitId, cash=false, onConfirmed }: {
   reservationId?:string;visitId?:string;cash?:boolean;onConfirmed?:()=>void;
 }) {
-  const {language}=useAuthLanguage();
+  const {language,ready}=useAuthLanguage();
   const t=paymentCopy(language);
   const [payment,setPayment]=useState<Payment>();
   const [error,setError]=useState<"recover"|"reconnect"|"statusError"|"reconcile_state">();
@@ -116,18 +116,18 @@ export function PaymentCheckout({ reservationId, visitId, cash=false, onConfirme
     <p>{t("simulation")}</p>
     {error&&<p role="alert">{t(error)}</p>}
     {(!payment || ["failed","no_debit"].includes(payment.state)) && <div className="row">
-      <button className="primary" disabled={busy} type="button" onClick={()=>start("upi")}>{t("upi")}</button>
-      <button className="secondary" disabled={busy} type="button" onClick={()=>start("qr")}>{t("qr")}</button>
-      <button className="secondary" disabled={busy} type="button" onClick={()=>start("link")}>{t("link")}</button>
-      {cash&&<button className="secondary" disabled={busy} type="button" onClick={()=>start("cash")}>{t("cash")}</button>}
+      <button className="primary" disabled={!ready||busy} type="button" onClick={()=>start("upi")}>{t("upi")}</button>
+      <button className="secondary" disabled={!ready||busy} type="button" onClick={()=>start("qr")}>{t("qr")}</button>
+      <button className="secondary" disabled={!ready||busy} type="button" onClick={()=>start("link")}>{t("link")}</button>
+      {cash&&<button className="secondary" disabled={!ready||busy} type="button" onClick={()=>start("cash")}>{t("cash")}</button>}
     </div>}
     {payment&&<>
       <p role="status">{paymentLabel(language,payment.state)}</p>
       {payment.orderRef&&<p className={styles.reference}>{payment.orderRef}</p>}
       {payment.qr&&payment.state==="pending"&&<img src={payment.qr} alt={t("qrAlt")} width={200} height={200}/>}
       {payment.method!=="cash"&&["pending","uncertain"].includes(payment.state)&&<div className="row">
-        <button className="primary" type="button" disabled={busy} onClick={()=>void command("simulate_capture",{intentId:payment.id})}>{t("simulateCapture")}</button>
-        <button className="secondary" type="button" disabled={busy} onClick={()=>void command("simulate_no_debit",{intentId:payment.id})}>{t("simulateNoDebit")}</button>
+        <button className="primary" type="button" disabled={!ready||busy} onClick={()=>void command("simulate_capture",{intentId:payment.id})}>{t("simulateCapture")}</button>
+        <button className="secondary" type="button" disabled={!ready||busy} onClick={()=>void command("simulate_no_debit",{intentId:payment.id})}>{t("simulateNoDebit")}</button>
       </div>}
       {cash&&payment.method==="cash"&&payment.state==="pending"&&<>
         <label><input type="checkbox" checked={received} onChange={e=>setReceived(e.target.checked)}/> {t("exactCash")}</label>
@@ -136,12 +136,12 @@ export function PaymentCheckout({ reservationId, visitId, cash=false, onConfirme
       {payment.receipt&&<ReceiptView receipt={payment.receipt} intentId={payment.id}/>}
       {reservationId&&payment.state==="confirmed"&&<button className="primary" type="button" onClick={onConfirmed}>{t("visit")}</button>}
     </>}
-    {(payment || error)&&<button className="secondary" type="button" disabled={busy} onClick={()=>void load(true)}>{t("refreshPayment")}</button>}
+    {(payment || error)&&<button className="secondary" type="button" disabled={!ready||busy} onClick={()=>void load(true)}>{t("refreshPayment")}</button>}
   </section>;
 }
 
 export function PaymentHistory() {
-  const {language}=useAuthLanguage();
+  const {language,ready}=useAuthLanguage();
   const t=paymentCopy(language);
   const [records,setRecords]=useState<Payment[]>();
   const [error,setError]=useState(false);
@@ -157,7 +157,7 @@ export function PaymentHistory() {
   }
   return <section className="stack" aria-label={t("history")} aria-busy={busy}>
     <h2>{t("history")}</h2>
-    <button className="secondary" disabled={busy} type="button" onClick={()=>void read()}>{t("loadHistory")}</button>
+    <button className="secondary" disabled={!ready||busy} type="button" onClick={()=>void read()}>{t("loadHistory")}</button>
     {error&&<p role="alert">{t("historyError")}</p>}
     {balance!=null&&<p>{t("outstanding")} · {money(balance,language)}</p>}
     {records?.length===0&&<p>{t("empty")}</p>}

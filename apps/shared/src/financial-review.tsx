@@ -34,7 +34,7 @@ function FinancialTable({title,heads,children,empty}: {title:string;heads:string
 }
 
 export function FinancialReview() {
-  const {language}=useAuthLanguage();
+  const {language,ready}=useAuthLanguage();
   const t=paymentCopy(language);
   const [data,setData]=useState<Overview>();
   const [choice,setChoice]=useState<Choice>();
@@ -109,7 +109,7 @@ export function FinancialReview() {
   return <section className="stack" aria-label={t("oversight")} aria-busy={busy}>
     <h2>{t("oversight")}</h2>
     <div className="row">
-      <button className="secondary" disabled={busy} type="button" onClick={()=>void open()}>{t("loadFinance")}</button>
+      <button className="secondary" disabled={!ready||busy} type="button" onClick={()=>void open()}>{t("loadFinance")}</button>
       {data?.mayRequest&&control("reconcile","reconcile")}
       {pending&&<button className="primary" disabled={busy} type="button" onClick={()=>void submit(pending)}>{t("retry")}</button>}
     </div>
