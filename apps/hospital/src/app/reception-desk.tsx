@@ -154,7 +154,7 @@ export function ReceptionDesk({ page, role }: { page: string; role: "receptionis
       </div>}
       {view.claims.map((claim) => <div className="panel row" key={claim.id}>
         <span>{claim.doctor} · {label(claim.state)}</span>
-        <Button disabled={busy} onClick={() => { setPayment({ reservationId: claim.id }); void command("payment_status", { reservationId: claim.id }); }}>
+        <Button disabled={busy} onClick={() => setPayment({ reservationId: claim.id })}>
           {t("Resume checkout", "चेकआउट जारी रखें", "चेकआउट पुढे सुरू करा")}
         </Button>
       </div>)}
@@ -186,10 +186,8 @@ export function ReceptionDesk({ page, role }: { page: string; role: "receptionis
         </form>}
         {page === "visits" && visit.upgradeEligible && view.syntheticCheckout && <details>
           <summary>{t("Tracking upgrade", "ट्रैकिंग अपग्रेड", "ट्रॅकिंग सुधारणा")}</summary>
-          <form className="stack" onSubmit={async (event) => {
-            const data = form(event);
-            const upgraded = await command("upgrade", { visitId: visit.id, consent: data.has("consent") });
-            if (upgraded) { setPayment({ visitId: visit.id }); }
+          <form className="stack" onSubmit={(event) => {
+            if (form(event).has("consent")) setPayment({ visitId: visit.id });
           }}>
             <label><input name="consent" type="checkbox" required /> {t("Patient consents to the ₹20 test upgrade", "रोगी ₹20 परीक्षण अपग्रेड से सहमत है", "रुग्ण ₹20 चाचणी सुधारणेस संमती देतो")}</label>
             <Button type="submit" disabled={busy}>{t("Prepare test upgrade", "परीक्षण अपग्रेड तैयार करें", "चाचणी सुधारणा तयार करा")}</Button>

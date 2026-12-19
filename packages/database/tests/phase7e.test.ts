@@ -132,7 +132,7 @@ async function evidence(actor: Actor, id: string, key = fixture) {
 
 beforeAll(async () => {
   [owner, other, beneficiary] = await Promise.all([patient(), patient(), patient()]);
-  sql(`insert into ocais_private.booking_synthetic_keys values(extensions.digest(${q(fixture)},'sha256'),now()+interval '20 minutes')`);
+  sql(`insert into ocais_private.booking_synthetic_keys values(extensions.digest(${q(fixture)},'sha256'),now()+interval '20 minutes'); insert into ocais_private.legacy_finance_test_keys values(extensions.digest(${q(fixture)},'sha256'))`);
 }, 40000);
 
 it("rejects absent sessions and denies browser-role execution", () => {
@@ -970,4 +970,82 @@ it("Phase 7I requires independent settlement and exception review, prevents exce
   expect(sql(`select count(*) from ocais_private.finance_refund_results where proposal_id=${q(correction!.id)}`)).toBe("1");
   expect(sql(`select sum(p.debit-p.credit) from ocais_private.finance_postings p join ocais_private.finance_journals j on j.id=p.journal_id
     where j.hospital_id=${q(c.hospitalId)}`)).toBe("0");
+},30000);
+
+
+it("Phase 7I.1 separates ordinary simulation from retired payment authorizations", async () => {
+  const c=await clinic(), customer=await patient();
+  const claim=await reserve(customer,c);
+  const appKey=randomBytes(32).toString("hex");
+  sql(`insert into ocais_private.booking_synthetic_keys values(extensions.digest(${q(appKey)},'sha256'),now()+interval '10 minutes')`);
+  expect(await evidence(customer,claim!.id,appKey)).toBe(false);
+  const subject=await registerDesk(c,"Synthetic alternate payment denial");
+  const deskClaim=await deskBook(c,subject!.id,{paid:true,fixtureKey:appKey});
+  expect(deskClaim).toMatchObject({state:"reserved"});
+  expect(await reception(c.staff,"pay_online",{reservationId:deskClaim!.id,fixtureKey:appKey})).toBeNull();
+  expect(await call(customer,"confirm",{id:claim!.id,fixtureKey:appKey})).toMatchObject({state:"payment_pending"});
+  expect(()=>sql(`select ocais_private.payment_allocate(r) from ocais_private.booking_reservations r where id=${q(claim!.id)}`)).toThrow(/23514/);
+  expect(sql(`select count(*) from public.appointments where hospital_id=${q(c.hospitalId)}`)).toBe("0");
+  expect(await deskBook(c,(await registerDesk(c,"Synthetic free visit"))!.id)).toMatchObject({state:"confirmed",token:1});
+},30000);
+
+async function correctiveFinance(actor:{token:string},action:string,input:object={}) {
+  const {data,error}=await db.rpc("phase7i_finance",{p_actor:actor.token,p_input:{action,request:randomUUID(),fixtureKey:fixture,...input}});
+  expect(error).toBeNull();
+  return data as {id:string;state:string;unmatched?:Array<{id:string;payment_ref:string;state:string}>}|null;
+}
+
+it("Phase 7I.1 independently associates signed late order evidence and posts the capture once", async () => {
+  const c=await clinic(), customer=await patient();
+  const reservation=await reserve(customer,c);
+  const attempt=await financePayment(customer,"start",{reservationId:reservation!.id,method:"qr"});
+  const paymentRef=randomUUID();
+  expect(await providerEvent(attempt!,{orderRef:randomUUID(),paymentRef})).toMatchObject({state:"reconcile"});
+  const id=sql(`select id from ocais_private.payment_unmatched where payment_ref=${q(paymentRef)}`);
+  const [maker,checker]=await Promise.all([financeOperator(),financeOperator()]);
+  expect(await correctiveFinance(maker,"unmatched_propose",{unmatchedId:id,evidence:"No confirmed order yet"})).toBeNull();
+  expect(await providerEvent(attempt!,{paymentRef})).toMatchObject({state:"reconcile"});
+  const proposalInput={unmatchedId:id,request:randomUUID(),evidence:"Signed matching order identity"};
+  const proposal=await correctiveFinance(maker,"unmatched_propose",proposalInput);
+  expect(proposal).toMatchObject({id,state:"reviewed"});
+  expect(await correctiveFinance(maker,"unmatched_propose",proposalInput)).toEqual(proposal);
+  expect(await correctiveFinance(maker,"unmatched_propose",{...proposalInput,evidence:"Conflicting evidence"})).toBeNull();
+  expect(await correctiveFinance(maker,"unmatched_approve",{unmatchedId:id})).toBeNull();
+  const approval={request:randomUUID(),unmatchedId:id};
+  const [first,second]=await Promise.all([
+    correctiveFinance(checker,"unmatched_approve",approval),correctiveFinance(checker,"unmatched_approve",approval),
+  ]);
+  expect(first).toMatchObject({id,state:"resolved_fulfilled"});
+  expect(second).toEqual(first);
+  expect(await correctiveFinance(checker,"unmatched_approve",{...approval,unmatchedId:randomUUID()})).toBeNull();
+  expect(await financePayment(customer,"status",{intentId:attempt!.id})).toMatchObject({state:"confirmed"});
+  expect(sql(`select count(*) from ocais_private.payment_captures where payment_ref=${q(paymentRef)}`)).toBe("1");
+  expect(sql(`select count(*) from ocais_private.finance_journals where source_id=${q(id)}`)).toBe("2");
+  expect(await providerEvent(attempt!,{paymentRef})).toMatchObject({state:"confirmed"});
+  expect(sql(`select count(*) from ocais_private.payment_fulfilments where intent_id=${q(attempt!.id)}`)).toBe("1");
+},30000);
+
+
+it("Phase 7I.1 retains expired matched funds in suspense and rejects revoked approval replay", async () => {
+  const c=await clinic(), customer=await patient();
+  const reservation=await reserve(customer,c);
+  const attempt=await financePayment(customer,"start",{reservationId:reservation!.id,method:"qr"});
+  const paymentRef=randomUUID();
+  expect(await providerEvent(attempt!,{orderRef:randomUUID(),paymentRef})).toMatchObject({state:"reconcile"});
+  expect(await providerEvent(attempt!,{paymentRef})).toMatchObject({state:"reconcile"});
+  const id=sql(`select id from ocais_private.payment_unmatched where payment_ref=${q(paymentRef)}`);
+  sql(`update ocais_private.booking_reservations set expires_at=now()-interval '1 second' where id=${q(reservation!.id)}`);
+  const [maker,checker]=await Promise.all([financeOperator(),financeOperator()]);
+  expect(await correctiveFinance(maker,"unmatched_propose",{unmatchedId:id,evidence:"Signed matching order identity"})).toMatchObject({state:"reviewed"});
+  const approval={request:randomUUID(),unmatchedId:id};
+  expect(await correctiveFinance(checker,"unmatched_approve",approval)).toMatchObject({state:"resolved_suspense"});
+  expect(await correctiveFinance(checker,"unmatched_approve",{unmatchedId:id})).toMatchObject({state:"resolved_suspense"});
+  expect(sql(`select count(*) from public.appointments where hospital_id=${q(c.hospitalId)}`)).toBe("0");
+  expect(sql(`select count(*) from ocais_private.payment_cases where intent_id=${q(attempt!.id)}
+    and category='unapplied_capture' and status='open'`)).toBe("1");
+  const report=await correctiveFinance(maker,"read");
+  expect(report?.unmatched).toContainEqual(expect.objectContaining({id,state:"resolved_suspense"}));
+  sql(`update ocais_private.privileged_delegations set revoked_at=now() where capability='finance_review'
+    and operator_mapping in (select id from ocais_private.verified_operators where operator_id=${q(checker.id)})`);
+  expect(await correctiveFinance(checker,"unmatched_approve",approval)).toBeNull();
 },30000);

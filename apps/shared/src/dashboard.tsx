@@ -1,4 +1,4 @@
-import { FinancialReview } from './payment-ui';
+import { FinancialReview } from './financial-review';
 import { BranchRegister, BranchSetup } from './branch-forms';
 import { localBranches } from './branch-api';
 import { headers } from 'next/headers';

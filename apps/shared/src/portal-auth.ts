@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import QRCode from 'qrcode';
+import type { Receipt } from './payment-copy';
 import { isId } from '@ocaise/auth';
 import {
   clearCookieOptions, cookieOptions, createAuthService, createPatientPortal, createPatientRecovery, createPortalSessionStore,
@@ -176,10 +177,13 @@ export async function phase7iRequest(request: Request, portal: HumanPortal) {
     const local = process.env.NODE_ENV === 'development' && /^http:\/\/127\.0\.0\.1:\d+$/u.test(origin)
       && /^http:\/\/127\.0\.0\.1:\d+$/u.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
       && /^[a-f0-9]{64}$/u.test(fixture);
-    const data = { ...input, fixtureKey: local ? fixture : undefined };
+    const action = input.action === 'receipt_pdf' && portal !== 'admin' ? 'receipt' : input.action;
+    const data = { ...input, action, fixtureKey: local ? fixture : undefined };
     if (portal === 'admin') {
       const result = await db.rpc('phase7i_finance', { p_actor: actor, p_input: data });
-      return result.error || !result.data ? response({ error: 'Financial operation unavailable' }, 403) : response(result.data as object);
+      if (result.error) return response({ error: 'Financial operation unavailable' }, 503);
+      if (!result.data) return response({ error: 'Financial operation unavailable' }, action === 'read' ? 403 : 409);
+      return response(result.data as object);
     }
     if (['simulate_capture','simulate_no_debit','simulate_uncertain'].includes(input.action)) {
       if (!local || !isId(input.intentId)) return response({ error: 'Unavailable' }, 403);
@@ -194,9 +198,20 @@ export async function phase7iRequest(request: Request, portal: HumanPortal) {
       const result = await db.rpc('phase7i_provider_event', { p_body: event.body,p_signature:event.signature,p_event_id:event.eventId,p_fixture_key:fixture });
       return result.error || !result.data ? response({ error: 'Payment confirmation unavailable' }, 503) : response(result.data as object);
     }
-    if (!local && !['read','status','receipt'].includes(input.action)) return response({ error: 'Provider activation unavailable' }, 403);
+    if (!local && !['read','status','receipt'].includes(action)) return response({ error: 'Provider activation unavailable' }, 403);
     const result = await db.rpc('phase7i_payment', { p_actor: actor,p_input:data });
     if (result.error || !result.data) return response({ error: 'Payment unavailable' }, 409);
+    if (input.action === 'receipt_pdf') {
+      const receipt = result.data as Receipt;
+      if (!isId(receipt.reference)) return response({ error: 'Receipt unavailable' }, 409);
+      const language = input.language === 'hi' || input.language === 'mr' ? input.language : 'en';
+      const { receiptPdf } = await import('./payment-receipt');
+      const file = await receiptPdf(receipt, language);
+      return new NextResponse(new Uint8Array(file), { headers: {
+        ...noStore, 'Content-Type': 'application/pdf',
+        'Content-Disposition': 'attachment; filename="ocais-receipt-' + receipt.reference + '.pdf"',
+      } });
+    }
     const value = result.data as { state?:string; attemptId?:string; orderRef?:string; method?:ProviderAttempt['method']; expiresAt?:string };
     if (local && value.state==='pending' && value.orderRef && value.attemptId && value.expiresAt && value.method) {
       const prepared = await db.rpc('phase7i_payment',{p_actor:actor,p_input:{action:'order_ready',intentId:(result.data as {id:string}).id,
@@ -226,9 +241,9 @@ export async function phase7fRequest(request: Request, portal: 'patient' | 'hosp
       && /^http:\/\/127\.0\.0\.1:\d+$/u.test(origin)
       && /^http:\/\/127\.0\.0\.1:\d+$/u.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
       && /^[a-f0-9]{64}$/u.test(key ?? '');
-    if (portal === 'hospital' && !fixture &&
-        (['pay_online', 'test_capture', 'test_no_debit', 'cash_confirm', 'upgrade'].includes(input.action)
-          || input.action === 'book' && input.paid === true)) return response({ error: 'Operation unavailable' }, 403);
+    if (portal === 'hospital' &&
+        (['payment_status', 'pay_online', 'test_capture', 'test_no_debit', 'cash_confirm', 'upgrade'].includes(input.action)
+          || !fixture && input.action === 'book' && input.paid === true)) return response({ error: 'Operation unavailable' }, 403);
     const data = { ...input, fixtureKey: fixture ? key : undefined };
     const { data: result, error } = await db.rpc(portal === 'patient' ? 'phase7f_patient' : 'phase7f_desk', {
       p_actor: actor, p_input: data,
@@ -239,10 +254,6 @@ export async function phase7fRequest(request: Request, portal: 'patient' | 'hosp
     if (input.action === 'read' && portal === 'hospital') return response({ ...result, syntheticCheckout: fixture });
     if (input.action === 'arrival_identifier' && input.lowData !== true && typeof result.identifier === 'string') {
       const qr = await QRCode.toDataURL(result.identifier, { width: 240, margin: 4 });
-      return response({ ...result, qr });
-    }
-    if (input.action === 'pay_online' && fixture && result.state === 'pending' && typeof result.id === 'string') {
-      const qr = await QRCode.toDataURL('ocais-test:2000:INR:' + result.id, { width: 200, margin: 4 });
       return response({ ...result, qr });
     }
     return response(result);
@@ -261,7 +272,7 @@ export async function phase7eRequest(request: Request, portal: 'patient' | 'hosp
     const current = token && await store.get(token, portal);
     if (!actor || !current) return response({ error: 'Sign in again' }, 401);
     if (current === 'refreshing') return response({ error: 'Retry shortly' }, 503);
-    const actions = portal === 'patient' ? ['read', 'quote', 'reserve', 'confirm', 'cancel', 'release', 'synthetic_confirm']
+    const actions = portal === 'patient' ? ['read', 'quote', 'reserve', 'cancel', 'release']
       : ['reservation_policy', 'disrupt'];
     if (!actions.includes(input.action)) return response({ error: 'Unavailable' }, 403);
     const fixture = process.env.OCAIS_7E_SYNTHETIC_KEY;
@@ -269,17 +280,10 @@ export async function phase7eRequest(request: Request, portal: 'patient' | 'hosp
       && /^http:\/\/127\.0\.0\.1:\d+$/u.test(origin)
       && /^http:\/\/127\.0\.0\.1:\d+$/u.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
       && /^[a-f0-9]{64}$/u.test(fixture ?? '');
-    const action = input.action === 'synthetic_confirm' ? 'confirm' : input.action;
-    if (input.action === 'synthetic_confirm') {
-      if (!checkout || !isId(input.id) || !isId(input.request)) return response({ error: 'Unavailable' }, 403);
-      const evidence = await db.rpc('phase7e_synthetic_checkout', {
-        p_actor: actor, p_reservation: input.id, p_fixture_key: fixture,
-      });
-      if (evidence.error || evidence.data !== true) return response({ error: 'Checkout unavailable' }, 403);
-    }
+    const { action } = input;
     const result = await db.rpc('phase7e_booking', {
       p_actor: actor,
-      p_input: { ...input, action, fixtureKey: checkout && action === 'confirm' ? fixture : undefined },
+      p_input: { ...input, fixtureKey: undefined },
     });
     if (result.error || !result.data) return response({ error: 'Booking unavailable' }, 409);
     return response(action === 'read' ? { ...result.data, syntheticCheckout: checkout } : result.data);

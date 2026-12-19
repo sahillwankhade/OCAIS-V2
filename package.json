@@ -14,7 +14,7 @@
     "lint": "eslint .",
     "typecheck": "turbo run typecheck",
     "test": "pnpm run test:unit",
-    "test:unit": "vitest run tools/phase6g.test.ts tools/stations.test.ts tools/platform.test.ts tools/foundation.test.ts tools/queue-operations.test.ts packages/auth/tests packages/ui/src/ui.test.ts",
+    "test:unit": "vitest run tools/phase6g.test.ts tools/stations.test.ts tools/platform.test.ts tools/foundation.test.ts tools/queue-operations.test.ts tools/payment-receipt.test.ts packages/auth/tests packages/ui/src/ui.test.ts",
     "test:e2e": "turbo run test:e2e",
     "format": "prettier --write \"**/*.{ts,tsx,json,md}\"",
     "db:generate": "pnpm --filter @ocaise/database db:generate",

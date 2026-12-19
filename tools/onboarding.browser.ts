@@ -47,7 +47,7 @@ async function operator(page: Page, roles: string[]) {
   );
   sql(`insert into ocais_private.verified_operators(operator_id,person_id,ready_at) values ('${id}',gen_random_uuid(),now());
     insert into ocais_private.privileged_delegations(operator_mapping,capability)
-    select id,unnest(array[${roles.map((role) => "'" + (role.startsWith("branch_") || role === "staff_review" ? role : "branch_" + role) + "'").join(",")}]) from ocais_private.verified_operators where operator_id='${id}'`);
+    select id,unnest(array[${roles.map((role) => "'" + (role.startsWith("branch_") || role.startsWith("finance_") || role === "staff_review" ? role : "branch_" + role) + "'").join(",")}]) from ocais_private.verified_operators where operator_id='${id}'`);
   await page.goto(admin + "/login");
   await page.getByLabel("Administrator account ID").fill(id);
   await page.getByLabel("Password", { exact: true }).fill(password);
@@ -629,6 +629,11 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await expect(patientView.getByRole("heading", { name: "Checkout", exact: true })).toBeVisible();
   await expect(patientView.getByText(/Reserved until/u)).toBeVisible();
   const checkoutUrl = patientView.url();
+  const retiredCheckout=await patientView.request.post(patient+"/api/booking",{
+    headers:{origin:patient,"x-ocais-request":"1"},
+    data:{action:"synthetic_confirm",id:new URL(checkoutUrl).hash.split("reservation=")[1],request:randomUUID()},
+  });
+  expect(retiredCheckout.status()).toBe(403);
   await patientView.goto(patient + "/dashboard#live");
   await expect(patientView.getByText("No entitled visits are available.")).toBeVisible();
   await patientView.goto(checkoutUrl);
@@ -657,6 +662,12 @@ test("signed branch review, private enrollment, setup and activation fences", as
   const download=patientView.waitForEvent("download");
   await patientView.getByRole("button",{name:"Download receipt PDF"}).click();
   expect((await download).suggestedFilename()).toMatch(/^ocais-receipt-.*\.pdf$/u);
+  const receiptLocale=patientView.locator('select[name="patient-language"]');
+  await receiptLocale.selectOption("hi");
+  await expect(patientView.getByRole("heading",{name:"भुगतान रसीद"})).toBeVisible();
+  await receiptLocale.selectOption("mr");
+  await expect(patientView.getByRole("button",{name:"पावतीची PDF डाउनलोड करा"})).toBeVisible();
+  await receiptLocale.selectOption("en");
   await patientView.getByRole("link",{name:"View visit"}).click();
 
   const device = randomUUID();
@@ -921,7 +932,17 @@ test("signed branch review, private enrollment, setup and activation fences", as
     await next.getByRole("button", { name: "Finalize note" }).click();
     await expect(next.getByText("Documented", { exact: true })).toBeVisible();
 
-    await desk.getByRole("button", { name: "Refresh queue" }).click();
+    try {
+      await desk.getByRole("button", { name: "Refresh queue" }).click();
+    } catch (error) {
+      const queue=await desk.evaluate(()=>({
+        route:location.pathname+location.hash.split("?")[0],
+        online:navigator.onLine,
+        heading:document.querySelector("main h1")?.textContent?.trim().slice(0,80),
+      })).catch(()=>({pageUnavailable:true}));
+      console.info("Reception queue refresh diagnostics",queue);
+      throw error;
+    }
     await expect(second.getByText("Documented", { exact: true })).toBeVisible();
     await expect(second.getByRole("button", { name: "Consultation note" })).toHaveCount(0);
     await expect(second.getByText("Synthetic confidential consultation note")).toHaveCount(0);
@@ -935,6 +956,95 @@ test("signed branch review, private enrollment, setup and activation fences", as
       data: { action: "note_read", doctorId, visitId: rows.find((row: { token: number }) => row.token === 3).id },
     });
     expect(denied.status()).toBe(409);
+  });
+  await test.step("Phase 7I.1 signed cash and independently reviewed remittance recover interrupted commands", async () => {
+    const [financeMaker,financeReviewer]=await Promise.all([browser.newPage(),browser.newPage()]);
+    const name="श्री क्षेत्र रुग्णालय";
+    sql(`update public.hospitals set name='${name}' where id='${branch}';
+      insert into ocais_private.desk_cash_hospitals(hospital_id,expires_at)
+      values('${branch}',now()+interval '30 minutes');
+      insert into ocais_private.desk_cash_collectors(hospital_id,actor,expires_at)
+      values('${branch}','${receptionEnrollment.account}',now()+interval '30 minutes')`);
+    try {
+      await desk.goto(hospital+"/dashboard#booking");
+      await desk.getByText("Patient lookup or registration",{exact:true}).click();
+      await desk.getByLabel("Full name",{exact:true}).fill("Synthetic Cash Patient");
+      await desk.getByLabel("Age",{exact:true}).fill("42");
+      await desk.getByLabel("Patient consents to desk registration").check();
+      await desk.getByRole("button",{name:"Register desk patient"}).click();
+      await expect(desk.getByText("Desk patient registered",{exact:true})).toBeVisible();
+      await desk.getByLabel("Doctor",{exact:true}).selectOption({label:"Synthetic Doctor"});
+      await desk.getByLabel("Patient is physically present").check();
+      await desk.getByLabel("Service fee").selectOption("paid");
+      await desk.getByRole("button",{name:"Confirm desk booking"}).click();
+      const reservation=sql(`select id from ocais_private.booking_reservations where hospital_id='${branch}'
+        and amount_paise=2000 and state='reserved' order by created_at desc limit 1`);
+      const denied=await desk.request.post(hospital+"/api/reception",{
+        headers:{origin:hospital,"x-ocais-request":"1"},
+        data:{action:"cash_confirm",reservationId:reservation,request:randomUUID(),cashReceived:true},
+      });
+      expect(denied.status()).toBe(403);
+      await desk.getByRole("button",{name:"Collect cash"}).click();
+      await desk.getByRole("checkbox",{name:"I received exactly INR 20 in this isolated test."}).check();
+      await desk.getByRole("button",{name:"Confirm test cash receipt"}).click();
+      await expect(desk.getByRole("heading",{name:"Payment receipt"})).toBeVisible();
+      await expect(desk.getByText("Hospital: "+name,{exact:true})).toBeVisible();
+      const receipt=desk.waitForEvent("download");
+      await desk.getByRole("button",{name:"Download receipt PDF"}).click();
+      const file=await receipt;
+      expect(readFileSync(await file.path()).subarray(0,5).toString()).toBe("%PDF-");
+      const capture=sql(`select c.payment_ref from ocais_private.payment_captures c
+        join ocais_private.payment_fulfilments f on f.capture_id=c.id
+        join ocais_private.payment_intents i on i.id=f.intent_id where i.reservation_id='${reservation}'`);
+
+      await Promise.all([
+        operator(financeMaker,["finance_read","finance_request"]),
+        operator(financeReviewer,["finance_read","finance_review"]),
+      ]);
+      await financeMaker.getByRole("button",{name:"Load financial reconciliation"}).click();
+      const record=financeMaker.getByRole("row").filter({hasText:capture});
+      await record.getByRole("button",{name:"Submit proposal"}).click();
+      await financeMaker.getByLabel("Amount in paise").fill("2000");
+      const reference="synthetic-remittance-"+randomUUID();
+      await financeMaker.getByLabel("Bank or provider reference").fill(reference);
+      await financeMaker.getByLabel("Evidence reference").fill("Verified synthetic bank evidence");
+      await financeMaker.getByRole("checkbox",{name:"I reviewed the evidence and confirm this command."}).check();
+
+      async function interruptOnce(target:Page,action:string) {
+        await target.route("**/api/payments",async route=>{
+          if (route.request().postDataJSON()?.action!==action) {await route.continue();return;}
+          const committed=await route.fetch();
+          expect(committed.status()).toBe(200);
+          await route.abort();
+        },{times:1});
+      }
+      await interruptOnce(financeMaker,"propose");
+      await financeMaker.getByRole("button",{name:"Confirm command"}).click();
+      await expect(financeMaker.getByRole("alert").filter({hasText:"The outcome is unconfirmed."})).toBeVisible();
+      await financeMaker.reload();
+      await financeMaker.getByRole("button",{name:"Load financial reconciliation"}).click();
+      await financeMaker.getByRole("button",{name:"Recover pending command"}).click();
+      await expect(financeMaker.getByRole("status").filter({hasText:"Financial command recorded."})).toBeVisible();
+      const own=financeMaker.getByRole("row").filter({hasText:reference});
+      await expect(own.getByText("Pending",{exact:true})).toBeVisible();
+      await expect(own.getByRole("button",{name:"Approve independently"})).toHaveCount(0);
+
+      await financeReviewer.goto(admin+"/dashboard");
+      await financeReviewer.getByRole("button",{name:"Load financial reconciliation"}).click();
+      const independent=financeReviewer.getByRole("row").filter({hasText:reference});
+      await independent.getByRole("button",{name:"Approve independently"}).click();
+      await financeReviewer.getByRole("checkbox",{name:"I reviewed the evidence and confirm this command."}).check();
+      await interruptOnce(financeReviewer,"approve");
+      await financeReviewer.getByRole("button",{name:"Confirm command"}).click();
+      await expect(financeReviewer.getByRole("alert").filter({hasText:"The outcome is unconfirmed."})).toBeVisible();
+      await financeReviewer.getByRole("button",{name:"Recover pending command"}).click();
+      await expect(independent.getByText("Approved",{exact:true})).toBeVisible();
+      expect(sql(`select count(*) from ocais_private.finance_journals j join ocais_private.finance_proposals p
+        on p.id=j.source_id where p.reference='${reference}' and j.purpose='remittance'`)).toBe("1");
+    } finally {
+      await Promise.all([financeMaker.close(),financeReviewer.close()]);
+      sql(`update public.hospitals set name='Synthetic Branch' where id='${branch}'`);
+    }
   });
   await desk.close();
   expect((await post(member, { action: "status" }, hospital)).ok()).toBe(false);

@@ -51,3 +51,7 @@ Gate writes independently. On mismatch stop new commands, drain workers, retain 
 ## Applied Phase 7I migration
 
 44 — 20261218204000_verified_payment_ledger.sql: payment intents, provider evidence, accounting, governed fulfilment and entitlement, receipt and financial review. Preserve earlier migration bytes and historical visits.
+
+## Applied Phase 7I.1 migration
+
+45 — `20261219025000_financial_authority_closure.sql` adds paid-visit financial safeguards, independent unmatched resolution and immutable command outcomes. Migrations 1–44 are byte-identical.

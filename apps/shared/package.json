@@ -9,12 +9,14 @@
     "@ocaise/auth": "workspace:^",
     "@ocaise/database": "workspace:^",
     "next": "^15.0.0",
+    "pdfkit": "0.17.2",
     "qrcode": "1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "@types/pdfkit": "0.17.3",
     "@types/qrcode": "1.5.6",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
@@ -23,7 +25,7 @@
     "typescript": "^5.5.0"
   },
   "exports": {
-    "./admission":"./src/admission.ts",
+    "./admission": "./src/admission.ts",
     "./branch-api": "./src/branch-api.ts",
     "./payment-ui": "./src/payment-ui.tsx",
     "./queue-live": "./src/queue-live.ts",

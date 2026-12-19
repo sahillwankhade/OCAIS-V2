@@ -9,6 +9,11 @@ if (existsSync(localEnv)) process.loadEnvFile(localEnv);
 const nextConfig: NextConfig = {
   outputFileTracingRoot: workspace,
   reactStrictMode: true,
+  serverExternalPackages: ['pdfkit'],
+  webpack(config, { isServer }) {
+    if (isServer) config.module.rules.push({ test: /receipt-font\.ttf$/u, resourceQuery: /inline/u, type: 'asset/inline' });
+    return config;
+  },
   async headers() {
     return [
       {

@@ -41,3 +41,11 @@ Run five test builds against persistent local Supabase/Docker volumes on an exis
 | Payment, cash and ledger authority | Phase 7I database and signed browser regressions | Verification pending |
 | Provider, tax and remittance settings | Owner/provider and financial/legal review | Outstanding |
 | Physical receipt printing and existing camera/scanner requirements | External acceptance | Outstanding |
+
+## Phase 7I.1 acceptance
+
+| Area | Evidence | Acceptance |
+|---|---|---|
+| Financial authority, unmatched association and command recovery | [Corrective closure evidence](PHASE_7I_1_CORRECTIVE_CLOSURE_REPORT.md) | Supervisory review |
+| Unicode receipts | Latin and Devanagari document checks | Physical printer pending |
+| Windows receptionist queue refresh | Bounded signed-browser diagnostics | Retain separately if reproduced |
