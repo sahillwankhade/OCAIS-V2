@@ -4,7 +4,7 @@ The authoritative event sources are PostgreSQL booking, payment, queue, attendan
 
 Local worker claims use locking, unique job/channel identity and stable attempt references. Signed synthetic callbacks distinguish acceptance, delivery, unknown and failed outcomes. Unknown outcomes are not automatically retried. Expiry, suppression and current entitlement are checked before claiming. No external provider credentials or raw sensitive payloads are stored. Subscription keys remain private and the service worker caches no protected responses. The generic notification destination requires current portal authentication and resource authorization.
 
-ECC TDD/security review, Ponytail, Supabase PostgreSQL guidance and Cloudflare's focused source audit were applied. Superpowers and Impeccable were not available in the current plugin cache. Playwright tests exercise the signed notification entry points. Live provider callback authentication, real push-device behavior, production delivery consent and deployment controls remain external acceptance.
+ECC TDD/security review, Ponytail, Supabase PostgreSQL guidance and Cloudflare's focused source audit were applied. Superpowers was unavailable. The personal Impeccable playbook was subsequently found and applied to the existing notification UI, including operational hardening guidance and a clean mechanical detector result. Playwright tests exercise the signed notification entry points. Live provider callback authentication, real push-device behavior, production delivery consent and deployment controls remain external acceptance.
 
 ## Forward safeguards
 
