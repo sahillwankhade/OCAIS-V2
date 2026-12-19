@@ -308,7 +308,7 @@ function Screen({
   if (!preview && page === "notifications") return <NotificationInbox />;
   if (!preview && page === "live") return <SmartWaitingRoom />;
   if (!preview && ["book", "checkout", "confirmation", "appointments"].includes(page))
-    return <BookingScreen key={page} page={page} search={search} />;
+    return <BookingScreen key={page + "?" + search} page={page} search={search} />;
   if (!preview && ["find", "all", "doctors", "hospitals", "doctor", "hospital", "family", "favourites", "card"].includes(page))
     return <PatientAuthority key={page} page={page} search={search} />;
   if (!preview && page !== "support") {

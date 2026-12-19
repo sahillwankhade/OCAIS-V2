@@ -643,6 +643,33 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await expect(doctorResult.getByRole("button", { name: "Remove favourite" })).toBeVisible();
   await book.click();
   await expect(patientView.getByRole("heading", { name: "Book a visit" })).toBeVisible();
+  // A changed assignment must not retain the previous doctor's actionable quote.
+  const quotedUrl = patientView.url();
+  await expect(patientView.getByRole("button", { name: "Reserve capacity" })).toBeEnabled();
+  const unavailableDoctor = randomUUID();
+  const changedUrl = new URL(quotedUrl);
+  const changedQuery = new URLSearchParams(changedUrl.hash.split("?")[1]);
+  changedQuery.set("doctor", unavailableDoctor);
+  changedUrl.hash = "book?" + changedQuery.toString();
+  let releaseQuote!: () => void;
+  const quoteGate = new Promise<void>((resolve) => { releaseQuote = resolve; });
+  await patientView.route("**/api/booking", async (route) => {
+    if (route.request().postDataJSON()?.doctorId === unavailableDoctor) await quoteGate;
+    await route.continue();
+  });
+  try {
+    const changedRequest = patientView.waitForRequest((request) =>
+      request.url().endsWith("/api/booking") && request.postDataJSON()?.doctorId === unavailableDoctor,
+    );
+    await patientView.goto(changedUrl.toString());
+    await changedRequest;
+    await expect(patientView.getByRole("button", { name: "Reserve capacity" })).toHaveCount(0);
+  } finally {
+    releaseQuote();
+    await patientView.unrouteAll({ behavior: "wait" });
+  }
+  await patientView.goto(quotedUrl);
+  await expect(patientView.getByRole("button", { name: "Reserve capacity" })).toBeEnabled();
   await patientView.context().setOffline(true);
   await expect(patientView.getByRole("button", { name: "Reserve capacity" })).toHaveCount(0);
   await patientView.context().setOffline(false);
