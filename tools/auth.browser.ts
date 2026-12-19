@@ -916,8 +916,12 @@ test('platform operator signs in with password and mandatory MFA', async ({ page
   await confirm(page, secrets.get(adminId)!);
   await expect(page.getByRole('heading', { name: 'Platform administration' })).toBeVisible();
   expect((await page.request.get(hospital + '/api/auth')).status()).toBe(401);
+  const logout = page.waitForResponse(response => response.url() === admin + '/api/auth' &&
+    response.request().method() === 'POST' && response.request().postDataJSON()?.action === 'logout');
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  expect((await logout).status()).toBe(200);
   await expect(page).toHaveURL(admin + '/login');
+  expect((await page.request.get(admin + '/api/auth')).status()).toBe(401);
 });
 
 test('independently appoints a platform operator and requires a fresh password and TOTP login', async ({ page, browser }) => {

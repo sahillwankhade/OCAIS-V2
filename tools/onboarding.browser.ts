@@ -49,16 +49,34 @@ async function operator(page: Page, roles: string[]) {
   sql(`insert into ocais_private.verified_operators(operator_id,person_id,ready_at) values ('${id}',gen_random_uuid(),now());
     insert into ocais_private.privileged_delegations(operator_mapping,capability)
     select id,unnest(array[${roles.map((role) => "'" + (role.startsWith("branch_") || role.startsWith("finance_") || role === "notification_read" || role === "staff_review" || role === "notice_publish" || role === "report_read" ? role : "branch_" + role) + "'").join(",")}]) from ocais_private.verified_operators where operator_id='${id}'`);
-  await page.goto(admin + "/login");
-  await page.getByLabel("Administrator account ID").fill(id);
-  await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Continue" }).click();
-  await page.getByLabel("Six-digit code").fill(otp(Buffer.from(secret, "hex")));
-  await page.getByRole("button", { name: "Verify code" }).click();
-  await expect(
-    page.getByRole("heading", { name: "Platform administration" }),
-  ).toBeVisible();
-  return id;
+  async function signIn() {
+    await page.goto(admin + "/login");
+    await page.getByLabel("Administrator account ID").fill(id);
+    await page.getByLabel("Password", { exact: true }).fill(password);
+    await page.getByRole("button", { name: "Continue" }).click();
+    const code = page.getByLabel("Six-digit code");
+    await expect(code).toBeVisible();
+    // Use an unused code from the existing one-step verification window.
+    const previous = Number(sql(`select coalesce(last_step,-1) from public.auth_factors where id='${factor}'`));
+    const current = Math.floor(Date.now() / 30000);
+    const step = Math.max(current, previous + 1);
+    expect(step).toBeLessThanOrEqual(current + 1);
+    await code.fill(otp(Buffer.from(secret, "hex"), step - Math.floor(Date.now() / 30000)));
+    await page.getByRole("button", { name: "Verify code" }).click();
+    await expect(page.getByRole("heading", { name: "Platform administration" })).toBeVisible();
+  }
+  async function ensureRecentSignIn() {
+    const recent = sql(`select exists(
+      select 1 from public.app_sessions s
+      join auth.sessions n on n.id=s.auth_session_id
+      join public.platform_operators o on o.auth_user_id=n.user_id
+      where o.id='${id}' and s.portal='admin'
+        and s.created_at>clock_timestamp()-interval '2 minutes'
+        and s.assurance='mfa' and s.expires_at>clock_timestamp())`);
+    if (recent !== "t") await signIn();
+  }
+  await signIn();
+  return { id, ensureRecentSignIn };
 }
 
 test("signed branch review, private enrollment, setup and activation fences", async ({
@@ -103,10 +121,11 @@ test("signed branch review, private enrollment, setup and activation fences", as
   };
   sql(`insert into ocais_private.branch_people(person,email,full_name,verification_ref)
     values(gen_random_uuid(),'${email}','Test Admin',gen_random_uuid())`);
-  const [makerId] = await Promise.all([
+  const [maker, reviewerAccount] = await Promise.all([
     operator(page, ["request", "issue", "review","notification_read"]),
     operator(reviewer, ["review", "staff_review"]),
   ]);
+  const makerId = maker.id;
   const post = (p: Page, body: object, origin = admin) =>
     p.request.post(origin + "/api/branch", {
       headers: { origin, "x-ocais-request": "1" },
@@ -200,7 +219,7 @@ test("signed branch review, private enrollment, setup and activation fences", as
       },
     });
     expect(proposal.outcome, role + " proposal").toBe("proposed");
-    await operator(reviewer, ["review", "staff_review"]);
+    await reviewerAccount.ensureRecentSignIn();
     await staffCommand(
       reviewer,
       "staff",
@@ -544,6 +563,7 @@ test("signed branch review, private enrollment, setup and activation fences", as
   ).toBe("t");
   const original = branch;
   const originalVersion = version;
+  await Promise.all([maker.ensureRecentSignIn(), reviewerAccount.ensureRecentSignIn()]);
   branch = randomUUID();
   version = 0;
   await run(page, "save", { profile: { ...profile, name: "Second branch" } });
@@ -1208,6 +1228,9 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await expect(page.getByText(/Synthetic expense/)).toBeVisible();
   await desk.close();
   expect((await post(member, { action: "status" }, hospital)).ok()).toBe(false);
+  expect(sql(`select version from ocais_private.branch_cases where id='${branch}'`)).toBe(String(version));
+  // The patient, queue, finance and reporting journey can outlive recent MFA.
+  await Promise.all([maker.ensureRecentSignIn(), reviewerAccount.ensureRecentSignIn()]);
   await run(page, "save", {
     profile: { ...profile, name: "Revised synthetic branch" },
   });
@@ -1226,7 +1249,7 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await run(reviewer, "decide");
   const proposer = await browser.newPage();
   await operator(proposer, ["staff_review"]);
-  await operator(reviewer, ["review", "staff_review"]);
+  await reviewerAccount.ensureRecentSignIn();
   const proposal = await staffCommand(proposer, "staff", "protected_propose", {
     hospitalId: branch,
     targetStaffId: doctorEnrollment.account,
@@ -1251,4 +1274,24 @@ test("signed branch review, private enrollment, setup and activation fences", as
   expect((await post(page, { action: "read" })).ok()).toBe(false);
   await member.close();
   await reviewer.close();
+});
+
+test("branch revision requires fresh authentication without losing optimistic concurrency", async ({ page }) => {
+  const maker = await operator(page, ["request"]);
+  const branchId = randomUUID();
+  const save = (version: number) => page.request.post(admin + "/api/branch", {
+    headers: { origin: admin, "x-ocais-request": "1" },
+    data: { request: randomUUID(), branch: branchId, action: "save", version, profile: { name: "Synthetic revision" } },
+  });
+  expect((await save(0)).status()).toBe(200);
+  const age = sql(`update public.app_sessions s set created_at=least(s.created_at,clock_timestamp()-interval '121 seconds')
+    from auth.sessions n join public.platform_operators o on o.auth_user_id=n.user_id
+    where s.auth_session_id=n.id and s.portal='admin' and o.id='${maker.id}' returning s.assurance`);
+  expect(age).toBe("mfa");
+  expect((await save(1)).status()).toBe(409);
+  expect(sql(`select version from ocais_private.branch_cases where id='${branchId}'`)).toBe("1");
+  await maker.ensureRecentSignIn();
+  expect((await save(1)).status()).toBe(200);
+  expect((await save(1)).status()).toBe(409);
+  expect(sql(`select version from ocais_private.branch_cases where id='${branchId}'`)).toBe("2");
 });
