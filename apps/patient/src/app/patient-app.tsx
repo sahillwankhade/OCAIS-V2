@@ -306,7 +306,7 @@ function Screen({
       </div>
     );
   if (page === "link-walk-in") return preview ? <WalkInLink locale={locale} /> : <VisitLinkage />;
-  if (!preview && page === "payments") return <div className="stack">{back}<h1>{r.payments}</h1><PaymentHistory /></div>;
+  if (!preview && page === "payments") return <div className="stack">{back}<h1>{r.payments}</h1><a href="#appointments">{c.appointments}</a><PaymentHistory /></div>;
   if (!preview && page === "notifications") return <NotificationInbox />;
   if (!preview && page === "live") return <SmartWaitingRoom />;
   if (!preview && ["book", "checkout", "confirmation", "appointments"].includes(page))
@@ -338,7 +338,7 @@ function Screen({
     );
   }
   if (Object.hasOwn(r, page))
-    return <RecordsPages page={page} locale={locale} />;
+    return <RecordsPages page={page} locale={locale} preview={preview} />;
   return (
     <Visit search={search} page={page} offline={offline} locale={locale} />
   );

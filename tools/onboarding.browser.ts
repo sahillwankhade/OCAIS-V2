@@ -745,6 +745,8 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await receiptLocale.selectOption("mr");
   await expect(patientView.getByRole("button",{name:"पावतीची PDF डाउनलोड करा"})).toBeVisible();
   await receiptLocale.selectOption("en");
+  await patientView.getByRole("link", { name: "Appointments", exact: true }).last().click();
+  await expect(patientView.getByRole("link", { name: "View visit" })).toBeVisible();
   await patientView.getByRole("link",{name:"View visit"}).click();
 
   const device = randomUUID();
