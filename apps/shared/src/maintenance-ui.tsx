@@ -20,7 +20,8 @@ async function command(payload: object, signal?: AbortSignal) {
 }
 
 export function MaintenanceNotices({ station = false, locale }: { station?: boolean; locale?: "en"|"hi"|"mr" }) {
-  const { language } = useAuthLanguage();
+  const preferences = useAuthLanguage();
+  const language = locale ?? preferences.language;
   const [items, setItems] = useState<ActiveNotice[]>([]);
   const [now, setNow] = useState(0);
   useEffect(() => {
