@@ -1,4 +1,6 @@
-import PDFDocument from "pdfkit";
+// Use the CommonJS entry so Next's server webpack does not bundle the font engine's ESM assets.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const PDFDocument: typeof import("pdfkit") = require("pdfkit");
 // @ts-expect-error The Next and Vite asset loaders inline the font data URI.
 import fontData from "./fonts/receipt-font.ttf?inline";
 import { paymentCopy, receiptLines, type PaymentLanguage, type Receipt } from "./payment-copy";

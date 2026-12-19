@@ -23,3 +23,9 @@ No real patient or financial data, live provider calls, hosted changes, deployme
 The expanded signed journey initially produced Hindi CSV successfully but failed to download Hindi PDF. A focused unit regression reproduced the null-anchor crash in fontkit 2.0.4. PDFKit 0.21.0 resolves the corrected fontkit major, including the upstream [null-anchor fix](https://github.com/foliojs/fontkit/pull/374). All five focused PDF tests passed afterward, including both inherited receipt cases and English, Hindi and Marathi report text with numerical paise. The signed journey verifies Hindi and Marathi embedded text and Hindi CSV content.
 
 Dependency review identified GHSA-px8p-9vwx-vf98 in fflate 0.8.2. The existing spreadsheet dependency was updated to the patched 0.8.3, and all seven PDF/spreadsheet regression cases passed. No untrusted archive extraction path was introduced.
+
+## Continued final verification
+
+The full Windows signed suite passed 15/16 before an inherited receipt endpoint returned 503. A temporary isolated loopback probe reproduced the Next server module initialization failure. Retaining PDFKit 0.17.2 with the fixed fontkit 3.1.1 dependency and explicit workspace CommonJS resolution restored the probe HTTP 200 response and all five PDF unit tests. The temporary diagnostic route was removed. Dependency audit reported no known vulnerabilities.
+
+GitHub run 50475187458 was rejected before job initialization. The check annotation states recent account payments failed or the spending limit needs adjustment. No spending changes were made. Exact-head CI is an outstanding mandatory acceptance gate; local runs cannot replace that gate.

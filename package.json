@@ -57,7 +57,11 @@
   "packageManager": "pnpm@9.0.0",
   "pnpm": {
     "overrides": {
-      "postcss@<8.5.18": "^8.5.18"
+      "postcss@<8.5.18": "^8.5.18",
+      "pdfkit@0.17.2>fontkit": "3.1.1"
     }
+  },
+  "dependencies": {
+    "pdfkit": "0.17.2"
   }
 }
