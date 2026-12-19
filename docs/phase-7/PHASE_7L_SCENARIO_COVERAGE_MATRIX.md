@@ -10,46 +10,46 @@ This register tracks individual local acceptance decisions. A passing historical
 | L04 | Suspended staff immediately lose applicable authority. | PARTIAL | Pending end-to-end evidence |
 | L05 | Protected credential recovery preserves independent approval. | PARTIAL | Pending end-to-end evidence |
 | L06 | Patient registration through confirmed appointment. | PARTIAL | Pending end-to-end evidence |
-| L07 | Family booking through authorized dependent access. | PARTIAL | Pending end-to-end evidence |
-| L08 | Family consent revocation removes downstream access. | PARTIAL | Pending end-to-end evidence |
+| L07 | Family booking through authorized dependent access. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — serializes canonical demand across delegates and fences revoked consent. Portal assertions and run evidence pending. |
+| L08 | Family consent revocation removes downstream access. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7F reuses canonical family grants and their revocation. Portal assertions and run evidence pending. |
 | L09 | Patient profile updates preserve appointment ownership. | PARTIAL | Pending end-to-end evidence |
 | L10 | Session expiry and recovery preserve authorized booking state. | PARTIAL | Pending end-to-end evidence |
-| L11 | Online reservation, synthetic payment, appointment and token. | PARTIAL | Pending end-to-end evidence |
-| L12 | Duplicate booking submission produces no duplicate appointment. | PARTIAL | Pending end-to-end evidence |
-| L13 | Expired reservation releases capacity correctly. | PARTIAL | Pending end-to-end evidence |
-| L14 | Failed payment does not activate paid entitlement. | PARTIAL | Pending end-to-end evidence |
-| L15 | Duplicate payment callback does not duplicate financial records. | PARTIAL | Pending end-to-end evidence |
-| L16 | Interrupted payment command recovers consistently. | PARTIAL | Pending end-to-end evidence |
-| L17 | Cancellation and applicable refund reconcile correctly. | PARTIAL | Pending end-to-end evidence |
-| L18 | Free walk-in receives a valid queue token. | PARTIAL | Pending end-to-end evidence |
-| L19 | Paid walk-in receives authorized entitlement without priority. | PARTIAL | Pending end-to-end evidence |
-| L20 | Eligible tracking upgrade preserves the original token. | PARTIAL | Pending end-to-end evidence |
-| L21 | Manual arrival propagates across applicable portals. | PARTIAL | Pending end-to-end evidence |
-| L22 | QR arrival propagates across applicable portals. | PARTIAL | Pending end-to-end evidence |
-| L23 | Duplicate QR scan remains idempotent. | PARTIAL | Pending end-to-end evidence |
-| L24 | Concurrent manual and QR arrival creates one authoritative arrival. | PARTIAL | Pending end-to-end evidence |
-| L25 | Patient, Hospital and Display show consistent queue state. | PARTIAL | Pending end-to-end evidence |
-| L26 | Doctor initiates and completes consultation. | PARTIAL | Pending end-to-end evidence |
-| L27 | Consultation handover preserves authoritative ownership. | PARTIAL | Pending end-to-end evidence |
-| L28 | Hold and unhold preserve approved queue ordering. | PARTIAL | Pending end-to-end evidence |
-| L29 | Missed-token recall propagates correctly. | PARTIAL | Pending end-to-end evidence |
-| L30 | Doctor break updates relevant queue information. | PARTIAL | Pending end-to-end evidence |
-| L31 | Interrupted consultation command recovers without duplication. | PARTIAL | Pending end-to-end evidence |
-| L32 | Authorized cash collection produces correct receipt and journal. | PARTIAL | Pending end-to-end evidence |
-| L33 | Independent financial review enforces separation of duties. | PARTIAL | Pending end-to-end evidence |
-| L34 | Unmatched payment capture is reconciled safely. | PARTIAL | Pending end-to-end evidence |
-| L35 | Operational reports reflect completed visits. | PARTIAL | Pending end-to-end evidence |
-| L36 | Financial reports reconcile with authoritative ledger entries. | PARTIAL | Pending end-to-end evidence |
-| L37 | PDF, XLSX and CSV exports enforce scope and authorization. | PARTIAL | Pending end-to-end evidence |
-| L38 | Late financial or notification events restate summaries correctly. | PARTIAL | Pending end-to-end evidence |
-| L39 | Booking and queue events create correct logical notifications. | PARTIAL | Pending end-to-end evidence |
-| L40 | Duplicate events do not create duplicate logical notifications. | PARTIAL | Pending end-to-end evidence |
-| L41 | Revoked consent prevents unauthorized downstream delivery. | PARTIAL | Pending end-to-end evidence |
-| L42 | Maintenance announcement reaches only authorized audiences. | PARTIAL | Pending end-to-end evidence |
-| L43 | Withdrawn or expired announcement disappears correctly. | PARTIAL | Pending end-to-end evidence |
+| L11 | Online reservation, synthetic payment, appointment and token. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7I verifies callback identity and atomically posts one fulfilment plus separately held duplicate funds. Portal assertions and run evidence pending. |
+| L12 | Duplicate booking submission produces no duplicate appointment. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — serializes canonical demand across delegates and fences revoked consent. Portal assertions and run evidence pending. |
+| L13 | Expired reservation releases capacity correctly. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — enforces the fourth-checkout limit and releases exactly one unused claim. Portal assertions and run evidence pending. |
+| L14 | Failed payment does not activate paid entitlement. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — preserves uncertain late evidence without creating a visit. Portal assertions and run evidence pending. |
+| L15 | Duplicate payment callback does not duplicate financial records. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7I verifies callback identity and atomically posts one fulfilment plus separately held duplicate funds. Portal assertions and run evidence pending. |
+| L16 | Interrupted payment command recovers consistently. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7I binds one payment obligation to an authorized reservation and recovers a duplicate request. Portal assertions and run evidence pending. |
+| L17 | Cancellation and applicable refund reconcile correctly. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7I.1 separates ordinary simulation from retired payment authorizations. Portal assertions and run evidence pending. |
+| L18 | Free walk-in receives a valid queue token. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7F issues a single free token for a hospital-scoped unlinked patient. Portal assertions and run evidence pending. |
+| L19 | Paid walk-in receives authorized entitlement without priority. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7F shares token order across regular, paid and online visits and isolates cash evidence. Portal assertions and run evidence pending. |
+| L20 | Eligible tracking upgrade preserves the original token. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7F shares token order across regular, paid and online visits and isolates cash evidence. Portal assertions and run evidence pending. |
+| L21 | Manual arrival propagates across applicable portals. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7F records arrival once in concurrent desk and leased-station requests. Portal assertions and run evidence pending. |
+| L22 | QR arrival propagates across applicable portals. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7F records arrival once in concurrent desk and leased-station requests. Portal assertions and run evidence pending. |
+| L23 | Duplicate QR scan remains idempotent. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7F records arrival once in concurrent desk and leased-station requests. Portal assertions and run evidence pending. |
+| L24 | Concurrent manual and QR arrival creates one authoritative arrival. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7F records arrival once in concurrent desk and leased-station requests. Portal assertions and run evidence pending. |
+| L25 | Patient, Hospital and Display show consistent queue state. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7H gates private tracking on isolated entitlement and shares queue estimates without leaking clinical data. Portal assertions and run evidence pending. |
+| L26 | Doctor initiates and completes consultation. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7G reads the full queue and serializes verified entry, replay and finish. Portal assertions and run evidence pending. |
+| L27 | Consultation handover preserves authoritative ownership. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7G hands over after a call, preserves paid and regular visits, and restricts corrections. Portal assertions and run evidence pending. |
+| L28 | Hold and unhold preserve approved queue ordering. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7H holds a called visit and orders verified returns behind a valid call. Portal assertions and run evidence pending. |
+| L29 | Missed-token recall propagates correctly. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7G recalls missed visits and preserves the original hold episode across repeated transitions. Portal assertions and run evidence pending. |
+| L30 | Doctor break updates relevant queue information. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7G separates deferred breaks from intake stops and preserves call grace across overlapping pauses. Portal assertions and run evidence pending. |
+| L31 | Interrupted consultation command recovers without duplication. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7G reads the full queue and serializes verified entry, replay and finish. Portal assertions and run evidence pending. |
+| L32 | Authorized cash collection produces correct receipt and journal. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7F shares token order across regular, paid and online visits and isolates cash evidence. Portal assertions and run evidence pending. |
+| L33 | Independent financial review enforces separation of duties. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7I.1 retains expired matched funds in suspense and rejects revoked approval replay. Portal assertions and run evidence pending. |
+| L34 | Unmatched payment capture is reconciled safely. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7I.1 independently associates signed late order evidence and posts the capture once. Portal assertions and run evidence pending. |
+| L35 | Operational reports reflect completed visits. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7K.1 writes distinct queue events and keeps analytical summaries independent of repeated marks. Portal assertions and run evidence pending. |
+| L36 | Financial reports reconcile with authoritative ledger entries. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7K separates verified capture, service accrual and notification attempts. Portal assertions and run evidence pending. |
+| L37 | PDF, XLSX and CSV exports enforce scope and authorization. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7K snapshots and deduplicates reports and reauthorizes export generation and downloads. Portal assertions and run evidence pending. |
+| L38 | Late financial or notification events restate summaries correctly. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7K retains initial summary evidence and records a single late-fact restatement. Portal assertions and run evidence pending. |
+| L39 | Booking and queue events create correct logical notifications. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7J persists one authorized inbox notification per verified booking and payment. Portal assertions and run evidence pending. |
+| L40 | Duplicate events do not create duplicate logical notifications. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7J preserves callback identity, concurrency, retries and cost evidence. Portal assertions and run evidence pending. |
+| L41 | Revoked consent prevents unauthorized downstream delivery. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7J revokes delegated patient notifications without affecting the beneficiary inbox. Portal assertions and run evidence pending. |
+| L42 | Maintenance announcement reaches only authorized audiences. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7K.1 authorizes hospital notices for booked patients and current leased stations only. Portal assertions and run evidence pending. |
+| L43 | Withdrawn or expired announcement disappears correctly. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7K gates platform publishing and isolates tenant and portal audiences. Portal assertions and run evidence pending. |
 | L44 | Network interruption and reconnection restore authoritative state. | PARTIAL | Pending end-to-end evidence |
 | L45 | Stale browser state cannot overwrite newer authoritative data. | PARTIAL | Pending end-to-end evidence |
-| L46 | Cross-tenant requests are rejected across applicable portals. | PARTIAL | Pending end-to-end evidence |
+| L46 | Cross-tenant requests are rejected across applicable portals. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7K scopes doctor and reception reports to separate signed actors and rejects tenant manipulation. Portal assertions and run evidence pending. |
 | L47 | Revoked station lease prevents further station operations. | PARTIAL | Pending end-to-end evidence |
 | L48 | Recent-MFA expiry rejects privileged writes until reauthentication. | PARTIAL | Pending end-to-end evidence |
 | L49 | Language switching preserves token and workflow continuity. | PARTIAL | Pending end-to-end evidence |
