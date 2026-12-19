@@ -312,6 +312,7 @@ describe('Authenticated hospital isolation', () => {
         AND deleted_at IS NULL AND disabled_at IS NULL;
     `)).toBe('1');
 
+    // Reserve a fixture-only slot. The seed time can already fall on the hospital's current date.
     // This policy-level regression complements the signed native bearer integration test.
     const authUser = randomUUID();
     const authSession = randomUUID();
@@ -326,7 +327,7 @@ describe('Authenticated hospital isolation', () => {
       INSERT INTO public.appointments(id, hospital_id, doctor_id, patient_id, token_number, slot_date, slot_start_time, slot_end_time, state)
       SELECT CASE WHEN a.id = '${own.appointmentId}' THEN '${ownToday}'::uuid ELSE '${otherToday}'::uuid END,
              a.hospital_id, a.doctor_id, a.patient_id, 3998, (now() AT TIME ZONE h.timezone)::date,
-             a.slot_start_time, a.slot_end_time, a.state
+             '13:07', '13:22', a.state
       FROM public.appointments a JOIN public.hospitals h ON h.id = a.hospital_id WHERE a.id IN (${ids});
       INSERT INTO public.app_sessions (token_hash, identity, expires_at, staff_id, staff_version, auth_session_id, assurance, portal)
       SELECT '${tokenHash}', '{}', now() + interval '5 minutes', id, credential_version, '${authSession}', 'mfa', 'hospital'
