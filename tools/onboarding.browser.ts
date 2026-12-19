@@ -1124,6 +1124,9 @@ test("signed branch review, private enrollment, setup and activation fences", as
           const hindiStreams=[...hindiBytes.toString("latin1").matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/gu)]
             .map(match=>{try{return inflateSync(Buffer.from(match[1],"latin1")).toString("latin1");}catch{return match[1];}}).join("\n");
           expect(hindiStreams).toContain("/ActualText");
+          const hindiEscapes:Record<string,string>={t:"\t",r:"\r",n:"\n",b:"\b",f:"\f"};
+          const hindiDecoded=hindiStreams.replace(/\\([\\()])/gu,"$1").replace(/\\([trnbf])/gu,(_,key:string)=>hindiEscapes[key]);
+          expect(hindiDecoded.includes(Buffer.from("कुल नकद संग्रह","utf16le").swap16().toString("latin1"))).toBe(true);
           const viewport=desk.viewportSize()!;
           await desk.setViewportSize({width:390,height:844});
           expect(await hindi.evaluate(element=>element.scrollWidth<=element.clientWidth+2)).toBe(true);
