@@ -1,0 +1,13 @@
+# Phase 7L implementation report
+
+Status: partial local implementation.
+
+The accepted starting commit was 21e74f2428967d0bedeadd7355e0c1bbabb0c7f9. The local recovery exercise restored the synthetic snapshot and compared representative records and the schema. The integration register inventories 59 entries from the existing six-column requirements traceability table. The 50 scenario records have individually identified acceptance intent and, where inspected, corresponding authority cases. Full feature reconciliation remains pending.
+
+Two observed application defects have been corrected in the Patient portal: stale actionable booking quotes following a selection change, and the disconnected payment history navigation. Both reuse established state and authorized backend paths. New assertions were added to the existing signed end-to-end journey. Verification of the corrections remains pending until the signed suite runs through those assertions.
+
+The isolated database rehearsal exposed a hardcoded fixture address. A test-only correction preserves the default hosted CI behavior and selects the explicitly permitted isolated local stack. Existing assertions and the 49 migrations remain intact.
+
+Business email was added to the roadmap as the sixth planned service. The official hospital email field remains an existing contact field. Patient support currently offers self-help and hospital reception guidance; direct support requests are unavailable. No mailbox, provider, domain, DNS, or delivery was activated.
+
+See the synchronized contract, defect register, scenario matrix, recovery report and local CI parity report for evidence and outstanding conditions.

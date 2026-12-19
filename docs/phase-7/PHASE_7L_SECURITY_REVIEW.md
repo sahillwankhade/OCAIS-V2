@@ -1,0 +1,14 @@
+# Phase 7L security review
+
+## Reviewed changes
+
+- Patient booking switch: the route key prevents an obsolete quote and its actionable form from crossing from one doctor/hospital query to another. The backend booking handler remains the authority for capacity, consent, reservation expiry and payment fulfilment. No change was made to its permissions.
+- Payment history: the signed page mounts the existing PaymentHistory component, which uses the existing 'read' payment command and receipt authorization path. The preview remains separate. No new data endpoint, public receipt URL or role grant was introduced.
+- Local test isolation: alternate authority fixture selection accepts the explicitly named loopback endpoint and matching rehearsal SQL container. Existing default CI behavior and assertions are preserved. The fixture changes execute only through test entry points.
+- Queue stream: the shared client cancels superseded generations and the server checks authority before each snapshot. Full signed evidence of denial and freshness is still required.
+
+## Evidence and limits
+
+The historical accepted six-gate run remains the baseline. The preliminary local dependency audit reported no known vulnerabilities. The offline pinned TruffleHog scan returned zero for the previously recorded commit. The complete candidate secret scan and authority run are pending. The initial signed run passed the 15 authentication cases, including foreign-origin rejection and revoked membership, expiration and containment stream cases; registration in the main integrated journey failed, so complete-suite acceptance is withheld.
+
+No migration, RLS rule, database grant, auth configuration or hosted workflow changed in the implementation diff. The inherent provider, hardware, hosted authentication, privacy, calibration, scheduler activation, retention and release gates remain open. A complete critical/high-severity integration audit remains outstanding.
