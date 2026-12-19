@@ -5,7 +5,8 @@ import { paymentCopy, receiptLines, type PaymentLanguage, type Receipt } from ".
 
 export function receiptPdf(receipt:Receipt, language:PaymentLanguage) {
   const title=paymentCopy(language)("receipt");
-  const document=new PDFDocument({size:"A4",lang:language,pdfVersion:"1.5",info:{Title:"OCAIS · "+title}});
+  // Skip the default Helvetica file. The embedded font is the only runtime font asset.
+  const document=new PDFDocument({size:"A4",lang:language,pdfVersion:"1.5",font:"",info:{Title:"OCAIS · "+title}});
   const font=Buffer.from(fontData.slice(fontData.indexOf(",")+1),"base64");
   const result=new Promise<Buffer>((resolve,reject)=>{
     const chunks:Buffer[]=[];

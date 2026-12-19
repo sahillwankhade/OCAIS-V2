@@ -659,9 +659,12 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await patientView.goto(patient + "/dashboard#appointments");
   await patientView.getByRole("button",{name:"Load authorized payments"}).click();
   await expect(patientView.getByRole("heading",{name:"Payment receipt"})).toBeVisible();
-  const download=patientView.waitForEvent("download");
+  const download=patientView.waitForEvent("download",{timeout:20000}).catch(()=>null);
+  const pdfResponse=patientView.waitForResponse(response=>response.url().endsWith("/api/payments")
+    && response.request().postDataJSON()?.action==="receipt_pdf",{timeout:20000});
   await patientView.getByRole("button",{name:"Download receipt PDF"}).click();
-  expect((await download).suggestedFilename()).toMatch(/^ocais-receipt-.*\.pdf$/u);
+  expect((await pdfResponse).status()).toBe(200);
+  expect((await download)?.suggestedFilename()).toMatch(/^ocais-receipt-.*\.pdf$/u);
   const receiptLocale=patientView.locator('select[name="patient-language"]');
   await receiptLocale.selectOption("hi");
   await expect(patientView.getByRole("heading",{name:"भुगतान रसीद"})).toBeVisible();
@@ -989,7 +992,7 @@ test("signed branch review, private enrollment, setup and activation fences", as
       await desk.getByRole("button",{name:"Confirm test cash receipt"}).click();
       await expect(desk.getByRole("heading",{name:"Payment receipt"})).toBeVisible();
       await expect(desk.getByText("Hospital: "+name,{exact:true})).toBeVisible();
-      const receipt=desk.waitForEvent("download");
+      const receipt=desk.waitForEvent("download",{timeout:20000});
       await desk.getByRole("button",{name:"Download receipt PDF"}).click();
       const file=await receipt;
       expect(readFileSync(await file.path()).subarray(0,5).toString()).toBe("%PDF-");
