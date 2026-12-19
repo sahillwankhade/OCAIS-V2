@@ -1010,6 +1010,11 @@ test("signed branch review, private enrollment, setup and activation fences", as
       await desk.getByLabel("Doctor",{exact:true}).selectOption({label:"Synthetic Doctor"});
       await desk.getByLabel("Patient is physically present").check();
       await desk.getByLabel("Service fee").selectOption("paid");
+      // The live stream intentionally rotates every 24 seconds. A valid lease
+      // must retain this in-progress booking form while a new stream opens.
+      await desk.waitForRequest(request => request.url().endsWith("/api/live"), { timeout: 35000 });
+      await expect(desk.getByLabel("Service fee")).toHaveValue("paid");
+      await expect(desk.getByLabel("Patient is physically present")).toBeChecked();
       await desk.getByRole("button",{name:"Confirm desk booking"}).click();
       const collectCash=desk.getByRole("button",{name:"Collect cash"});
       await expect(collectCash).toBeEnabled();
