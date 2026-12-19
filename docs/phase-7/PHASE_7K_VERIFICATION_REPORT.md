@@ -7,3 +7,5 @@ The date regression failed before reporting authority existed and passed after i
 Retain earlier Windows scanner and queue timeouts, physical camera and printer acceptance, independent localization, real provider and cost validation, multi-device evidence and calibration. Phase 7L remains outside this delivery.
 
 The independently restored populated upgrade matched all recorded appointment, consultation, financial and notification digests. The focused second run passed all seven Phase 7K database cases; 42 unrelated authority cases were filtered from that run. The full suite and final signed browser journey remain the exact-head verification gate.
+
+Phase 7K.1 corrective engineering, migration 49 and the original scenario coverage are documented in the [corrective closure report](PHASE_7K_1_CORRECTIVE_CLOSURE_REPORT.md). Overlap policy, production retention, external messaging and other inherited acceptance gates remain pending. Phase 7L is outside this phase.

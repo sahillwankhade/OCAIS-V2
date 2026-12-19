@@ -723,8 +723,11 @@ export async function phase7kRequest(request: Request, portal: HumanPortal) {
 export async function phase7kStationNotices(request: Request, portal: 'scan' | 'display') {
   try {
     const language = new URL(request.url).searchParams.get('language') ?? 'en';
+    const device = request.headers.get('x-ocais-device');
+    const credential = /^Bearer ([0-9a-f]{64})$/u.exec(request.headers.get('authorization') ?? '')?.[1];
     const db = getServerClient();
-    const { data, error } = await db.rpc('phase7k_notices', { p_actor: '', p_portal: portal, p_input: {action:'active', language} });
+    const { data, error } = await db.rpc('phase7k_notices', { p_actor: '', p_portal: portal, p_input: {action:'active', language,
+      ...(isId(device) && credential ? {device, credential} : {})} });
     return error || !data ? response({ notice: [] }, 503) : response({ notice: data });
   } catch {
     return response({ notice: [] }, 503);

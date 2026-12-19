@@ -23,7 +23,7 @@ export default function DisplayHomePage() {
   const token = (value: number) => String(value).padStart(3,"0");
   return <main className="min-h-screen flex items-center justify-center p-6">
     <div className="w-full max-w-xl space-y-6">
-      <h1 className="text-3xl font-bold">Queue display</h1><MaintenanceNotices station />
+      <h1 className="text-3xl font-bold">Queue display</h1><MaintenanceNotices key={credentials?.device ?? "public"} station device={credentials?.device} credential={credentials?.token} />
       {!credentials ? <form className="grid gap-4" onSubmit={connect}>
         <label>Station ID<input className="block w-full rounded border p-2" name="device" required maxLength={36} /></label>
         <label>Station credential<input className="block w-full rounded border p-2" name="credential" type="password" required maxLength={64} /></label>

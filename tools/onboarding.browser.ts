@@ -1110,7 +1110,26 @@ test("signed branch review, private enrollment, setup and activation fences", as
           await reports.getByRole("button",{name:"Export XLSX"}).click();
           expect(readFileSync(await (await xlsx).path()).subarray(0,2).toString()).toBe("PK");
 
-          await desk.getByRole("combobox",{name:"Language"}).selectOption("mr");
+          await desk.getByRole("combobox",{name:"Language"}).selectOption("hi");
+          const hindi=desk.getByRole("region",{name:"रिपोर्ट और विश्लेषण"});
+          const csvDownload=desk.waitForEvent("download");
+          await hindi.getByRole("button",{name:"निर्यात CSV"}).click();
+          const csv=readFileSync(await (await csvDownload).path(),"utf8");
+          expect(csv).toContain("कुल नकद संग्रह");
+          expect(csv).toContain(",2000");
+          const hindiPdf=desk.waitForEvent("download");
+          await hindi.getByRole("button",{name:"निर्यात PDF"}).click();
+          const hindiBytes=readFileSync(await (await hindiPdf).path());
+          expect(hindiBytes.subarray(0,5).toString()).toBe("%PDF-");
+          const hindiStreams=[...hindiBytes.toString("latin1").matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/gu)]
+            .map(match=>{try{return inflateSync(Buffer.from(match[1],"latin1")).toString("latin1");}catch{return match[1];}}).join("\n");
+          expect(hindiStreams).toContain("/ActualText");
+          const viewport=desk.viewportSize()!;
+          await desk.setViewportSize({width:390,height:844});
+          expect(await hindi.evaluate(element=>element.scrollWidth<=element.clientWidth+2)).toBe(true);
+          await desk.setViewportSize(viewport);
+
+          await desk.getByRole("combobox",{name:"भाषा"}).selectOption("mr");
           const localized=desk.getByRole("region",{name:"अहवाल आणि विश्लेषण"});
           const pdf=desk.waitForEvent("download");
           await localized.getByRole("button",{name:"निर्यात PDF"}).click();
@@ -1137,6 +1156,7 @@ test("signed branch review, private enrollment, setup and activation fences", as
         await editor.getByLabel("हिन्दी",{exact:true}).fill("अस्पताल की परीक्षण रखरखाव सूचना");
         await editor.getByLabel("मराठी",{exact:true}).fill("रुग्णालयाची चाचणी देखभाल सूचना");
         await editor.getByLabel("hospital",{exact:true}).check();
+        await editor.getByLabel("display",{exact:true}).check();
         await editor.getByLabel("Hospital ID for a hospital-only notice").fill(branch);
         const dates=await financeReviewer.evaluate(()=>{
           const date=(shift:number)=>new Date(Date.now()+shift-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16);
@@ -1150,6 +1170,23 @@ test("signed branch review, private enrollment, setup and activation fences", as
         await expect(editor.getByText("Published",{exact:true})).toBeVisible();
         await desk.reload();
         await expect(desk.getByText("Synthetic scheduled hospital maintenance",{exact:true})).toBeVisible();
+        const noticeDevice=randomUUID(),noticeKey=randomBytes(32).toString("hex");
+        const noticeDoctor=sql(`select id from public.doctors where hospital_id='${branch}' and full_name='Synthetic Doctor'`);
+        expect(noticeDoctor).toMatch(/^[a-f0-9-]{36}$/u);
+        sql(`insert into public.hospital_devices(device_id,hospital_id,doctor_id,device_type) values('${noticeDevice}','${branch}','${noticeDoctor}','DISPLAY');
+          insert into ocais_private.station_leases(device_id,hospital_id,doctor_id,device_type,enrolled_by,enrolled_at,credential_hash,expires_at)
+          values('${noticeDevice}','${branch}','${noticeDoctor}','DISPLAY','${receptionEnrollment.account}',now(),extensions.digest('${noticeKey}','sha256'),now()+interval '10 minutes')`);
+        const noticeDisplay=await browser.newPage();
+        try {
+          await noticeDisplay.goto("http://127.0.0.1:4393/");
+          await expect(noticeDisplay.getByText("Synthetic scheduled hospital maintenance",{exact:true})).toHaveCount(0);
+          await noticeDisplay.getByLabel("Station ID").fill(noticeDevice);
+          await noticeDisplay.getByLabel("Station credential").fill(noticeKey);
+          await noticeDisplay.getByRole("button",{name:"Connect display"}).click();
+          await expect(noticeDisplay.getByText("Synthetic scheduled hospital maintenance",{exact:true})).toBeVisible();
+          await noticeDisplay.getByRole("button",{name:"Disconnect display"}).click();
+          await expect(noticeDisplay.getByText("Synthetic scheduled hospital maintenance",{exact:true})).toHaveCount(0);
+        } finally { await noticeDisplay.close(); }
         await editor.getByRole("button",{name:"Withdraw",exact:true}).click();
         await expect(editor.getByText("Withdrawn",{exact:true})).toBeVisible();
         await desk.reload();

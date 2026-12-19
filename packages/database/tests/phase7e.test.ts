@@ -60,7 +60,7 @@ async function patient(secondDevice=false): Promise<Actor & {alternateToken?:str
   return { id, token, subject, alternateToken };
 }
 
-async function clinic({ cap = 30, oldToken = 0, spent = 0, walkin = 0, collision = false, historical = "" } = {}): Promise<Clinic> {
+async function clinic({ cap = 30, oldToken = 0, spent = 0, walkin = 0, collision = false, historical = "", bookedMinutesAgo = 0, attended = true } = {}): Promise<Clinic> {
   const hospitalId = randomUUID(), doctorId = randomUUID(), assignment = randomUUID(), doctorStaff = randomUUID();
   const membership = randomUUID(), grant = randomUUID(), identityAudit = randomUUID(), memberAudit = randomUUID(), grantAudit = randomUUID();
   const [{ subject: doctorSubject, native: doctorNative }, receptionist] = await Promise.all([
@@ -99,14 +99,14 @@ async function clinic({ cap = 30, oldToken = 0, spent = 0, walkin = 0, collision
       values(${q(hospitalId)},1,${cap},'fixture');
     insert into ocais_private.staff_schedule_periods(hospital_id,assignment_id,weekdays,starts_at,ends_at,effective_from,created_by)
       values(${q(hospitalId)},${q(assignment)},array[1,2,3,4,5,6,7]::smallint[],'10:00','23:59',${q(day)},'fixture');
-    insert into ocais_private.staff_attendance_records(hospital_id,membership_id,staff_id,assignment_id,work_date,status,source,evidence_hash,verifier_text,verified_by_staff_id,request_id)
-      values(${q(hospitalId)},${q(membership)},${q(doctorStaff)},${q(assignment)},${q(day)},'present','in_person_review',repeat('a',64),'fixture',${q(receptionist.id)},gen_random_uuid());
+    ${attended ? `insert into ocais_private.staff_attendance_records(hospital_id,membership_id,staff_id,assignment_id,work_date,status,source,evidence_hash,verifier_text,verified_by_staff_id,request_id)
+      values(${q(hospitalId)},${q(membership)},${q(doctorStaff)},${q(assignment)},${q(day)},'present','in_person_review',repeat('a',64),'fixture',${q(receptionist.id)},gen_random_uuid());` : ""}
     insert into public.app_sessions(token_hash,identity,expires_at,staff_id,staff_version,auth_session_id,assurance,portal)
       select ${q(receptionist.token)},'{}',now()+interval '1 hour',a.id,a.credential_version,${q(receptionist.native)},'mfa','hospital'
       from public.staff_accounts a where a.id=${q(receptionist.id)};
-    insert into public.appointments(hospital_id,doctor_id,patient_id,token_number,slot_date,slot_start_time,slot_end_time,state,is_walk_in,deleted_at)
+    insert into public.appointments(hospital_id,doctor_id,patient_id,token_number,slot_date,slot_start_time,slot_end_time,state,is_walk_in,deleted_at,created_at)
       select ${q(hospitalId)},${q(doctorId)},${q(beneficiary.id)},n,${q(historical || day)},'08:00','08:15','COMPLETED',
-        n>${spent},null from generate_series(1,${spent + walkin}) n;
+        n>${spent},null,now()-make_interval(mins=>${bookedMinutesAgo}) from generate_series(1,${spent + walkin}) n;
     insert into public.appointments(hospital_id,doctor_id,patient_id,token_number,slot_date,slot_start_time,slot_end_time,state,deleted_at)
       select ${q(hospitalId)},${q(doctorId)},${q(beneficiary.id)},${oldToken},${q(day)},'08:00','08:15','CANCELLED',now()
       from generate_series(1,${oldToken ? (collision ? 2 : 1) : 0});
@@ -891,6 +891,11 @@ it("Phase 7I cash upgrades preserve token and deny a revoked collector or uncert
   expect(await financePayment(c.staff,"cash_confirm",{intentId:cash!.id,cashReceived:true})).toEqual(verified);
   expect(sql(`select count(*) from public.appointments where hospital_id=${q(c.hospitalId)}`)).toBe("1");
   expect(sql(`select count(*) from ocais_private.payment_fulfilments where intent_id=${q(cash!.id)}`)).toBe("1");
+  const reportActor=await financeOperator();
+  expect(await reporting(reportActor,"admin",{kind:"finance",hospital:c.hospitalId,period:"daily",anchor:c.day})).toMatchObject({
+    data:{capturedCashPaise:2000,accruedServicePaise:2000,paidUpgrades:1,paidOnline:0,paidWalkIn:0},
+  });
+  expect(await reporting(c.staff,"hospital",{kind:"finance",period:"daily",anchor:c.day})).toMatchObject({data:{capturedCashPaise:2000,cashCollections:1}});
   const other=await clinic();queueDesk(other);
   expect(await financePayment(other.staff,"status",{intentId:cash!.id})).toBeNull();
   const captured=sql(`select capture_id from ocais_private.payment_fulfilments where intent_id=${q(cash!.id)}`);
@@ -968,6 +973,9 @@ it("Phase 7I requires independent settlement and exception review, prevents exce
   expect(await finance(checker,"refund_complete",completed)).toMatchObject({state:"refunded"});
   expect(await finance(checker,"refund_complete",completed)).toMatchObject({state:"refunded"});
   expect(sql(`select count(*) from ocais_private.finance_refund_results where proposal_id=${q(correction!.id)}`)).toBe("1");
+  expect(await reporting(checker,"admin",{kind:"finance",hospital:c.hospitalId,period:"daily",anchor:c.day})).toMatchObject({
+    data:{capturedUpiPaise:4000,accruedServicePaise:2000,settledProviderPaise:1700,completedRefundPaise:2000,refundObligationsPaise:0},
+  });
   expect(sql(`select sum(p.debit-p.credit) from ocais_private.finance_postings p join ocais_private.finance_journals j on j.id=p.journal_id
     where j.hospital_id=${q(c.hospitalId)}`)).toBe("0");
 },30000);
@@ -1003,6 +1011,7 @@ it("Phase 7I.1 independently associates signed late order evidence and posts the
   expect(await providerEvent(attempt!,{orderRef:randomUUID(),paymentRef})).toMatchObject({state:"reconcile"});
   const id=sql(`select id from ocais_private.payment_unmatched where payment_ref=${q(paymentRef)}`);
   const [maker,checker]=await Promise.all([financeOperator(),financeOperator()]);
+  expect(await reporting(checker,"admin",{kind:"finance",hospital:c.hospitalId,period:"daily",anchor:c.day})).toMatchObject({data:{capturedUpiPaise:0,accruedServicePaise:0}});
   expect(await correctiveFinance(maker,"unmatched_propose",{unmatchedId:id,evidence:"No confirmed order yet"})).toBeNull();
   expect(await providerEvent(attempt!,{paymentRef})).toMatchObject({state:"reconcile"});
   const proposalInput={unmatchedId:id,request:randomUUID(),evidence:"Signed matching order identity"};
@@ -1023,6 +1032,7 @@ it("Phase 7I.1 independently associates signed late order evidence and posts the
   expect(sql(`select count(*) from ocais_private.finance_journals where source_id=${q(id)}`)).toBe("2");
   expect(await providerEvent(attempt!,{paymentRef})).toMatchObject({state:"confirmed"});
   expect(sql(`select count(*) from ocais_private.payment_fulfilments where intent_id=${q(attempt!.id)}`)).toBe("1");
+  expect(await reporting(checker,"admin",{kind:"finance",hospital:c.hospitalId,period:"daily",anchor:c.day})).toMatchObject({data:{capturedUpiPaise:2000,accruedServicePaise:2000,paidOnline:1}});
 },30000);
 
 
@@ -1090,6 +1100,11 @@ it("Phase 7J preserves callback identity, concurrency, retries and cost evidence
   expect(await invoke(evidence)).toMatchObject({state:"delivered"});
   expect(await invoke(evidence)).toMatchObject({state:"delivered"});
   expect(sql(`select sum(cost_paise) from ocais_private.notification_delivery_evidence where attempt_id=${q(captured.attemptId)}`)).toBe("3");
+  const reportActor=await financeOperator();
+  sql("insert into ocais_private.privileged_delegations(operator_mapping,capability) select id,'notification_read' from ocais_private.verified_operators where operator_id="+q(reportActor.id));
+  expect(await reporting(reportActor,"admin",{kind:"notifications",hospital:c.hospitalId,period:"daily",anchor:c.day})).toMatchObject({
+    data:{paidSyntheticPaise:3,channels:[{channel:"push",submitted:1,delivered:1,syntheticPaise:3}]},
+  });
 },30000);
 
 it("Phase 7J bounds transient retries, recovers unknown outcomes and escalates essential fallback",async()=>{
@@ -1105,7 +1120,7 @@ it("Phase 7J bounds transient retries, recovers unknown outcomes and escalates e
     expect(error).toBeNull();return data as {jobId:string;attemptId:string;channel:string;state:string}|null;
   };
   const callback=(attemptId:string,outcome:string)=>{
-    const body=JSON.stringify({attemptId,eventRef:randomUUID(),outcome,costPaise:0,segments:0});
+    const body=JSON.stringify({attemptId,eventRef:randomUUID(),outcome,costPaise:outcome==="unknown"?0:3,segments:0});
     return invoke({action:"callback",body,signature:createHmac("sha256",fixture).update(body).digest("hex")});
   };
   const first=await invoke({action:"claim",eventId:event});
@@ -1127,6 +1142,13 @@ it("Phase 7J bounds transient retries, recovers unknown outcomes and escalates e
   expect(await callback(sms!.attemptId,"permanent")).toMatchObject({state:"failed"});
   expect(await invoke({action:"claim",eventId:event})).toBeNull();
   expect(sql(`select count(*) from ocais_private.notification_escalations where event_id=${q(event)}`)).toBe("1");
+  const reportActor=await financeOperator();
+  sql("insert into ocais_private.privileged_delegations(operator_mapping,capability) select id,'notification_read' from ocais_private.verified_operators where operator_id="+q(reportActor.id));
+  expect(await reporting(reportActor,"admin",{kind:"notifications",hospital:c.hospitalId,period:"daily",anchor:c.day})).toMatchObject({
+    data:{logical:3,paidSyntheticPaise:18,escalated:1,channels:[
+      {channel:"push",submitted:4,retries:3,syntheticPaise:12}, {channel:"sms",submitted:1,syntheticPaise:3}, {channel:"whatsapp",submitted:1,syntheticPaise:3},
+    ]},
+  });
 },30000);
 
 it("Phase 7J protects subscription scope and delivers essential disruption without payment",async()=>{
@@ -1382,4 +1404,132 @@ it("Phase 7K separates verified capture, service accrual and notification attemp
   expect(await reporting(operator,"admin",{kind:"notifications",hospital:c.hospitalId,period:"daily",anchor:c.day})).toMatchObject({
     data:{logical:2,paidBookings:1,escalated:0,channels:[]},
   });
+},30000);
+
+it("Phase 7K.1 authorizes hospital notices for booked patients and current leased stations only",async()=>{
+  const c=await clinic(), outsider=await clinic(), staff=queueDesk(c), customer=await patient();
+  const otherCustomer=await patient(), publisher=await financeOperator();
+  const grant=await patientReception(customer,"grant",{hospitalId:c.hospitalId,consent:true});
+  const visit=await reception(c.staff,"book",{doctorId:c.doctorId,consentId:grant!.id,physical:false});
+  expect(visit).toMatchObject({state:"confirmed"});
+  sql("insert into ocais_private.privileged_delegations(operator_mapping,capability) select id,'notice_publish' from ocais_private.verified_operators where operator_id="+q(publisher.id));
+  const station=async(h:Clinic,kind:"SCAN"|"DISPLAY")=>{
+    const device=randomUUID(),credential=randomBytes(32).toString("hex");
+    sql("insert into public.hospital_devices(device_id,hospital_id,doctor_id,device_type) values("+[device,h.hospitalId,h.doctorId,kind].map(q).join(",")+");"+
+      "insert into ocais_private.station_leases(device_id,hospital_id,doctor_id,device_type,enrolled_by,enrolled_at,credential_hash,expires_at) values("+
+      [device,h.hospitalId,h.doctorId,kind,h.staff.id].map(q).join(",")+",now(),extensions.digest("+q(credential)+",'sha256'),now()+interval '10 minutes')");
+    return {device,credential};
+  };
+  const [scan,display,wrong]=await Promise.all([station(c,"SCAN"),station(c,"DISPLAY"),station(outsider,"SCAN")]);
+  const rpc=async(token:string,portal:string,input:object)=>{
+    const {data,error}=await db.rpc("phase7k_notices",{p_actor:token,p_portal:portal,p_input:input});
+    expect(error).toBeNull();return data;
+  };
+  const payload={action:"draft",request:randomUUID(),hospital:c.hospitalId,portals:["patient","hospital","admin","scan","display"],
+    translations:{en:"<script>text only</script>",hi:"परीक्षण सूचना",mr:"चाचणी सूचना"},startsAt:new Date(Date.now()-60000).toISOString(),expiresAt:new Date(Date.now()+300000).toISOString()};
+  const created=await rpc(publisher.token,"admin",payload) as {id:string};
+  expect(created).toMatchObject({hospital_id:c.hospitalId});
+  expect(await rpc(publisher.token,"admin",{action:"publish",id:created.id})).toMatchObject({id:created.id});
+  const active={action:"active",language:"hi"};
+  expect(await rpc(customer.token,"patient",active)).toMatchObject([{message:"परीक्षण सूचना"}]);
+  expect(await rpc(otherCustomer.token,"patient",{...active,hospital:c.hospitalId})).toEqual([]);
+  expect(await rpc(staff.token,"hospital",active)).toMatchObject([{message:"परीक्षण सूचना"}]);
+  expect(await rpc(publisher.token,"admin",active)).toMatchObject([{message:"परीक्षण सूचना"}]);
+  expect(await rpc("","scan",{...active,...scan})).toMatchObject([{message:"परीक्षण सूचना"}]);
+  expect(await rpc("","display",{...active,...display})).toMatchObject([{message:"परीक्षण सूचना"}]);
+  expect(await rpc("","scan",{...active,...wrong,hospital:c.hospitalId})).toEqual([]);
+  expect(await rpc("","display",{...active,...scan})).toEqual([]);
+  expect(await rpc("","scan",{...active,device:scan.device,credential:"0".repeat(64)})).toEqual([]);
+  sql("update ocais_private.station_leases set expires_at=now()-interval '1 second' where device_id="+q(scan.device));
+  expect(await rpc("","scan",{...active,...scan})).toEqual([]);
+  sql("update ocais_private.maintenance_notices set starts_at=now()-interval '2 minutes',expires_at=now()-interval '1 second' where id="+q(created.id));
+  expect(await rpc(customer.token,"patient",active)).toEqual([]);
+},40000);
+
+it("Phase 7K.1 fails closed for overlapping aggregate filters and independent finance permissions",async()=>{
+  const c=await clinic({spent:2}), approver=randomUUID();
+  await syntheticPlatformOperator(db,api,approver,"synthetic-report-fixture");
+  const admin=queueDesk(c,await additionalDesk(c,"admin"),"admin",approver), doctor=queueDoctor(c);
+  expect(await reporting(admin,"hospital",{period:"daily",anchor:c.day})).toMatchObject({data:{totals:null,rush:null,suppression:"policy_required"}});
+  expect(await reporting(admin,"hospital",{kind:"finance"})).toBeNull();
+  expect(await reporting(doctor,"hospital",{doctor:c.doctorId,department:randomUUID()})).toBeNull();
+  expect(await reporting(doctor,"hospital",{hospital:c.hospitalId,role:"admin"})).toBeNull();
+  expect(await reporting(doctor,"hospital",{period:"today",anchor:"2024-02-29"})).not.toBeNull();
+  const grant=sql("select id from public.staff_role_grants where membership_id=(select id from public.staff_memberships where staff_id="+q(admin.id)+")");
+  sql("insert into ocais_private.hospital_finance_report_grants(grant_id,evidence,expires_at) values("+q(grant)+","+q(grant)+",now()+interval '5 minutes')");
+  expect(await reporting(admin,"hospital",{kind:"finance"})).toMatchObject({data:{capturedCashPaise:0,capturedUpiPaise:0}});
+  sql("update ocais_private.hospital_finance_report_grants set revoked_at=now() where grant_id="+q(grant));
+  expect(await reporting(admin,"hospital",{kind:"finance"})).toBeNull();
+},30000);
+
+it("Phase 7K.1 expires and scrubs protected snapshots while retaining duplicate request audit evidence",async()=>{
+  const c=await clinic({spent:2}), doc=queueDoctor(c);
+  const execute=async(input:object)=>{
+    const {data,error}=await db.rpc("phase7k_export",{p_actor:doc.token,p_portal:"hospital",p_input:{...input,localFixture:true}});
+    expect(error).toBeNull();return data as {id:string;status:string;snapshot?:object}|null;
+  };
+  sql("insert into ocais_private.reporting_policy(singleton,minimum_cohort,export_lifetime,environment) values(true,2,interval '2 minutes','synthetic')");
+  try {
+    const payload={action:"request",request:randomUUID(),filters:{kind:"operations",period:"daily",anchor:c.day},format:"csv",language:"hi"};
+    const created=await execute(payload);
+    expect(created).toMatchObject({status:"requested"});
+    expect(await execute({action:"generate",id:created!.id,format:"pdf"})).toBeNull();
+    expect(await execute({action:"generate",id:created!.id})).toMatchObject({status:"ready"});
+    const first=await execute({action:"download",id:created!.id});
+    expect(first).toMatchObject({snapshot:{definition:"report-7k-v1"}});
+    expect(await execute({action:"download",id:created!.id})).toEqual(first);
+    sql("update ocais_private.report_exports set expires_at=now()-interval '1 second' where id="+q(created!.id));
+    expect(await execute({action:"download",id:created!.id})).toBeNull();
+    expect(Number(sql("select ocais_private.report_expire_exports(clock_timestamp())"))).toBeGreaterThan(0);
+    expect(sql("select status||':'||snapshot::text from ocais_private.report_exports where id="+q(created!.id))).toBe("expired:{}");
+    expect(await execute(payload)).toBeNull();
+    expect(sql("select count(*) from ocais_private.report_exports where id="+q(created!.id))).toBe("1");
+    expect(sql("select not has_function_privilege('service_role','ocais_private.report_expire_exports(timestamptz)','EXECUTE')")).toBe("t");
+  } finally {sql("delete from ocais_private.reporting_policy");}
+},30000);
+
+it("Phase 7K.1 writes distinct queue events and keeps analytical summaries independent of repeated marks",async()=>{
+  const c=await clinic(), doc=queueDoctor(c);
+  const visit=await deskBook(c,(await registerDesk(c,"Phase 7K.1 queue test"))!.id);
+  const id=visit!.appointmentId!;
+  sql("insert into ocais_private.queue_marks(appointment_id,missed) values("+q(id)+",true) on conflict(appointment_id) do update set missed=true");
+  sql("update ocais_private.queue_marks set missed=true where appointment_id="+q(id));
+  sql("update ocais_private.queue_marks set missed=false,return_order=nextval('ocais_private.queue_return_order') where appointment_id="+q(id));
+  sql("update ocais_private.queue_marks set missed=true where appointment_id="+q(id));
+  expect(await reporting(doc,"hospital",{period:"daily",anchor:c.day})).toMatchObject({
+    data:{totals:{confirmed:1,missedVisits:1,missedEvents:2,recalledVisits:1,recallEvents:1}},
+  });
+},30000);
+
+it("Phase 7K.1 calculates populated waiting-time, cabin unions and outstanding demand from authoritative rows",async()=>{
+  const loginOnly=await clinic({attended:false}), loginDoctor=queueDoctor(loginOnly);
+  expect(await reporting(loginDoctor,"hospital",{period:"daily",anchor:loginOnly.day})).toMatchObject({
+    data:{staffing:{scheduledDutyMinutes:839,verifiedScheduledDutyMinutes:0,verifiedAbsenceDays:0}},
+  });
+  const c=await clinic({spent:4,bookedMinutesAgo:65}), doc=queueDoctor(c), customer=await patient();
+  expect(await reserve(customer,c)).toMatchObject({state:"reserved"});
+  sql("update ocais_private.staff_schedule_periods set cabin_reference='Shared synthetic cabin',starts_at='00:00' where assignment_id="+q(c.assignment));
+  sql("insert into ocais_private.desk_arrivals(appointment_id,hospital_id,actor,method,arrived_at) "+
+    "select id,hospital_id,"+q(c.staff.id)+",'manual',created_at+interval '10 minutes' from public.appointments where hospital_id="+q(c.hospitalId)+" and token_number<=2");
+  sql("insert into ocais_private.consultations(appointment_id,hospital_id,assignment_id,doctor_id,treating_staff,started_at,started_by,finished_at,finished_by) "+
+    "select id,hospital_id,"+q(c.assignment)+",doctor_id,"+q(c.doctorStaff)+",created_at+interval '30 minutes',"+q(c.staff.id)+",created_at+interval '50 minutes',"+q(c.staff.id)+
+    " from public.appointments where hospital_id="+q(c.hospitalId)+" and token_number<=2");
+  sql("insert into ocais_private.reporting_policy(singleton,minimum_cohort,environment) values(true,2,'synthetic')");
+  try {
+    const result=await reporting(doc,"hospital",{period:"daily",anchor:c.day});
+    expect(result).toMatchObject({data:{totals:{confirmed:4,completed:2,verifiedArrivals:2},
+      durationMinutes:{
+        bookingToArrival:{valid:2,missing:2,mean:10,median:10,p90:10},
+        bookingToEntry:{valid:2,missing:2,mean:30,median:30,p90:30},
+        arrivalToEntry:{valid:2,missing:2,mean:20,median:20,p90:20},
+        consultation:{valid:2,missing:2,mean:20,median:20,p90:20},
+      },
+      rush:{bookingWeekday:[{count:4}],arrivalHour:[{count:2}]},
+      staffing:{approvedCapacity:30,confirmedCapacityUse:4,outstandingReservations:1,
+        availableCabinMinutes:1439,occupiedCabinMinutes:20},
+    }});
+    const nextDay=sql("select ("+q(c.day)+"::date+1)::text");
+    expect(await reporting(doc,"hospital",{period:"custom",start:c.day,end:c.day})).toMatchObject({data:{totals:{confirmed:4}}});
+    expect(await reporting(doc,"hospital",{period:"daily",anchor:nextDay})).toMatchObject({data:{totals:{confirmed:0}}});
+  } finally {sql("delete from ocais_private.reporting_policy");}
 },30000);

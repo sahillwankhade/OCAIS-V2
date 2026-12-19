@@ -19,19 +19,21 @@ async function command(payload: object, signal?: AbortSignal) {
   return (await response.json()).notice;
 }
 
-export function MaintenanceNotices({ station = false, locale }: { station?: boolean; locale?: "en"|"hi"|"mr" }) {
+export function MaintenanceNotices({ station = false, locale, device, credential }: { station?: boolean; locale?: "en"|"hi"|"mr"; device?: string; credential?: string }) {
   const preferences = useAuthLanguage();
   const language = locale ?? preferences.language;
   const [items, setItems] = useState<ActiveNotice[]>([]);
   const [now, setNow] = useState(0);
   useEffect(() => {
+    setItems([]);
     let sequence = 0;
     const controller = new AbortController();
     async function refresh() {
       const attempt = ++sequence;
       try {
         const notices = station
-          ? await fetch("/api/notices?language=" + encodeURIComponent(language), {cache:"no-store", signal:controller.signal})
+          ? await fetch("/api/notices?language=" + encodeURIComponent(language), {cache:"no-store", signal:controller.signal,
+            headers:device && credential ? {"x-ocais-device":device, Authorization:"Bearer "+credential} : undefined})
             .then(async response => response.ok ? (await response.json()).notice : [])
           : await command({ action: "active", language }, controller.signal);
         if (!controller.signal.aborted && attempt === sequence) setItems(notices);
@@ -53,7 +55,7 @@ export function MaintenanceNotices({ station = false, locale }: { station?: bool
       window.removeEventListener("online",refresh);
       window.removeEventListener("offline",offline);
     };
-  }, [language, station]);
+  }, [language, station, device, credential]);
   useEffect(() => {
     const earliest = Math.min(...items.map(item => Date.parse(item.expiresAt)).filter(expiry => expiry > now));
     if (!Number.isFinite(earliest)) return;

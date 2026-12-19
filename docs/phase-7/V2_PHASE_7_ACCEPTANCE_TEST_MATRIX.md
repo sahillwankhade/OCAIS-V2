@@ -68,3 +68,5 @@ Phase 7J notification locale navigation returns to the confirmed appointment bef
 | Reports and secure exports | [Metrics](V2_REPORTING_METRIC_DEFINITIONS.md), [verification](PHASE_7K_VERIFICATION_REPORT.md) | Privacy overlap and suppression policy, export retention, real workload and device validation |
 | Prediction and staffing depth | [Metric definitions](V2_REPORTING_METRIC_DEFINITIONS.md) | Approved sample policy, source coverage, calibration and production load |
 | Maintenance notices | [Security review](PHASE_7K_SECURITY_REVIEW.md) | Approved expanded tenant targeting and external delivery, localization and multi-device review |
+
+Phase 7K.1 corrective engineering, migration 49 and the original scenario coverage are documented in the [corrective closure report](PHASE_7K_1_CORRECTIVE_CLOSURE_REPORT.md). Overlap policy, production retention, external messaging and other inherited acceptance gates remain pending. Phase 7L is outside this phase.

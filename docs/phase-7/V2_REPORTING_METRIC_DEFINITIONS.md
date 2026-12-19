@@ -17,3 +17,7 @@ Version `report-7k-v1`. Live reads use a PostgreSQL statement snapshot with an a
 | Support and onboarding | Current verification stages for cases opened in the window. Financial case backlog and aging reflect cases opened before the report watermark. Verified activation remains a separate operational condition. |
 
 Export warehouse retention, cohort minimums, release policy for overlapping filters, approved prediction milestone and production calibration limits remain owner decisions. Scheduled summaries retain prior revisions. Historical schedule corrections, missing original evidence and later operational changes can affect restatements. Report output excludes clinical notes and doctor fee information.
+
+## Corrective metric and audience refinements
+
+The revision preserves report-7k-v1 meanings and adds persisted missed-event and recall-event counts after migration 49. No historical event counts are inferred. Administrative operational aggregates are masked whenever overlapping-filter policy is unconfigured; approved release policies still require separate production privacy review. Verified patient visits and live station credentials define hospital-specific announcement visibility. Expiry scrubs report snapshots while preserving metadata and replay identity. Late capture matching and notification delivery trigger restatement of the original affected reporting day.

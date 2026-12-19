@@ -67,3 +67,5 @@ Gate writes independently. On mismatch stop new commands, drain workers, retain 
 ## Phase 7K migration
 
 Migration 48 (`20261219150000_reporting_authority.sql`) adds bounded reporting projections, private export jobs, summary revisions and scheduling authority, configurable cohort and prediction policy, and targeted maintenance notices. Existing migrations 1–47 stay byte-identical. No production policy row or scheduler activation is included.
+
+Phase 7K.1 corrective engineering, migration 49 and the original scenario coverage are documented in the [corrective closure report](PHASE_7K_1_CORRECTIVE_CLOSURE_REPORT.md). Overlap policy, production retention, external messaging and other inherited acceptance gates remain pending. Phase 7L is outside this phase.

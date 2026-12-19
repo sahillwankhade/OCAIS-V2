@@ -169,6 +169,7 @@ function ReportResults({ report, language }: { report: Report; language: ReportL
       <p>{report.start} – {report.endExclusive} · {label("endExclusive")} · {report.zone}</p>
       <p>{label("asOf")} {reportTimestamp(report.asOf, language, report.zone)} · {report.definition}</p>
     </header>
+    {report.data.suppression === "policy_required" && metrics === null && <p role="status">{label("policy_required")}</p>}
     {headline.length > 0 && <dl className="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-3">
       {headline.map(([key,value]) => <div className="border-s-4 border-teal-700 bg-slate-50 p-3" key={key}>
         <dt>{label(key)}</dt><dd className="text-xl font-semibold tabular-nums">{key.endsWith("Paise")

@@ -57,3 +57,5 @@ MSG91 account, Meta templates, DLT, live signed delivery reports, real Web Push 
 ## Phase 7K policy decisions pending
 
 Set production cohort thresholds and overlap rules, export expiry and retention limits, the prediction sampling milestone, and scheduler activation. Agree audited delegation provisioning for hospital finance, expanded maintenance audience targeting and the approved external delivery basis before activation. No production defaults were inferred. Preserve Phase 9B calibration and Phase 9C privacy acceptance.
+
+Phase 7K.1 corrective engineering, migration 49 and the original scenario coverage are documented in the [corrective closure report](PHASE_7K_1_CORRECTIVE_CLOSURE_REPORT.md). Overlap policy, production retention, external messaging and other inherited acceptance gates remain pending. Phase 7L is outside this phase.

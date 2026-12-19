@@ -8,3 +8,5 @@ ECC security engineering, Ponytail, Superpowers test-driven development and veri
 - Scheduled jobs and summaries have private schema permissions. An interrupted or duplicate export command reuses the request identity. Summary restatements append revisions. Notices are plain React text and target the effective window and intended portal. Repeated publication or withdrawal does not add another audit event.
 
 Production policy approval still governs alternate overlapping filters, sparsity, retention and expiry, alongside Phase 9C. Timing and throughput observations from local fixtures do not settle Phase 9B acceptance.
+
+Phase 7K.1 corrective engineering, migration 49 and the original scenario coverage are documented in the [corrective closure report](PHASE_7K_1_CORRECTIVE_CLOSURE_REPORT.md). Overlap policy, production retention, external messaging and other inherited acceptance gates remain pending. Phase 7L is outside this phase.
