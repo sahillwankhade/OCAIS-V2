@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { syntheticAuthSql } from "../../../tools/synthetic-platform";
 
 const sql = (statement: string) =>
-  syntheticAuthSql("http://127.0.0.1:54321", statement);
+  syntheticAuthSql(process.env.OCAIS_TEST_SUPABASE_URL ?? "http://127.0.0.1:54321", statement);
 
 it("isolates onboarding evidence and limits commands to the trusted backend", () => {
   expect(

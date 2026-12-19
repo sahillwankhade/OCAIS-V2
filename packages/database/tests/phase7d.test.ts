@@ -1,15 +1,11 @@
-import { execFileSync } from "node:child_process";
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { beforeAll, describe, expect, it } from "vitest";
-import { fixtureLiteral as q, syntheticAuthSql, syntheticPlatformOperator } from "../../../tools/synthetic-platform";
+import { localAuthorityFixture, fixtureLiteral as q, syntheticAuthSql, syntheticPlatformOperator } from "../../../tools/synthetic-platform";
 
-const api = "http://127.0.0.1:54321";
+const keys = localAuthorityFixture();
+const api = keys.API_URL;
 const sql = (statement: string) => syntheticAuthSql(api, statement);
-const keys: { API_URL: string; ANON_KEY: string; SERVICE_ROLE_KEY: string } = JSON.parse(
-  execFileSync("supabase", ["status", "-o", "json"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }),
-);
-if (keys.API_URL !== api) throw new Error("Phase 7D requires the isolated local Auth stack");
 const options = { auth: { persistSession: false, autoRefreshToken: false } };
 const db = createClient(api, keys.SERVICE_ROLE_KEY, options);
 

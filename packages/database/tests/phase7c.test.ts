@@ -1,23 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
-import { execFileSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { fixtureLiteral as quote, syntheticAuthSql } from "../../../tools/synthetic-platform";
+import { localAuthorityFixture, fixtureLiteral as quote, syntheticAuthSql } from "../../../tools/synthetic-platform";
 
-const { NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY } = process.env;
-const keys: { API_URL: string; ANON_KEY: string; SERVICE_ROLE_KEY: string } =
-  NEXT_PUBLIC_SUPABASE_URL && NEXT_PUBLIC_SUPABASE_ANON_KEY && SUPABASE_SERVICE_ROLE_KEY
-    ? {
-        API_URL: NEXT_PUBLIC_SUPABASE_URL,
-        ANON_KEY: NEXT_PUBLIC_SUPABASE_ANON_KEY,
-        SERVICE_ROLE_KEY: SUPABASE_SERVICE_ROLE_KEY,
-      }
-    : JSON.parse(execFileSync("supabase", ["status", "-o", "json"], {
-        encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
-      }));
+const keys = localAuthorityFixture();
 const { API_URL: api, ANON_KEY: anon } = keys;
-if (api !== "http://127.0.0.1:54321")
-  throw new Error("Phase 7C SQL tests require the isolated local stack");
 const db = createClient(api, keys.SERVICE_ROLE_KEY, {
   auth: { autoRefreshToken: false, persistSession: false },
 });
