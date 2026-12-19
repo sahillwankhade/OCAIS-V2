@@ -1,0 +1,20 @@
+# TEST-001 preliminary interaction inventory
+
+Phase 7L planning document. Entries identify controls and evidence to inspect during the separately authorized interaction review. The signed onboarding test is tools/onboarding.browser.ts. Use separate actors where a row specifies independent review.
+
+| Portal / route / role | Control | Permission and validation | Backend and database effect | Feedback | Existing or missing evidence |
+|---|---|---|---|---|---|
+| Patient /login, signed out | Language selector | Supported English, Hindi or Marathi value | Preference only | Labels change, sign-in step retained | Chrome accessibility tree lists all three; continuity during validation pending |
+| Patient /dashboard#doctor, signed patient | Save / remove favourite | Current patient and visible doctor | Update scoped saved-doctor association | Button switches to inverse action | Signed onboarding; interrupted write and keyboard focus pending |
+| Patient /dashboard#book, signed patient | Beneficiary selector | Self or authorized dependent | Next booking request includes selection; no write on change | Current choice visible | Consent revocation between selection and submit pending |
+| Patient /dashboard#book, signed patient | Reserve capacity | Online, current quote, eligible doctor and beneficiary | POST /api/booking; claim capacity under authoritative limits and expiry | Checkout only on accepted request | Signed onboarding; changed-assignment delay regression added |
+| Patient /dashboard#checkout, owner | Submit payment | Active reservation and authorized synthetic evidence | Record payment outcome and fulfill eligible booking | Confirmed token or pending/recovery state | Check late, failed and replayed callback before accepting journey |
+| Patient /dashboard#live, entitled patient | Open waiting room | Current session and visit access | Read scoped queue projection; no write | Queue, stale or unavailable | Compare patient, doctor and public display across disconnection |
+| Hospital reception desk, assigned receptionist | Confirm arrival | Matching visit, active assignment and scope | Record one arrival and source; update queue | Confirmed arrival or actionable rejection | Compare concurrent QR/manual arrival and replay |
+| Hospital consultation desk, assigned doctor | Select doctor / start consultation | Active scope and eligible next visit | Scope feed to assignment; start command updates consultation and queue | Active patient state | Verify stale-tab retry, handover and stream context changes |
+| Scan station, leased device | Scan arrival identifier | Current lease and valid identifier | Verify identifier and record permitted arrival once | Verified or rejected, no clinical information | Exercise revocation and concurrent manual arrival |
+| Display station, leased device | Open queue display | Current lease and authorized scope | Read public queue projection only | Updated token or unavailable | Verify disconnect, lease loss and anonymous-field restrictions |
+| Super Admin, privileged independent reviewer | Approve branch revision | Recent MFA, independent reviewer and matching revision | Guarded branch transition and audit record | Saved revision, conflict or reauthentication | Signed revision test; keyboard and interrupted-save recovery pending |
+| Authorized reporting portal, scoped report user | Filter and export | Valid range and export capability | Compute scoped summary; govern export job and download independently | Empty, summary, denial or file as applicable | Check stale download after revocation and multilingual output |
+
+Phase 8D candidates include simultaneous last-seat reservations at protected capacity, callback replay racing expiry, competing cash and digital tracking upgrades, concurrent QR/manual arrival, and refund reconciliation during report generation. Compare resulting tokens, journal balance and event identities before and after retry. The exhaustive inventory of links, menus, dialogs, pagination, downloads, keyboard paths and viewports remains pending.
