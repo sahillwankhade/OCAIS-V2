@@ -4,16 +4,16 @@ This register tracks individual local acceptance decisions. A passing historical
 
 | ID | Required outcome | Status | Phase 7L evidence |
 |---|---|---|---|
-| L01 | Hospital onboarding through independent review and activation. | PARTIAL | Pending end-to-end evidence |
-| L02 | Hospital activation followed by authorized staff enrollment. | PARTIAL | Pending end-to-end evidence |
-| L03 | Doctor assignment and schedule reflected in patient discovery. | PARTIAL | Pending end-to-end evidence |
-| L04 | Suspended staff immediately lose applicable authority. | PARTIAL | Pending end-to-end evidence |
-| L05 | Protected credential recovery preserves independent approval. | PARTIAL | Pending end-to-end evidence |
-| L06 | Patient registration through confirmed appointment. | PARTIAL | Pending end-to-end evidence |
+| L01 | Hospital onboarding through independent review and activation. | PARTIAL | tools/onboarding.browser.ts — signed branch review, private enrollment, setup and activation fences; inspect maker/checker and state assertions. |
+| L02 | Hospital activation followed by authorized staff enrollment. | PARTIAL | tools/onboarding.browser.ts — branch activation followed by protected staff enrollment; compare authorized staff roster and session. |
+| L03 | Doctor assignment and schedule reflected in patient discovery. | PARTIAL | tools/onboarding.browser.ts — Synthetic Doctor directory, doctor detail and Book a visit; compare assignment and capacity with schedule. |
+| L04 | Suspended staff immediately lose applicable authority. | PARTIAL | tools/auth.browser.ts — closes a live Hospital stream after membership and authorized containment; phase7c authority assertions; confirmation of suspension propagation pending. |
+| L05 | Protected credential recovery preserves independent approval. | PARTIAL | tools/auth.browser.ts — replaces a patient authenticator only after a staffed case; signed branch protected credential reset and phase7c independent approval assertions. |
+| L06 | Patient registration through confirmed appointment. | PARTIAL | tools/onboarding.browser.ts — synthetic SMS registration, profile, directory, reservation, payment and confirmed token assertions. |
 | L07 | Family booking through authorized dependent access. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — serializes canonical demand across delegates and fences revoked consent. Portal assertions and run evidence pending. |
 | L08 | Family consent revocation removes downstream access. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7F reuses canonical family grants and their revocation. Portal assertions and run evidence pending. |
-| L09 | Patient profile updates preserve appointment ownership. | PARTIAL | Pending end-to-end evidence |
-| L10 | Session expiry and recovery preserve authorized booking state. | PARTIAL | Pending end-to-end evidence |
+| L09 | Patient profile updates preserve appointment ownership. | PARTIAL | phase7d.test.ts — serializes profile edits and persists preferences; signed before/after appointment ownership check pending. |
+| L10 | Session expiry and recovery preserve authorized booking state. | PARTIAL | tools/auth.browser.ts — patient refresh lease and expiry cases; booking continuity across expiry still needs a dedicated signed assertion. |
 | L11 | Online reservation, synthetic payment, appointment and token. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7I verifies callback identity and atomically posts one fulfilment plus separately held duplicate funds. Portal assertions and run evidence pending. |
 | L12 | Duplicate booking submission produces no duplicate appointment. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — serializes canonical demand across delegates and fences revoked consent. Portal assertions and run evidence pending. |
 | L13 | Expired reservation releases capacity correctly. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — enforces the fourth-checkout limit and releases exactly one unused claim. Portal assertions and run evidence pending. |
@@ -47,10 +47,10 @@ This register tracks individual local acceptance decisions. A passing historical
 | L41 | Revoked consent prevents unauthorized downstream delivery. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7J revokes delegated patient notifications without affecting the beneficiary inbox. Portal assertions and run evidence pending. |
 | L42 | Maintenance announcement reaches only authorized audiences. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7K.1 authorizes hospital notices for booked patients and current leased stations only. Portal assertions and run evidence pending. |
 | L43 | Withdrawn or expired announcement disappears correctly. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7K gates platform publishing and isolates tenant and portal audiences. Portal assertions and run evidence pending. |
-| L44 | Network interruption and reconnection restore authoritative state. | PARTIAL | Pending end-to-end evidence |
-| L45 | Stale browser state cannot overwrite newer authoritative data. | PARTIAL | Pending end-to-end evidence |
+| L44 | Network interruption and reconnection restore authoritative state. | PARTIAL | tools/onboarding.browser.ts — interrupted signed consultation command and queue refresh; separate propagation timing evidence pending. |
+| L45 | Stale browser state cannot overwrite newer authoritative data. | PARTIAL | tools/onboarding.browser.ts — branch revision requires fresh authentication without losing optimistic concurrency; booking URL quote change regression. |
 | L46 | Cross-tenant requests are rejected across applicable portals. | PARTIAL | Authority evidence to inspect in phase7e.test.ts — Phase 7K scopes doctor and reception reports to separate signed actors and rejects tenant manipulation. Portal assertions and run evidence pending. |
-| L47 | Revoked station lease prevents further station operations. | PARTIAL | Pending end-to-end evidence |
-| L48 | Recent-MFA expiry rejects privileged writes until reauthentication. | PARTIAL | Pending end-to-end evidence |
-| L49 | Language switching preserves token and workflow continuity. | PARTIAL | Pending end-to-end evidence |
-| L50 | Complete synthetic patient journey from hospital onboarding through booking, arrival, consultation, receipt, notification and reporting. | PARTIAL | Pending end-to-end evidence |
+| L47 | Revoked station lease prevents further station operations. | PARTIAL | tools/auth.browser.ts — protected station and stream checks; verify direct leased station rejection after revocation. |
+| L48 | Recent-MFA expiry rejects privileged writes until reauthentication. | PARTIAL | tools/onboarding.browser.ts — branch revision requires fresh authentication without losing optimistic concurrency. |
+| L49 | Language switching preserves token and workflow continuity. | PARTIAL | tools/onboarding.browser.ts — notification and receipt locale changes; confirmedToken assertion and receipt rendering; full workflow continuity pending. |
+| L50 | Complete synthetic patient journey from hospital onboarding through booking, arrival, consultation, receipt, notification and reporting. | PARTIAL | tools/onboarding.browser.ts — signed branch review, enrollment, patient booking, payment, arrivals, handover, hold/recall, finance, notices and report sections; whole-run acceptance pending. |
