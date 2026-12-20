@@ -742,12 +742,21 @@ test("signed branch review, private enrollment, setup and activation fences", as
     join ocais_private.booking_reservations r on r.appointment_id=a.id where r.id='${confirmedReservation}'`)).toBe(ownerBefore);
   expect(confirmedToken()).toBe("1");
 
-  // Expire only the synthetic visit owner's session, then reauthenticate normally.
-  sql(`update public.app_sessions set expires_at=now()-interval '1 second'
-    where portal='patient' and identity->>'patientId'='${ownerBefore}'`);
-  await patientView.goto(confirmedVisitUrl);
-  await expect(patientView).toHaveURL(/\/login\?expired=1/u);
+  // Expire only the synthetic visit owner's session via its native identity.
+  const identityResponse = await patientView.request.get(patient+"/api/auth");
+  expect(identityResponse.status()).toBe(200);
+  const { identity } = (await identityResponse.json()).session;
+  expect(identity.patientId).toBe(ownerBefore);
+  expect(identity.authUserId).toMatch(/^[a-f0-9-]{36}$/u);
+  expect(sql(`with expired as (
+    update public.app_sessions s set expires_at=now()-interval '1 second'
+    from auth.sessions n where s.auth_session_id=n.id and s.portal='patient'
+      and n.user_id='${identity.authUserId}' and s.expires_at>now() returning 1
+  ) select count(*) from expired`)).toBe("1");
   expect((await patientView.request.get(patient+"/api/auth")).status()).toBe(401);
+  await patientView.goto(confirmedVisitUrl);
+  await patientView.reload();
+  await expect(patientView).toHaveURL(/\/login\?expired=1/u);
   await patientView.getByRole("textbox", { name: "Mobile number", exact: true }).fill(
     process.env.CI ? "+15550100125" : "+15550100123",
   );
