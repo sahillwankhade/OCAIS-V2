@@ -109,7 +109,7 @@ The remaining source-table rows cover owner amendments, historical closure class
 | REQ-027, 028, 029 | REQ-F-PAY-001–005 and REQ-FEE-001; REQ-F-RT-003–006; REQ-F-PAT-014 and REQ-F-HOS-020 respectively | PARTIAL |
 | REQ-030, 031, 032 | FLE-01–03; REQ-SEC-010; REQ-PERF-010 and retention decision D17 respectively | PARTIAL |
 | BRAND-001 | All, 6B onward · [Preview](../phase-6/PHASE_6B_IMPLEMENTATION.md) uses OCAIS. Review every portal, manifest and public string. | PARTIAL |
-| DEPLOY-001 | All, infrastructure · Verify [five origins](./V2_SYSTEM_ARCHITECTURE.md#8-deployment-topology), images, session isolation, three initial containers, full kiosk tests and manual fallback drill. | PARTIAL |
+| DEPLOY-001 | All, infrastructure · Verify [five origins](../phase-2/V2_SYSTEM_ARCHITECTURE.md#8-deployment-topology), images, session isolation, three initial containers, full kiosk tests and manual fallback drill. | PARTIAL |
 | MOBILE-001 | Patient and Hospital, post-PWA · Device matrix, native security checks and both store reviews. | PARTIAL |
 | COST-001 | All, provider and operations gates · Unit cost and retry metrics, deduplication and essential fallback under budget pressure. | PARTIAL |
 | PILOT-001 | First three, after release gates · Ownership, load and recovery evidence, capacity decision and phased cohort review. | PARTIAL |
