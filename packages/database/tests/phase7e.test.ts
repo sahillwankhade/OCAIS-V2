@@ -973,6 +973,10 @@ it("Phase 7I requires independent settlement and exception review, prevents exce
   expect(paid).toMatchObject({state:"confirmed"});
   const captureId=sql(`select capture_id from ocais_private.payment_fulfilments where intent_id=${q(intent!.id)}`);
   expect(await providerEvent(intent!,{})).toMatchObject({state:"reconcile"});
+  // The patient's voluntary cancellation retains the verified service receipt.
+  const receiptBefore = await financePayment(customer,"receipt",{intentId:intent!.id});
+  expect(await call(customer,"cancel",{id:r!.id,acknowledged:true})).toMatchObject({state:"cancelled",token:1});
+  expect(await financePayment(customer,"receipt",{intentId:intent!.id})).toEqual(receiptBefore);
   const duplicate=sql(`select c.id from ocais_private.payment_captures c where c.attempt_id=${q(intent!.attemptId)} and c.id<>${q(captureId)}`);
   const [maker,checker]=await Promise.all([financeOperator(),financeOperator()]);
   const finance=async(actor:{token:string},action:string,input:object={})=>{
