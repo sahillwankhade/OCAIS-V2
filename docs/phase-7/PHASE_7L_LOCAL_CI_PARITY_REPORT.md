@@ -25,3 +25,11 @@ The first isolated database run had 89 passing and four failing cases because th
 
 Evidence directory: D:/OCAIS-Backups/phase7l-rehearsal-cd91fe5. No final candidate has been certified.
 The next fresh database run passed 92/93; the four isolation failures were fixed. An inherited authentication integration case reached the five-second Vitest default timeout (5.537 seconds) while the local build was concurrently underway. The hosted jobs use independent runners. A serial, fresh-stack repeat is required before acceptance.
+
+## Serial rehearsal evidence and resumed authority completion
+
+The fresh serial database repeat passed all 93 cases (141.79 seconds elapsed). Generated public database types matched. The full signed suite passed 17/17 together in 6.8 minutes. Its patched booking quote, profile payment history, receipt localization and signed support interactions executed successfully. The authority process was interrupted by the session interruption. After Docker restarted, the separate resumed authority execution on the persisted isolated fixture passed all 76 cases (124.31 seconds elapsed). Therefore all 458 inherited cases have a passing local execution across recorded runs. This is not yet a complete single-candidate rehearsal because the authority execution was resumed, the earlier portal/build checks preceded the last support change and additional signed assertions are now present.
+
+Logs: integration-serial.log, signed-serial.log, authority-resume.log, candidate-test-*.log.
+
+The 49 migrations compare byte-identically to the starting tree. Hosted execution remains unauthorized.
