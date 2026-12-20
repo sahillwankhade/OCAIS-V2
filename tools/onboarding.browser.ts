@@ -434,7 +434,12 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await member.getByLabel("PIN", { exact: true }).fill(pin);
   await member.getByRole("button", { name: "Continue" }).click();
   await member.getByLabel("Six-digit code").fill(otp(seed, 1));
+  const setupStatus = member.waitForResponse(response =>
+    response.url() === hospital + "/api/branch" && response.request().postDataJSON()?.action === "status");
   await member.getByRole("button", { name: "Verify code" }).click();
+  const setupResponse = await setupStatus;
+  expect(setupResponse.status()).toBe(200);
+  expect((await setupResponse.json()).stage).toBe("setup");
   await expect(
     member.getByRole("heading", { name: "Branch setup" }),
   ).toBeVisible();
