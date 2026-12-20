@@ -599,7 +599,14 @@ test("signed branch review, private enrollment, setup and activation fences", as
     await member.getByLabel("Staff account ID").fill(account);
     await member.getByLabel("PIN", { exact: true }).fill(pin);
     await member.getByRole("button", { name: "Continue" }).click();
-    await member.getByLabel("Six-digit code").fill(otp(seed, 1));
+    const codeInput = member.getByLabel("Six-digit code");
+    await expect(codeInput).toBeVisible();
+    const previousStep = Number(sql(`select coalesce(last_step,-1) from public.auth_factors
+      where portal='hospital' and account_id='${account}'`));
+    const currentStep = Math.floor(Date.now()/30000);
+    const unusedStep = Math.max(currentStep, previousStep+1);
+    expect(unusedStep).toBeLessThanOrEqual(currentStep+1);
+    await codeInput.fill(otp(seed, unusedStep-Math.floor(Date.now()/30000)));
     await member.getByRole("button", { name: "Verify code" }).click();
     await expect(member).toHaveURL(/\/dashboard/u);
     const enrollmentEmail = randomUUID() + "@example.test";
