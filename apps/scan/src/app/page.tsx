@@ -1,5 +1,6 @@
 "use client";
 
+import { useAuthLanguage } from "../../../shared/src/auth-localization";
 import { MaintenanceNotices } from "../../../shared/src/maintenance-ui";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
@@ -8,7 +9,7 @@ type Detector = { detect(source: HTMLVideoElement): Promise<{ rawValue: string }
 type DetectorConstructor = new (options: { formats: string[] }) => Detector;
 
 export default function ScanHomePage() {
-  const [locale, setLocale] = useState<"en" | "hi" | "mr">("en");
+  const { language: locale, choose: setLocale } = useAuthLanguage();
   const t = (en: string, hi: string, mr: string) => ({ en, hi, mr })[locale];
   const [device, setDevice] = useState("");
   const [credential, setCredential] = useState("");
