@@ -39,3 +39,7 @@ The fresh local 12-migration catalog aligns with the hosted stage for the compar
 ## Phase 5E.2 follow-up
 
 The [12→28 rehearsal](./V2_STAGE_12_TO_28_MIGRATION_REHEARSAL_REPORT.md) applied the same 16 files as non-superuser on two populated local profiles, including the observed ACL/default simulation. That reproduces DDL, not a managed support contract. [Runtime ACL findings](./V2_HOSTED_LIKE_ACL_VERIFICATION_REPORT.md) show the unmodified chain lacks two rights required by active callers under those defaults. Keep hosted application gated on a narrow separately approved correction, provider confirmation, exact settings/executor proof and [development backup preparation](./V2_PHASE_5E_3_BACKUP_AND_MIGRATION_PREREQUISITES.md). No risk row above is waived.
+
+## Phase 7L inherited and corrective gates
+
+Hosted deployment remains gated. The development-only Display projection migration 50 has populated restore evidence, but fresh exact-candidate CI, signed station/lease checks and full local integration are still required. Physical QR, printer and real multi-device validation remain later acceptance requirements. Production backup/retention, privacy thresholds, reporting scheduler and external MSG91/Razorpay acceptance remain open. Business email provider, domain, DNS, mailbox access and activation are separately approved future work. GitHub Actions allowance and billing-period end are unverified and hosted CI is unauthorized.

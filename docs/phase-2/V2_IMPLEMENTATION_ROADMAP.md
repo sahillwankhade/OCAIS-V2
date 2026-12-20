@@ -214,3 +214,7 @@ The approved planned services are Supabase, Hostinger VPS, domain registration, 
 | 10D | After approval, purchase and configure the domain and service, SPF, DKIM, DMARC and MFA. |
 | 10E | Verify authorized sending and receiving, sender restrictions, recovery and access removal. |
 | 11 | Use approved addresses for hospital pilot communication. |
+
+### Phase 7L integration evidence
+
+The [integration matrix](../phase-7/PHASE_7L_INTEGRATION_TRACEABILITY_MATRIX.md), [scenario register](../phase-7/PHASE_7L_SCENARIO_COVERAGE_MATRIX.md), [cross-portal synchronization contract](../phase-7/PHASE_7L_CROSS_PORTAL_SYNC_CONTRACT.md), [recovery evidence](../phase-7/PHASE_7L_RECOVERY_VERIFICATION_REPORT.md) and [local CI parity](../phase-7/PHASE_7L_LOCAL_CI_PARITY_REPORT.md) track this work. The accepted starting checkpoint is 21e74f2428967d0bedeadd7355e0c1bbabb0c7f9. Draft PR #5 stays unmerged. The added Display projection is migration 50, pending full acceptance. The Phase 7L boundary remains in force until the exact final candidate passes all gates and supervisory acceptance is granted.

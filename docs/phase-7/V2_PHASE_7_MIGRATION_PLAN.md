@@ -69,3 +69,7 @@ Gate writes independently. On mismatch stop new commands, drain workers, retain 
 Migration 48 (`20261219150000_reporting_authority.sql`) adds bounded reporting projections, private export jobs, summary revisions and scheduling authority, configurable cohort and prediction policy, and targeted maintenance notices. Existing migrations 1–47 stay byte-identical. No production policy row or scheduler activation is included.
 
 Phase 7K.1 corrective engineering, migration 49 and the original scenario coverage are documented in the [corrective closure report](PHASE_7K_1_CORRECTIVE_CLOSURE_REPORT.md). Overlap policy, production retention, external messaging and other inherited acceptance gates remain pending. Phase 7L is outside this phase.
+
+### Phase 7L additive migration 50
+
+20261220110000_display_operational_break_projection.sql extends the existing station lease projection with an operational break state and nullable anonymous called, missed and recalled tokens. It uses the existing scoped queue rows, restrictions and queue-event evidence. No table, patient identifier, finance detail or historical record is changed. The previous 49 files remain byte-identical. Populated upgrade preserves representative data and existing RPC execution grants; fresh-install, generated-type and full-suite evidence belong in the Phase 7L verification and recovery reports.
