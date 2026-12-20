@@ -1389,12 +1389,15 @@ test("signed branch review, private enrollment, setup and activation fences", as
     await expect(previousCashVisit.getByRole("heading", { name: "Token 004 · completed" })).toBeVisible();
 
     const operations = async () => {
-      const response = await desk.request.post(hospital + "/api/reports", {
+      const response = await doctorSession.request.post(hospital + "/api/reports", {
         headers: { Origin: hospital, "X-OCAIS-Request": "1" },
         data: { action: "read", kind: "operations", period: "daily", anchor: workDate },
       });
       expect(response.status()).toBe(200);
-      return (await response.json()).data.totals.completed as number;
+      const report = await response.json();
+      expect(report.scope.role).toBe("doctor");
+      expect(typeof report.data.totals.completed).toBe("number");
+      return report.data.totals.completed as number;
     };
     const completedBefore = await operations();
     await patientView.goto(quotedUrl);
