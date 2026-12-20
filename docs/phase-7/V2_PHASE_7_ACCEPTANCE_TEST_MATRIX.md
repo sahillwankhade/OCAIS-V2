@@ -70,3 +70,7 @@ Phase 7J notification locale navigation returns to the confirmed appointment bef
 | Maintenance notices | [Security review](PHASE_7K_SECURITY_REVIEW.md) | Approved expanded tenant targeting and external delivery, localization and multi-device review |
 
 Phase 7K.1 corrective engineering, migration 49 and the original scenario coverage are documented in the [corrective closure report](PHASE_7K_1_CORRECTIVE_CLOSURE_REPORT.md). Overlap policy, production retention, external messaging and other inherited acceptance gates remain pending. Phase 7L is outside this phase.
+
+## Phase 7L local closure
+
+The [50 individual integration outcomes](PHASE_7L_SCENARIO_COVERAGE_MATRIX.md) and [runtime feature reconciliation](PHASE_7L_INTEGRATION_TRACEABILITY_MATRIX.md) track additional local acceptance. Consult the [verification and parity report](PHASE_7L_LOCAL_CI_PARITY_REPORT.md) for exact execution evidence. Hosted acceptance remains separately authorized. All prior external, hardware, localization and production gates retain their original status.

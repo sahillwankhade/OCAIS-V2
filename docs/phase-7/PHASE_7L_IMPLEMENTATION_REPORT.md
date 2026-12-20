@@ -11,3 +11,9 @@ The isolated database rehearsal exposed a hardcoded fixture address. A test-only
 Business email was added to the roadmap as the sixth planned service. The official hospital email field remains an existing contact field. Patient support currently offers self-help and hospital reception guidance; direct support requests are unavailable. No mailbox, provider, domain, DNS, or delivery was activated.
 
 See the synchronized contract, defect register, scenario matrix, recovery report and local CI parity report for evidence and outstanding conditions.
+
+## Continued local closure
+
+The runtime matrix now includes 123 source-table rows, grouped runtime authority and downstream effects. Migration 50 extends only the leased Display projection with break and called/missed/recalled token state, and the Display and Scan share persisted language settings. The existing 49 migrations remain unchanged. The populated restore retained all representative record digests and restricted RPC grants. The initial clean 50-migration integration run passed 93/93 and generated-type parity.
+
+Historical signed run 17/17 passed the original patient corrections. Expanded assertions cover the seven remaining outcomes: L02 active-branch staff enrollment, L09 profile ownership, L10 session recovery, L17 cancellation and duplicate-capture refund, L21 manual arrival, L25 cross-portal queue state and L50 a fully completed paid visit. The latest expanded execution is tracked separately until it passes.

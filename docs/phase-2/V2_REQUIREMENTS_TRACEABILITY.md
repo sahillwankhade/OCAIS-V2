@@ -331,3 +331,7 @@ SA-02 / SA-SPEC-001 and HOS-01–02 / HOS-SPEC-001 map to [registration, review 
 Phase 7K adds local reporting authority, controlled exports and maintenance publishing under REPORT-SPEC-001 and approved features 26, 48 and 50. See [metric definitions](../phase-7/V2_REPORTING_METRIC_DEFINITIONS.md), [security](../phase-7/PHASE_7K_SECURITY_REVIEW.md) and [verification](../phase-7/PHASE_7K_VERIFICATION_REPORT.md). Phase 7M, 8D, 8E.1 and Phase 9 acceptance requirements remain in force.
 
 Phase 7K.1 corrective engineering, migration 49 and the original scenario coverage are documented in the [corrective closure report](../phase-7/PHASE_7K_1_CORRECTIVE_CLOSURE_REPORT.md). Overlap policy, production retention, external messaging and other inherited acceptance gates remain pending. Phase 7L is outside this phase.
+
+## Phase 7L reconciliation
+
+The [Phase 7L integration traceability matrix](../phase-7/PHASE_7L_INTEGRATION_TRACEABILITY_MATRIX.md) maps canonical feature groups to existing portal entry points, API/RPC authority, downstream operations and individual acceptance scenarios. The [scenario evidence](../phase-7/PHASE_7L_SCENARIO_COVERAGE_MATRIX.md) identifies pending and verified local outcomes. External acceptance remains governed by the original approval boundaries.

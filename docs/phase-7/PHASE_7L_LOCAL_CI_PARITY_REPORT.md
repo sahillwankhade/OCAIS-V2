@@ -33,3 +33,7 @@ The fresh serial database repeat passed all 93 cases (141.79 seconds elapsed). G
 Logs: integration-serial.log, signed-serial.log, authority-resume.log, candidate-test-*.log.
 
 The 49 migrations compare byte-identically to the starting tree. Hosted execution remains unauthorized.
+
+## Historical hosted usage estimate
+
+Read-only inspection of accepted GitHub run 50524596273 gives job elapsed seconds of 32 (unit), 21 (dependency), 411 (build), 774 (database), 19 (secret scan), and 73 (lint/typecheck). Total runner elapsed time was 1,330 seconds, or 22.17 minutes. Per-job whole-minute rounding would be about 25 minutes. Expanded regression runtime can increase this estimate. Billing allowance and applicable plan-specific consumption remain unverified. No hosted run is authorized.
