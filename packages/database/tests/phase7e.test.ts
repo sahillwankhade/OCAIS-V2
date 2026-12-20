@@ -662,12 +662,12 @@ it("Phase 7G recalls missed visits and preserves the original hold episode acros
   sql(`update ocais_private.queue_marks set called_at=now()-interval '6 minutes' where appointment_id=${q(first)}`);
   expect(await consultation(c.staff, c, "read")).toMatchObject({ next: second });
   expect(await act("mark_missed", 1, first)).toMatchObject({ state: "missed" });
-  expect(await display()).toMatchObject({ upcomingTokens: [2] });
+  expect(await display()).toMatchObject({ upcomingTokens: [2], calledToken: null, missedToken: 1, recalledToken: null });
   expect(await act("recall", 2, first, false)).toBeNull();
   expect(await act("recall", 2, first)).toMatchObject({ state: "waiting" });
   expect(await act("recall", 3, first)).toBeNull();
   expect(await consultation(c.staff, c, "read")).toMatchObject({ next: first });
-  expect(await display()).toMatchObject({ upcomingTokens: [1, 2] });
+  expect(await display()).toMatchObject({ upcomingTokens: [1, 2], missedToken: null, recalledToken: 1 });
   expect(await act("hold", 3, first)).toMatchObject({ state: "held" });
   const time = () => sql(`select first_held_at from ocais_private.queue_marks where appointment_id=${q(first)}`);
   const initial = time();

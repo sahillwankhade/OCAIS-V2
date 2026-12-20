@@ -6,7 +6,7 @@ import { MaintenanceNotices } from "../../../shared/src/maintenance-ui";
 import { useState, type FormEvent } from "react";
 import { useQueueLive } from "../../../shared/src/queue-live";
 
-type Queue = { doctorName: string; cabin: string; delayMinutes: number; currentToken: number | null; upcomingTokens: number[]; breakState: "none" | "active" | "after_consultation" };
+type Queue = { doctorName: string; cabin: string; delayMinutes: number; currentToken: number | null; upcomingTokens: number[]; breakState: "none" | "active" | "after_consultation"; calledToken: number | null; missedToken: number | null; recalledToken: number | null };
 
 export default function DisplayHomePage() {
   const { language } = useAuthLanguage();
@@ -41,6 +41,9 @@ export default function DisplayHomePage() {
           : t("Break after current consultation", "वर्तमान परामर्श के बाद विराम", "सध्याच्या तपासणीनंतर विश्रांती")}</p>}
         {queue.delayMinutes > 0 && <p>{t("Delay", "देरी", "विलंब")} · {queue.delayMinutes} {t("minutes", "मिनट", "मिनिटे")}</p>}
         <p>{t("Current token", "वर्तमान टोकन", "सध्याचे टोकन")}</p><p className="text-5xl font-bold">{queue.currentToken === null ? "—" : token(queue.currentToken)}</p>
+        {queue.calledToken != null && <p role="status">{t("Called token", "बुलाया गया टोकन", "बोलावलेले टोकन")} {token(queue.calledToken)}</p>}
+        {queue.missedToken != null && <p>{t("Missed token", "छूटा हुआ टोकन", "चुकलेले टोकन")} {token(queue.missedToken)}</p>}
+        {queue.recalledToken != null && <p role="status">{t("Recalled token", "फिर बुलाया गया टोकन", "पुन्हा बोलावलेले टोकन")} {token(queue.recalledToken)}</p>}
         <h3 className="text-xl">{t("Upcoming tokens", "आगामी टोकन", "पुढील टोकन")}</h3>
         <ul className="flex flex-wrap gap-4">{queue.upcomingTokens.map((number, i) => <li key={i} className="text-2xl">{token(number)}</li>)}</ul>
       </section>}

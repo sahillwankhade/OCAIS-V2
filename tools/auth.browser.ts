@@ -494,7 +494,7 @@ for (const account of staff) {
       const old = await openLive(liveUrl, stationHeaders);
       try {
         expect(await old.next()).toMatchObject({ type: 'snapshot', sequence: 1, data: {
-          doctorName: 'Synthetic doctor', cabin: 'B-01', currentToken: null, upcomingTokens: [], delayMinutes: 0, breakState: 'none',
+          doctorName: 'Synthetic doctor', cabin: 'B-01', currentToken: null, upcomingTokens: [], delayMinutes: 0, breakState: 'none', calledToken: null, missedToken: null, recalledToken: null,
         } });
         const renewed = await station('renew');
         await expectLiveCutoff(old);
@@ -502,7 +502,7 @@ for (const account of staff) {
         const current = await openLive(liveUrl, { ...stationHeaders, Authorization: 'Bearer ' + renewed.credential });
         try {
           const active = await current.next();
-          expect(Object.keys(active.data).sort()).toEqual(['breakState', 'cabin', 'currentToken', 'delayMinutes', 'doctorName', 'upcomingTokens']);
+          expect(Object.keys(active.data).sort()).toEqual(['breakState', 'cabin', 'calledToken', 'currentToken', 'delayMinutes', 'doctorName', 'missedToken', 'recalledToken', 'upcomingTokens']);
           expireSyntheticDisplay(device);
           await expectLiveCutoff(current);
         } finally {

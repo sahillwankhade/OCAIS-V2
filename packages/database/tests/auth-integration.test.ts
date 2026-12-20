@@ -756,7 +756,7 @@ async function assertStationAndPatientBoundaries(client: ReturnType<typeof publi
   const projection = await database.rpc('read_station_display', { p_device_id: display, p_credential: displayCredential });
   expect(projection.error).toBeNull();
   expect(projection.data).toEqual({
-    doctorName: 'Synthetic station doctor', cabin: 'S-01', delayMinutes: 0, currentToken: null, upcomingTokens: [41, 42], breakState: 'none',
+    doctorName: 'Synthetic station doctor', cabin: 'S-01', delayMinutes: 0, currentToken: null, upcomingTokens: [41, 42], breakState: 'none', calledToken: null, missedToken: null, recalledToken: null,
   });
 }
 
