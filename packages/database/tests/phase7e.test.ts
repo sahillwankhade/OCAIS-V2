@@ -774,8 +774,25 @@ it("Phase 7H gates private tracking on isolated entitlement and shares queue est
   queueDesk(c);
   const staff = await consultation(c.staff,c,"read");
   expect(staff).toMatchObject({ waitingCount: 1, rows: [{id:visitId,position:1}] });
-  expect(await consultation(c.staff,c,"start_break",{hospitalWide:false})).toMatchObject({state:"started"});
+  const displayDevice = randomUUID(), displayKey = randomBytes(32).toString("hex");
+  sql(`insert into public.hospital_devices(device_id,hospital_id,doctor_id,device_type)
+    values(${q(displayDevice)},${q(c.hospitalId)},${q(c.doctorId)},'DISPLAY');
+    insert into ocais_private.station_leases(device_id,hospital_id,doctor_id,device_type,enrolled_by,enrolled_at,credential_hash,expires_at)
+    values(${q(displayDevice)},${q(c.hospitalId)},${q(c.doctorId)},'DISPLAY',${q(c.staff.id)},now(),
+      extensions.digest(${q(displayKey)},'sha256'),now()+interval '5 minutes')`);
+  const display = async () => {
+    const result = await db.rpc("read_station_display", { p_device_id: displayDevice, p_credential: displayKey });
+    expect(result.error).toBeNull();
+    return result.data;
+  };
+  expect(await display()).toMatchObject({ breakState: "none", upcomingTokens: [1] });
+  const started = await consultation(c.staff,c,"start_break",{hospitalWide:false});
+  expect(started).toMatchObject({state:"started"});
+  expect(await display()).toMatchObject({ breakState: "active", upcomingTokens: [1] });
+  expect(await consultation(c.staff,c,"read")).toMatchObject({ admissionPaused: true });
   expect(await track(customer)).toMatchObject({visits:[{estimate:{position:1,earliest:null,latest:null}}]});
+  expect(await consultation(c.staff,c,"end_break",{hospitalWide:false,restrictionId:started!.id,version:1})).toMatchObject({state:"ended"});
+  expect(await display()).toMatchObject({ breakState: "none", upcomingTokens: [1] });
 }, 30000);
 
 it("Phase 7H pauses new intake when monitored facility contact is uncertain and resumes on signed refresh", async () => {

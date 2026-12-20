@@ -36,7 +36,7 @@ export default function DisplayHomePage() {
       {credentials && !queue && !stale && <p role="status">{t("Connecting authorized station…", "अधिकृत स्टेशन जुड़ रहा है…", "अधिकृत स्टेशन जोडत आहे…")}</p>}
       {queue && <section className="space-y-4" aria-label={t("Anonymous queue", "अनाम कतार", "अनामिक रांग")}>
         <h2 className="text-xl font-bold">{queue.doctorName} · {t("Cabin", "केबिन", "कक्ष")} {queue.cabin}</h2>
-        {queue.breakState !== "none" && <p role="status">{queue.breakState === "active"
+        {(queue.breakState === "active" || queue.breakState === "after_consultation") && <p role="status">{queue.breakState === "active"
           ? t("Doctor or hospital on a break", "डॉक्टर या अस्पताल विराम पर है", "डॉक्टर किंवा रुग्णालय विश्रांतीवर आहे")
           : t("Break after current consultation", "वर्तमान परामर्श के बाद विराम", "सध्याच्या तपासणीनंतर विश्रांती")}</p>}
         {queue.delayMinutes > 0 && <p>{t("Delay", "देरी", "विलंब")} · {queue.delayMinutes} {t("minutes", "मिनट", "मिनिटे")}</p>}
