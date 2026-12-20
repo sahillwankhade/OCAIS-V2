@@ -1354,14 +1354,16 @@ it("Phase 7L restates a closed daily summary once for late notification evidence
   const c = await clinic({ spent: 1, historical: day });
   const customer = await patient();
   const event = randomUUID(), job = randomUUID(), attempt = randomUUID();
+  const historicalNoon = `(${q(day)}::date + time '12:00') at time zone
+    (select timezone from public.hospitals where id=${q(c.hospitalId)})`;
   // Seed an isolated historical event and submitted attempt; the real callback arrives now.
   sql(`insert into ocais_private.notification_events(id,patient_id,hospital_id,category,occurrence,essential,due_at,expires_at,created_at)
     values(${q(event)},${q(customer.id)},${q(c.hospitalId)},'disruption',${q(event)},true,
-      '2024-02-29 12:00:00+00',now()+interval '1 hour','2024-02-29 12:00:00+00');
+      ${historicalNoon},now()+interval '1 hour',${historicalNoon});
     insert into ocais_private.notification_jobs(id,event_id,channel,state,language,attempts,due_at,claim_id,claimed_at)
-    values(${q(job)},${q(event)},'push','claimed','en',1,'2024-02-29 12:00:00+00',${q(attempt)},now());
+    values(${q(job)},${q(event)},'push','claimed','en',1,${historicalNoon},${q(attempt)},now());
     insert into ocais_private.notification_attempts(id,job_id,sequence,created_at)
-    values(${q(attempt)},${q(job)},1,'2024-02-29 12:00:00+00')`);
+    values(${q(attempt)},${q(job)},1,${historicalNoon})`);
   const summarize = () => sql(`select public.phase7k_summarize(${q(c.hospitalId)},'daily',${q(day)})`);
   expect(summarize()).toBe("1");
   const body = JSON.stringify({ attemptId: attempt, eventRef: randomUUID(), outcome: "delivered", costPaise: 3, segments: 0 });
