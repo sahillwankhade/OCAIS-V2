@@ -1334,6 +1334,37 @@ it("Phase 7K retains initial summary evidence and records a single late-fact res
   expect(sql("select string_agg(snapshot#>>'{totals,returnedVisits}',',' order by revision) from ocais_private.report_summary_versions where hospital_id="+q(c.hospitalId))).toBe("0,1");
 },30000);
 
+it("Phase 7L restates a closed daily summary once for late notification evidence", async () => {
+  const day = "2024-02-29";
+  const c = await clinic({ spent: 1, historical: day });
+  const customer = await patient();
+  const event = randomUUID(), job = randomUUID(), attempt = randomUUID();
+  // Seed an isolated historical event and submitted attempt; the real callback arrives now.
+  sql(`insert into ocais_private.notification_events(id,patient_id,hospital_id,category,occurrence,essential,due_at,expires_at,created_at)
+    values(${q(event)},${q(customer.id)},${q(c.hospitalId)},'disruption',${q(event)},true,
+      '2024-02-29 12:00:00+00',now()+interval '1 hour','2024-02-29 12:00:00+00');
+    insert into ocais_private.notification_jobs(id,event_id,channel,state,language,attempts,due_at,claim_id,claimed_at)
+    values(${q(job)},${q(event)},'push','claimed','en',1,'2024-02-29 12:00:00+00',${q(attempt)},now());
+    insert into ocais_private.notification_attempts(id,job_id,sequence,created_at)
+    values(${q(attempt)},${q(job)},1,'2024-02-29 12:00:00+00')`);
+  const summarize = () => sql(`select public.phase7k_summarize(${q(c.hospitalId)},'daily',${q(day)})`);
+  expect(summarize()).toBe("1");
+  const body = JSON.stringify({ attemptId: attempt, eventRef: randomUUID(), outcome: "delivered", costPaise: 3, segments: 0 });
+  const callback = { action: "callback", body, signature: createHmac("sha256", fixture).update(body).digest("hex") };
+  const deliver = () => db.rpc("phase7j_delivery", { p_fixture_key: fixture, p_input: callback });
+  const result = await deliver();
+  expect(result.error).toBeNull();
+  expect(result.data).toMatchObject({ state: "delivered" });
+  expect(sql(`select count(*) from ocais_private.report_summary_dirty
+    where hospital_id=${q(c.hospitalId)} and service_day=${q(day)}`)).toBe("1");
+  expect(summarize()).toBe("2");
+  expect((await deliver()).data).toEqual(result.data);
+  expect(summarize()).toBe("2");
+  expect(sql(`select string_agg(snapshot#>>'{notifications,channels,0,delivered}',',' order by revision)
+    from ocais_private.report_summary_versions where hospital_id=${q(c.hospitalId)} and starts_on=${q(day)}`)).toBe("0,1");
+  expect(sql(`select sum(cost_paise) from ocais_private.notification_delivery_evidence where attempt_id=${q(attempt)}`)).toBe("3");
+}, 30000);
+
 it("Phase 7K gates platform publishing and isolates tenant and portal audiences", async () => {
   const c=await clinic(), staff=queueDesk(c), otherClinic=await clinic(), otherStaff=queueDesk(otherClinic);
   const publisher=await financeOperator(), unapproved=await financeOperator();
