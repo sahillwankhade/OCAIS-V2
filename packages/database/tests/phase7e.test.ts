@@ -644,6 +644,17 @@ it("Phase 7G recalls missed visits and preserves the original hold episode acros
   const first = (await deskBook(c, (await registerDesk(c, "Synthetic recall first"))!.id))!.appointmentId!;
   const second = (await deskBook(c, (await registerDesk(c, "Synthetic recall second"))!.id))!.appointmentId!;
   queueDesk(c);
+  const displayDevice = randomUUID(), displayKey = randomBytes(32).toString("hex");
+  sql(`insert into public.hospital_devices(device_id,hospital_id,doctor_id,device_type)
+    values(${q(displayDevice)},${q(c.hospitalId)},${q(c.doctorId)},'DISPLAY');
+    insert into ocais_private.station_leases(device_id,hospital_id,doctor_id,device_type,enrolled_by,enrolled_at,credential_hash,expires_at)
+    values(${q(displayDevice)},${q(c.hospitalId)},${q(c.doctorId)},'DISPLAY',${q(c.staff.id)},now(),
+      extensions.digest(${q(displayKey)},'sha256'),now()+interval '5 minutes')`);
+  const display = async () => {
+    const result = await db.rpc("read_station_display", { p_device_id: displayDevice, p_credential: displayKey });
+    expect(result.error).toBeNull();
+    return result.data;
+  };
   const act = (action: string, revision: number, visitId: string, verified = true) =>
     consultation(c.staff, c, action, { revision, expectedCurrent: null, visitId, verified });
   expect(await act("call", 0, first)).toMatchObject({ state: "called" });
@@ -651,10 +662,12 @@ it("Phase 7G recalls missed visits and preserves the original hold episode acros
   sql(`update ocais_private.queue_marks set called_at=now()-interval '6 minutes' where appointment_id=${q(first)}`);
   expect(await consultation(c.staff, c, "read")).toMatchObject({ next: second });
   expect(await act("mark_missed", 1, first)).toMatchObject({ state: "missed" });
+  expect(await display()).toMatchObject({ upcomingTokens: [2] });
   expect(await act("recall", 2, first, false)).toBeNull();
   expect(await act("recall", 2, first)).toMatchObject({ state: "waiting" });
   expect(await act("recall", 3, first)).toBeNull();
   expect(await consultation(c.staff, c, "read")).toMatchObject({ next: first });
+  expect(await display()).toMatchObject({ upcomingTokens: [1, 2] });
   expect(await act("hold", 3, first)).toMatchObject({ state: "held" });
   const time = () => sql(`select first_held_at from ocais_private.queue_marks where appointment_id=${q(first)}`);
   const initial = time();
