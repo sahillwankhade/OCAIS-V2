@@ -729,6 +729,36 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await patientView.getByRole("button",{name:"Load authorized payments"}).click();
   await expect(patientView.getByRole("heading",{name:"Payment receipt"})).toBeVisible();
   await patientView.goto(patient + "/dashboard#profile");
+  const ownerBefore = sql(`select a.patient_id from public.appointments a
+    join ocais_private.booking_reservations r on r.appointment_id=a.id where r.id='${confirmedReservation}'`);
+  expect(ownerBefore).toMatch(/^[a-f0-9-]{36}$/u);
+  await patientView.getByLabel("Full name").fill("Synthetic directory patient updated");
+  const profileSaved = patientView.waitForResponse(response => response.url().endsWith("/api/authority") &&
+    response.request().postDataJSON()?.action === "profile_save");
+  await patientView.getByRole("button", { name: "Save profile" }).click();
+  expect((await profileSaved).status()).toBe(200);
+  await expect(patientView.getByText("Saved", { exact: true })).toBeVisible();
+  expect(sql(`select a.patient_id from public.appointments a
+    join ocais_private.booking_reservations r on r.appointment_id=a.id where r.id='${confirmedReservation}'`)).toBe(ownerBefore);
+  expect(confirmedToken()).toBe("1");
+
+  // Expire only the synthetic visit owner's session, then reauthenticate normally.
+  sql(`update public.app_sessions set expires_at=now()-interval '1 second'
+    where portal='patient' and identity->>'patientId'='${ownerBefore}'`);
+  await patientView.goto(confirmedVisitUrl);
+  await expect(patientView).toHaveURL(/\/login\?expired=1/u);
+  expect((await patientView.request.get(patient+"/api/auth")).status()).toBe(401);
+  await patientView.getByRole("textbox", { name: "Mobile number", exact: true }).fill(
+    process.env.CI ? "+15550100125" : "+15550100123",
+  );
+  await patientView.getByRole("button", { name: "Send code" }).click();
+  await patientView.getByLabel("Six-digit code").fill(process.env.CI ? "451392" : "709214");
+  await patientView.getByRole("button", { name: "Verify code" }).click();
+  await expect(patientView).toHaveURL(/\/dashboard/u);
+  await patientView.goto(confirmedVisitUrl);
+  await expect(patientView.getByText("001", { exact: true })).toBeVisible();
+  expect(confirmedToken()).toBe("1");
+  await patientView.goto(patient + "/dashboard#profile");
   await patientView.getByRole("link", { name: "Payment history" }).click();
   await expect(patientView.getByRole("heading", { name: "Payment history", level: 1 })).toBeVisible();
   await patientView.getByRole("button", { name: "Load authorized payments" }).click();
