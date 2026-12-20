@@ -194,8 +194,9 @@ test("signed branch review, private enrollment, setup and activation fences", as
     name: string,
     employee: string,
     departmentName: string,
+    administrator: Page = member,
   ) {
-    const proposal = await staffCommand(member, "staff", "staff_register", {
+    const proposal = await staffCommand(administrator, "staff", "staff_register", {
       email: staffEmail,
       fullName: name,
       verificationEvidence: randomUUID(),
@@ -233,7 +234,7 @@ test("signed branch review, private enrollment, setup and activation fences", as
       admin,
     );
     const invitationRequest = randomUUID();
-    const issued = await member.request.post(hospital + "/api/staff", {
+    const issued = await administrator.request.post(hospital + "/api/staff", {
       headers: { origin: hospital, "x-ocais-request": "1" },
       data: {
         request: invitationRequest,
@@ -598,13 +599,14 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await test.step("An active branch authorizes a new independent staff enrollment", async () => {
     expect(sql(`select ocais_private.branch_live('${branch}')`)).toBe("t");
     // Use an ordinary active admin context, because the setup session is fenced on activation.
-    await member.goto(hospital + "/login");
-    await member.getByLabel("Setup branch ID").fill(branch);
-    await member.getByLabel("Role", { exact: true }).selectOption("admin");
-    await member.getByLabel("Staff account ID").fill(account);
-    await member.getByLabel("PIN", { exact: true }).fill(pin);
-    await member.getByRole("button", { name: "Continue" }).click();
-    const codeInput = member.getByLabel("Six-digit code");
+    const activeAdministrator = await browser.newPage();
+    await activeAdministrator.goto(hospital + "/login");
+    await activeAdministrator.getByLabel("Setup branch ID").fill(branch);
+    await activeAdministrator.getByLabel("Role", { exact: true }).selectOption("admin");
+    await activeAdministrator.getByLabel("Staff account ID").fill(account);
+    await activeAdministrator.getByLabel("PIN", { exact: true }).fill(pin);
+    await activeAdministrator.getByRole("button", { name: "Continue" }).click();
+    const codeInput = activeAdministrator.getByLabel("Six-digit code");
     await expect(codeInput).toBeVisible();
     const previousStep = Number(sql(`select coalesce(last_step,-1) from public.auth_factors
       where portal='hospital' and account_id='${account}'`));
@@ -618,11 +620,11 @@ test("signed branch review, private enrollment, setup and activation fences", as
     }
     expect(unusedStep).toBeLessThanOrEqual(Math.floor(Date.now()/30000)+1);
     await codeInput.fill(otp(seed, unusedStep-Math.floor(Date.now()/30000)));
-    await member.getByRole("button", { name: "Verify code" }).click();
-    await expect(member).toHaveURL(/\/dashboard/u);
+    await activeAdministrator.getByRole("button", { name: "Verify code" }).click();
+    await expect(activeAdministrator).toHaveURL(/\/dashboard/u);
     const enrollmentEmail = randomUUID() + "@example.test";
     const newInvitation = await registerAndInvite("receptionist", enrollmentEmail,
-      "Synthetic active branch staff", "R-7L", "General");
+      "Synthetic active branch staff", "R-7L", "General", activeAdministrator);
     const newStaffPage = await browser.newPage();
     try {
       const enrollment = await staffEnrollment(newInvitation, "74829165", newStaffPage);
@@ -631,6 +633,7 @@ test("signed branch review, private enrollment, setup and activation fences", as
       expect(sql(`select count(*) from public.staff_role_grants where id='${enrollment.grant}' and revoked_at is null`)).toBe("1");
     } finally {
       await newStaffPage.close();
+      await activeAdministrator.close();
     }
   });
   const offset = 12 - new Date().getUTCHours();
