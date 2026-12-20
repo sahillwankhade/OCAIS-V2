@@ -590,6 +590,31 @@ test("signed branch review, private enrollment, setup and activation fences", as
   branch = original;
   version = originalVersion;
   await run(reviewer, "decide");
+  await test.step("An active branch authorizes a new independent staff enrollment", async () => {
+    expect(sql(`select ocais_private.branch_live('${branch}')`)).toBe("t");
+    // Use an ordinary active admin context, because the setup session is fenced on activation.
+    await member.goto(hospital + "/login");
+    await member.getByLabel("Setup branch ID").fill(branch);
+    await member.getByLabel("Role", { exact: true }).selectOption("admin");
+    await member.getByLabel("Staff account ID").fill(account);
+    await member.getByLabel("PIN", { exact: true }).fill(pin);
+    await member.getByRole("button", { name: "Continue" }).click();
+    await member.getByLabel("Six-digit code").fill(otp(seed, 1));
+    await member.getByRole("button", { name: "Verify code" }).click();
+    await expect(member).toHaveURL(/\/dashboard/u);
+    const enrollmentEmail = randomUUID() + "@example.test";
+    const newInvitation = await registerAndInvite("receptionist", enrollmentEmail,
+      "Synthetic active branch staff", "R-7L", "General");
+    const newStaffPage = await browser.newPage();
+    try {
+      const enrollment = await staffEnrollment(newInvitation, "74829165", newStaffPage);
+      expect(enrollment.hospital).toBe(branch);
+      expect(sql(`select count(*) from public.staff_memberships where staff_id='${enrollment.account}' and hospital_id='${branch}'`)).toBe("1");
+      expect(sql(`select count(*) from public.staff_role_grants where id='${enrollment.grant}' and revoked_at is null`)).toBe("1");
+    } finally {
+      await newStaffPage.close();
+    }
+  });
   const offset = 12 - new Date().getUTCHours();
   const zone = "Etc/GMT" + (offset ? (offset > 0 ? "-" : "+") + Math.abs(offset) : "");
   sql(`update public.hospitals set timezone='${zone}' where id='${branch}'`);
