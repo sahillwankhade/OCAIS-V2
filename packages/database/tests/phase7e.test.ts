@@ -875,6 +875,8 @@ it("Phase 7I cash upgrades preserve token and deny a revoked collector or uncert
   expect(await financePayment(c.staff,"start",{visitId,consent:true,method:"cash"})).toMatchObject({method:"qr",state:"uncertain"});
   expect(await financePayment(c.staff,"cash_confirm",{intentId:first!.id,cashReceived:true})).toBeNull();
   expect(await providerEvent(first!,{status:"no_debit"})).toMatchObject({state:"no_debit"});
+  expect(sql(`select count(*) from ocais_private.payment_entitlements where intent_id=${q(first!.id)}`)).toBe("0");
+  expect(sql(`select count(*) from ocais_private.payment_fulfilments where intent_id=${q(first!.id)}`)).toBe("0");
   const cash=await financePayment(c.staff,"start",{visitId,consent:true,method:"cash"});
   expect(cash).toMatchObject({method:"cash",state:"pending"});
   sql(`insert into ocais_private.desk_cash_hospitals(hospital_id,expires_at) values(${q(c.hospitalId)},now()+interval '1 hour');
