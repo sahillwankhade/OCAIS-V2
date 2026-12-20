@@ -1414,7 +1414,9 @@ test("signed branch review, private enrollment, setup and activation fences", as
     await arrivalVisit.getByRole("checkbox", { name: /verified the patient is physically present/u }).check();
     await arrivalVisit.getByRole("button", { name: "Record arrival for token 005" }).click();
     await patientView.goto(patient + "/dashboard#live");
-    await expect(patientView.getByText("Arrival verified", { exact: true })).toBeVisible();
+    const trackedVisit = patientView.getByRole("article").filter({ hasText: /Token 005\b/u });
+    await expect(trackedVisit).toHaveCount(1);
+    await expect(trackedVisit.getByText("Arrival verified", { exact: true })).toBeVisible();
     await doctorSession.goto(hospital + "/dashboard#assigned");
     const consultVisit = doctorSession.getByRole("article", { name: "Token 005" });
     await consultVisit.getByRole("button", { name: "Confirm entry", exact: true }).click();
