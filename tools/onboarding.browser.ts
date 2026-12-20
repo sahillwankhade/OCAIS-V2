@@ -871,6 +871,9 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await scanner.getByLabel("Station ID").fill(device);
   await scanner.getByLabel("Station credential").fill(credential);
   await scanner.getByLabel("Arrival code").fill((await arrival.json()).identifier);
+  await scanner.getByRole("combobox", { name: "Language" }).selectOption("mr");
+  await expect(scanner.getByRole("heading", { name: "हजेरी स्कॅन" })).toBeVisible();
+  await scanner.getByRole("combobox", { name: "भाषा" }).selectOption("en");
   await scanner.getByRole("button", { name: "Confirm arrival" }).click();
   await expect(scanner.getByRole("status")).toHaveText("Arrival recorded for token 001.");
   await scanner.close();
@@ -898,6 +901,16 @@ test("signed branch review, private enrollment, setup and activation fences", as
       await display.getByRole("button", { name: "Connect display" }).click();
       await expect(display.getByRole("region", { name: "Anonymous queue" })).toBeVisible();
       await expect(display.getByText("001", { exact: true })).toBeVisible();
+      const displayLanguage = display.locator('select[name="auth-language"]');
+      await displayLanguage.selectOption("hi");
+      await expect(display.getByRole("heading", { name: "आगामी टोकन" })).toBeVisible();
+      await expect(display.getByText("001", { exact: true })).toBeVisible();
+      await displayLanguage.selectOption("mr");
+      await expect(display.getByRole("heading", { name: "पुढील टोकन" })).toBeVisible();
+      await expect(display.getByText("001", { exact: true })).toBeVisible();
+      await display.reload();
+      await expect(displayLanguage).toHaveValue("mr");
+      await displayLanguage.selectOption("en");
       await expect(display.getByText("Synthetic directory patient updated", { exact: false })).toHaveCount(0);
     } finally {
       await display.close();
