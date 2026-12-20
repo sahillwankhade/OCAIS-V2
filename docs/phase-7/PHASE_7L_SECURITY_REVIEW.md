@@ -12,3 +12,7 @@
 The historical accepted six-gate run remains the baseline. The preliminary local dependency audit reported no known vulnerabilities. The offline pinned TruffleHog scan returned zero for the previously recorded commit. The complete candidate secret scan and authority run are pending. The initial signed run passed the 15 authentication cases, including foreign-origin rejection and revoked membership, expiration and containment stream cases; registration in the main integrated journey failed, so complete-suite acceptance is withheld.
 
 No migration, RLS rule, database grant, auth configuration or hosted workflow changed in the implementation diff. The inherent provider, hardware, hosted authentication, privacy, calibration, scheduler activation, retention and release gates remain open. A complete critical/high-severity integration audit remains outstanding.
+
+## Display migration review
+
+Migration 50 replaces only public.read_station_display, retaining its existing station authorization, assignment and expiry boundaries and previous projection fields. The added fields are breakState and nullable calledToken, missedToken and recalledToken, computed from the scoped operational rows and explicit queue events. The exact response allowlist is asserted in signed browser tests. No patient identities, clinical information, financial data, timestamps or internal event IDs are exposed. SQL grant verification on the populated restored clone confirmed anon and authenticated denial and service-role execution. Complete regression and signed checks remain pending.

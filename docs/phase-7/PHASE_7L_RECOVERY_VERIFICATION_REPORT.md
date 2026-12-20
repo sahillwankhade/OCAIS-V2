@@ -19,3 +19,11 @@ The clean starting branch codex/phase-7-business-features and draft PR #5 both p
 Digest input was the concatenation of sorted MD5 hashes of each row rendered as JSONB text. The development source remained online. Full schema-only dumps, including privileges and owners, were compared using a fixed pg_dump restriction key. PostgreSQL flattened nested AND expressions in the restored platform_nominees_official_email_check and staff_schedule_periods_weekdays_check constraints. Direct catalog inspection confirmed the same ordered predicates. No other statement differences appeared in the line comparison. Final candidate recovery remains pending.
 
 Local Phase 7L development and local commits are authorized. Remaining included GitHub Actions allowance and billing-period end date are UNVERIFIED. Hosted CI authorization is NOT GRANTED. Additional expenditure authorization is ₹0.
+
+## Additive migration 50 populated upgrade
+
+The new migration 20261220110000_display_operational_break_projection.sql updates only the existing leased Display projection function. The demonstrated gap was the absence of current scoped break and call/recall announcement state in the released anonymous queue model. It introduces no tables or record mutations.
+
+The separate 49-migration rehearsal stack was upgraded with Supabase CLI. Its migration inventory became 50, and the existing appointment digests were unchanged. A clone of the previously restored baseline (phase7l_upgrade50_21e74f2) independently executed the final SQL. All five representative record counts and digests matched the original restored baseline above, including 17 appointments, two consultations, four journals, four notification events and four exports. Function execute access remained anon=false, authenticated=false, service_role=true. The original source and restored baseline were preserved. Logs and aggregate digests are in D:/OCAIS-Backups/phase7l-rehearsal-cd91fe5 and D:/OCAIS-Backups/phase7l-migration50-restored-records.txt.
+
+Fresh installation and complete regression verification of migration 50 remain pending. Historical migrations 1–49 are byte-identical to the accepted starting commit.
