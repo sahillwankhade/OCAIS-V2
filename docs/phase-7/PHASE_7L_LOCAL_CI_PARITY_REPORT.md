@@ -37,3 +37,7 @@ The 49 migrations compare byte-identically to the starting tree. Hosted executio
 ## Historical hosted usage estimate
 
 Read-only inspection of accepted GitHub run 50524596273 gives job elapsed seconds of 32 (unit), 21 (dependency), 411 (build), 774 (database), 19 (secret scan), and 73 (lint/typecheck). Total runner elapsed time was 1,330 seconds, or 22.17 minutes. Per-job whole-minute rounding would be about 25 minutes. Expanded regression runtime can increase this estimate. Billing allowance and applicable plan-specific consumption remain unverified. No hosted run is authorized.
+
+## Expanded signed closure attempts
+
+Candidate 2c2999d passed 93/93 integration cases, generated-type parity and database typecheck. The signed suite completed 16/17, failing while the initial Hospital authority dashboard was still loading. The next run passed the setup API and 16/17 signed cases but exposed an already consumed future TOTP window during the new active-branch enrollment check. The test now waits for the exact unused native TOTP window and explicitly asserts the permitted verification step. No authentication control, assertion or global timeout was changed. Full repeat required.
