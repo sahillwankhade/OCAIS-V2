@@ -610,7 +610,13 @@ test("signed branch review, private enrollment, setup and activation fences", as
       where portal='hospital' and account_id='${account}'`));
     const currentStep = Math.floor(Date.now()/30000);
     const unusedStep = Math.max(currentStep, previousStep+1);
-    expect(unusedStep).toBeLessThanOrEqual(currentStep+1);
+    // If the previous setup sign-in consumed the next code, wait for the native
+    // thirty-second verification window to admit the next unused step.
+    if (unusedStep > currentStep + 1) {
+      const opensAt = (unusedStep - 1) * 30000;
+      await new Promise(resolve => setTimeout(resolve, Math.max(0, opensAt - Date.now())));
+    }
+    expect(unusedStep).toBeLessThanOrEqual(Math.floor(Date.now()/30000)+1);
     await codeInput.fill(otp(seed, unusedStep-Math.floor(Date.now()/30000)));
     await member.getByRole("button", { name: "Verify code" }).click();
     await expect(member).toHaveURL(/\/dashboard/u);
