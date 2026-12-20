@@ -1368,6 +1368,63 @@ test("signed branch review, private enrollment, setup and activation fences", as
       await Promise.allSettled([financeMaker.close(),financeReviewer.close()]);
     }
   });
+  await test.step("One synthetic patient completes a new paid visit and reporting after onboarding", async () => {
+    await doctorSession.goto(hospital + "/dashboard#assigned");
+    const previousCashVisit = doctorSession.getByRole("article", { name: "Token 004" });
+    await previousCashVisit.getByRole("button", { name: "Confirm entry", exact: true }).click();
+    await previousCashVisit.getByRole("checkbox", { name: /verified the patient and saw them enter/u }).check();
+    await previousCashVisit.getByRole("button", { name: "Confirm entry for token 004" }).click();
+    await previousCashVisit.getByRole("button", { name: "Finish consultation" }).click();
+    await expect(previousCashVisit.getByRole("heading", { name: "Token 004 · completed" })).toBeVisible();
+
+    const operations = async () => {
+      const response = await desk.request.post(hospital + "/api/reports", {
+        headers: { Origin: hospital, "X-OCAIS-Request": "1" },
+        data: { action: "read", kind: "operations", period: "daily", anchor: workDate },
+      });
+      expect(response.status()).toBe(200);
+      return (await response.json()).data.totals.completed as number;
+    };
+    const completedBefore = await operations();
+    await patientView.goto(quotedUrl);
+    await patientView.getByRole("button", { name: "Reserve capacity" }).click();
+    await expect(patientView.getByRole("heading", { name: "Checkout", exact: true })).toBeVisible();
+    await patientView.getByRole("button", { name: "Dynamic UPI QR" }).click();
+    await expect(patientView.getByRole("img", { name: "Isolated test payment QR" })).toBeVisible();
+    await patientView.getByRole("button", { name: "Confirm simulated capture" }).click();
+    await expect(patientView.getByRole("heading", { name: "Your visit" })).toBeVisible();
+    await expect(patientView.getByText("005", { exact: true })).toBeVisible();
+    const newVisitUrl = patientView.url();
+    const reservation = new URLSearchParams(new URL(newVisitUrl).hash.split("?")[1]).get("reservation");
+    expect(reservation).toMatch(/^[a-f0-9-]{36}$/u);
+    await desk.goto(hospital + "/dashboard#queue");
+    const arrivalVisit = desk.getByRole("article", { name: "Token 005" });
+    await arrivalVisit.getByRole("button", { name: "Record arrival", exact: true }).click();
+    await arrivalVisit.getByRole("checkbox", { name: /verified the patient is physically present/u }).check();
+    await arrivalVisit.getByRole("button", { name: "Record arrival for token 005" }).click();
+    await patientView.goto(patient + "/dashboard#live");
+    await expect(patientView.getByText("Arrival verified", { exact: true })).toBeVisible();
+    await doctorSession.goto(hospital + "/dashboard#assigned");
+    const consultVisit = doctorSession.getByRole("article", { name: "Token 005" });
+    await consultVisit.getByRole("button", { name: "Confirm entry", exact: true }).click();
+    await consultVisit.getByRole("checkbox", { name: /verified the patient and saw them enter/u }).check();
+    await consultVisit.getByRole("button", { name: "Confirm entry for token 005" }).click();
+    await expect(consultVisit.getByRole("heading", { name: "Token 005 · consulting" })).toBeVisible();
+    await consultVisit.getByRole("button", { name: "Finish consultation" }).click();
+    await expect(consultVisit.getByRole("heading", { name: "Token 005 · completed" })).toBeVisible();
+    await patientView.goto(newVisitUrl);
+    await expect(patientView.getByText("Completed", { exact: true })).toBeVisible();
+    expect(sql(`select a.patient_id||':'||a.token_number||':'||a.state
+       from public.appointments a join ocais_private.booking_reservations r on r.appointment_id=a.id where r.id='${reservation}'`))
+      .toBe(ownerBefore + ":5:COMPLETED");
+    await patientView.goto(patient + "/dashboard#payments");
+    await patientView.getByRole("button", { name: "Load authorized payments" }).click();
+    await expect(patientView.getByText("Token: 005", { exact: true })).toBeVisible();
+    await patientView.goto(patient + "/dashboard#notifications");
+    await expect(patientView.getByText("Your appointment is confirmed. View your assigned token.")).not.toHaveCount(0);
+    await expect(patientView.getByText("Payment verified. Your receipt is available.")).not.toHaveCount(0);
+    expect(await operations()).toBe(completedBefore+1);
+  });
   await desk.goto(hospital+"/dashboard#activity");
   await desk.getByRole("button",{name:"Load delivery status"}).click();
   await expect(desk.getByText(/Essential failures/)).toBeVisible();
