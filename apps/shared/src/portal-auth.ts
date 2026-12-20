@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import QRCode from 'qrcode';
+import type { Receipt } from './payment-copy';
 import { isId } from '@ocaise/auth';
 import {
   clearCookieOptions, cookieOptions, createAuthService, createPatientPortal, createPatientRecovery, createPortalSessionStore,
@@ -8,6 +9,7 @@ import {
 } from '@ocaise/auth/server';
 import { createIsolatedAuthClient, getServerClient } from '@ocaise/database';
 import type { StaffContextOption } from './staff-context-switcher';
+import { syntheticProvider, verifyWebhook, type ProviderAttempt } from './payment-provider';
 import { liveStream } from './live-stream';
 
 export type HumanPortal = 'patient' | 'hospital' | 'admin';
@@ -48,6 +50,260 @@ export async function loadPortalSession(portal: HumanPortal, header: string) {
     return token ? await store.get(token, portal) : null;
   } catch {
     return null;
+  }
+}
+
+export async function phase7dRequest(request: Request, portal: 'patient' | 'hospital') {
+  try {
+    const { store, origin, transport, db } = runtime(portal);
+    const input = await readAuthRequest(request, origin, 24000);
+    if (!input || typeof input.action !== 'string') return response({ error: 'Invalid request' }, 400);
+    const token = readSessionToken(request.headers.get('cookie') ?? '', portal, transport);
+    const actor = hashToken(token);
+    const current = token && await store.get(token, portal);
+    if (!actor || !current) return response({ error: 'Sign in again' }, 401);
+    if (current === 'refreshing') return response({ error: 'Retry shortly' }, 503);
+
+    const { secret, ...command } = input;
+    const raw = typeof secret === 'string' ? secret.trim().replace(/^ocais-card:/u, '') : '';
+    const digest = /^[a-f0-9]{64}$/u.test(raw) ? createHash('sha256').update(raw).digest('hex') : null;
+    if (portal === 'hospital') {
+      if (command.action !== 'resolve' || !digest) return response({ error: 'Invalid request' }, 400);
+      const result = await db.rpc('phase7d_resolve_card', { p_actor: actor, p_digest: digest });
+      return result.error || !result.data ? response({ error: 'Card unavailable' }, 403) : response(result.data);
+    }
+    const result = await db.rpc('phase7d_patient', { p_actor: actor, p_input: { ...command, digest } });
+    if (result.error || !result.data) return response({ error: 'Could not complete this request' }, 409);
+    if (command.action === 'card_issue' && digest) {
+      const qr = await QRCode.toDataURL('ocais-card:' + raw, { width: 240, margin: 4 });
+      return response({ ...result.data, qr });
+    }
+    return response(result.data);
+  } catch {
+    return response({ error: 'Service unavailable' }, 503);
+  }
+}
+
+export async function smartQueueLive(request: Request, portal: 'hospital' | 'patient') {
+  try {
+    const { store, origin, transport, db } = runtime(portal);
+    const source = request.headers.get('origin');
+    if ((source !== null && source !== origin) || request.headers.get('x-ocais-request') !== '1')
+      return response({ error: 'Invalid request' }, 403);
+    const token = readSessionToken(request.headers.get('cookie') ?? '', portal, transport);
+    const actor = hashToken(token);
+    const query = new URL(request.url).searchParams;
+    const doctor = query.get('doctor');
+    if (!actor || !token || (doctor && !isId(doctor))) return response({ error: 'Not authorized' }, 403);
+    const fixture = process.env.NODE_ENV === 'development' && /^http:\/\/127\.0\.0\.1:\d+$/u.test(origin)
+      && /^http:\/\/127\.0\.0\.1:\d+$/u.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
+      ? process.env.OCAIS_7E_SYNTHETIC_KEY ?? '' : '';
+    const read = async (signal: AbortSignal) => {
+      const current = await store.get(token, portal);
+      if (!current || current === 'refreshing' || signal.aborted) return null;
+      const result = portal === 'hospital'
+        ? await db.rpc('phase7g_queue', { p_actor: actor, p_input: { action: 'read', doctorId: doctor } }).abortSignal(signal)
+        : await db.rpc('phase7h_patient_queue', { p_actor: actor, p_fixture_key: fixture }).abortSignal(signal);
+      return result.error ? null : result.data;
+    };
+    if (query.get('live') === '1') return liveStream(request, read);
+    const result = await read(request.signal);
+    return result && typeof result === 'object' ? response(result) : response({ error: 'Queue unavailable' }, 403);
+  } catch {
+    return response({ error: 'Queue unavailable' }, 503);
+  }
+}
+
+export async function phase7gRequest(request: Request) {
+  try {
+    const { store, origin, transport, db } = runtime('hospital');
+    const input = await readAuthRequest(request, origin, 12000);
+    if (!input || typeof input.action !== 'string') return response({ error: 'Invalid request' }, 400);
+    const token = readSessionToken(request.headers.get('cookie') ?? '', 'hospital', transport);
+    const actor = hashToken(token);
+    const current = token && await store.get(token, 'hospital');
+    if (!actor || !current) return response({ error: 'Sign in again' }, 401);
+    if (current === 'refreshing') return response({ error: 'Retry shortly' }, 503);
+    const { data, error } = await db.rpc('phase7g_queue', { p_actor: actor, p_input: input });
+    if (error) return response({ error: 'Confirmation unavailable' }, 503);
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return response({ error: 'Action unavailable. Refresh the queue and review your access.' }, 409);
+    }
+    return response(data);
+  } catch {
+    return response({ error: 'Confirmation unavailable' }, 503);
+  }
+}
+
+export async function phase7jRequest(request: Request, portal: HumanPortal) {
+  try {
+    const { origin,transport,store,db }=runtime(portal);
+    const input=await readAuthRequest(request,origin);
+    if (!input || typeof input.action!=='string') return response({error:'Invalid request'},400);
+    const token=readSessionToken(request.headers.get('cookie')??'',portal,transport);
+    const actor=hashToken(token);
+    const current=token && await store.get(token,portal);
+    if (!actor || !current || current==='refreshing') return response({error:'Unavailable'},401);
+    const result=portal==='patient' ? await db.rpc('phase7j_notifications',{p_actor:actor,p_input:input})
+      : input.action==='read' ? await db.rpc('phase7j_overview',{p_actor:actor,p_portal:portal}) : null;
+    return result?.data && !result.error ? response(result.data as object) : response({error:'Unavailable'},403);
+  } catch {return response({error:'Unavailable'},503);}
+}
+
+export async function phase7iWebhook(request: Request) {
+  const fixture = process.env.OCAIS_7E_SYNTHETIC_KEY ?? '';
+  const local = process.env.NODE_ENV === 'development' && /^http:\/\/127\.0\.0\.1:\d+$/u.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
+    && /^[a-f0-9]{64}$/u.test(fixture);
+  if (!local) return response({error:'Provider unavailable'},403);
+  const signature = request.headers.get('x-razorpay-signature') ?? '';
+  const eventId = request.headers.get('x-razorpay-event-id') ?? '';
+  if (!request.body || !eventId || eventId.length>128) return response({error:'Invalid event'},400);
+  const reader = request.body.getReader();
+  const chunks:Uint8Array[]=[];
+  let size=0;
+  try {
+    for (;;) {
+      const chunk=await reader.read();
+      if (chunk.done) break;
+      size+=chunk.value.length;
+      if (size>16384) { await reader.cancel(); return response({error:'Invalid event'},413); }
+      chunks.push(chunk.value);
+    }
+    const raw=Buffer.concat(chunks);
+    if (!verifyWebhook(raw,signature,fixture)) return response({error:'Invalid event'},403);
+    const {data,error}=await getServerClient().rpc('phase7i_provider_event',{
+      p_body:raw.toString('utf8'),p_signature:signature,p_event_id:eventId,p_fixture_key:fixture,
+    });
+    return error || !data ? response({error:'Event unavailable'},503) : response({accepted:true});
+  } catch { return response({error:'Event unavailable'},503); }
+}
+
+export async function phase7iRequest(request: Request, portal: HumanPortal) {
+  try {
+    const { store, origin, transport, db } = runtime(portal);
+    const input = await readAuthRequest(request, origin);
+    if (!input || typeof input.action !== 'string') return response({ error: 'Invalid request' }, 400);
+    const token = readSessionToken(request.headers.get('cookie') ?? '', portal, transport);
+    const actor = hashToken(token);
+    const current = token && await store.get(token, portal);
+    if (!actor || !current) return response({ error: 'Sign in again' }, 401);
+    if (current === 'refreshing') return response({ error: 'Retry shortly' }, 503);
+    const fixture = process.env.OCAIS_7E_SYNTHETIC_KEY ?? '';
+    const local = process.env.NODE_ENV === 'development' && /^http:\/\/127\.0\.0\.1:\d+$/u.test(origin)
+      && /^http:\/\/127\.0\.0\.1:\d+$/u.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
+      && /^[a-f0-9]{64}$/u.test(fixture);
+    const action = input.action === 'receipt_pdf' && portal !== 'admin' ? 'receipt' : input.action;
+    const data = { ...input, action, fixtureKey: local ? fixture : undefined };
+    if (portal === 'admin') {
+      const result = await db.rpc('phase7i_finance', { p_actor: actor, p_input: data });
+      if (result.error) return response({ error: 'Financial operation unavailable' }, 503);
+      if (!result.data) return response({ error: 'Financial operation unavailable' }, action === 'read' ? 403 : 409);
+      return response(result.data as object);
+    }
+    if (['simulate_capture','simulate_no_debit','simulate_uncertain'].includes(input.action)) {
+      if (!local || !isId(input.intentId)) return response({ error: 'Unavailable' }, 403);
+      const status = await db.rpc('phase7i_payment', { p_actor: actor, p_input: { action: 'status', intentId: input.intentId, fixtureKey: fixture } });
+      const attempt = status.data as { attemptId?: string; orderRef?: string; expiresAt?: string; method?: ProviderAttempt['method'] } | null;
+      if (status.error || !isId(attempt?.attemptId) || !attempt?.orderRef || !attempt.expiresAt || !attempt.method
+        || !( ['upi','qr','link'] as const).includes(attempt.method)) return response({ error: 'Unavailable' }, 403);
+      const provider = syntheticProvider(fixture);
+      const event = provider.event({ id: attempt.attemptId,orderRef: attempt.orderRef,method: attempt.method,expiresAt:attempt.expiresAt },
+        input.action === 'simulate_capture' ? 'captured' : input.action === 'simulate_no_debit' ? 'no_debit' : 'uncertain');
+      if (!verifyWebhook(Buffer.from(event.body),event.signature,fixture)) return response({ error: 'Invalid evidence' }, 403);
+      const result = await db.rpc('phase7i_provider_event', { p_body: event.body,p_signature:event.signature,p_event_id:event.eventId,p_fixture_key:fixture });
+      return result.error || !result.data ? response({ error: 'Payment confirmation unavailable' }, 503) : response(result.data as object);
+    }
+    if (!local && !['read','status','receipt'].includes(action)) return response({ error: 'Provider activation unavailable' }, 403);
+    const result = await db.rpc('phase7i_payment', { p_actor: actor,p_input:data });
+    if (result.error || !result.data) return response({ error: 'Payment unavailable' }, 409);
+    if (input.action === 'receipt_pdf') {
+      const receipt = result.data as Receipt;
+      if (!isId(receipt.reference)) return response({ error: 'Receipt unavailable' }, 409);
+      const language = input.language === 'hi' || input.language === 'mr' ? input.language : 'en';
+      const { receiptPdf } = await import('./payment-receipt');
+      const file = await receiptPdf(receipt, language);
+      return new NextResponse(new Uint8Array(file), { headers: {
+        ...noStore, 'Content-Type': 'application/pdf',
+        'Content-Disposition': 'attachment; filename="ocais-receipt-' + receipt.reference + '.pdf"',
+      } });
+    }
+    const value = result.data as { state?:string; attemptId?:string; orderRef?:string; method?:ProviderAttempt['method']; expiresAt?:string };
+    if (local && value.state==='pending' && value.orderRef && value.attemptId && value.expiresAt && value.method) {
+      const prepared = await db.rpc('phase7i_payment',{p_actor:actor,p_input:{action:'order_ready',intentId:(result.data as {id:string}).id,
+        attemptId:value.attemptId,fixtureKey:fixture}});
+      if (prepared.error || !prepared.data) return response({error:'Provider request uncertain'},503);
+      const doc = syntheticProvider(fixture).recover({id:value.attemptId,orderRef:value.orderRef,method:value.method,expiresAt:value.expiresAt});
+      return response({...value,qr:await QRCode.toDataURL(doc.payload,{width:200,margin:4}),synthetic:true});
+    }
+    return response(result.data as object);
+  } catch {
+    return response({ error: 'Payment confirmation unavailable' }, 503);
+  }
+}
+
+export async function phase7fRequest(request: Request, portal: 'patient' | 'hospital') {
+  try {
+    const { store, origin, transport, db } = runtime(portal);
+    const input = await readAuthRequest(request, origin);
+    if (!input || typeof input.action !== 'string') return response({ error: 'Invalid request' }, 400);
+    const token = readSessionToken(request.headers.get('cookie') ?? '', portal, transport);
+    const actor = hashToken(token);
+    const current = token && await store.get(token, portal);
+    if (!actor || !current) return response({ error: 'Sign in again' }, 401);
+    if (current === 'refreshing') return response({ error: 'Retry shortly' }, 503);
+    const key = process.env.OCAIS_7E_SYNTHETIC_KEY;
+    const fixture = portal === 'hospital' && process.env.NODE_ENV === 'development'
+      && /^http:\/\/127\.0\.0\.1:\d+$/u.test(origin)
+      && /^http:\/\/127\.0\.0\.1:\d+$/u.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
+      && /^[a-f0-9]{64}$/u.test(key ?? '');
+    if (portal === 'hospital' &&
+        (['payment_status', 'pay_online', 'test_capture', 'test_no_debit', 'cash_confirm', 'upgrade'].includes(input.action)
+          || !fixture && input.action === 'book' && input.paid === true)) return response({ error: 'Operation unavailable' }, 403);
+    const data = { ...input, fixtureKey: fixture ? key : undefined };
+    const { data: result, error } = await db.rpc(portal === 'patient' ? 'phase7f_patient' : 'phase7f_desk', {
+      p_actor: actor, p_input: data,
+    });
+    if (error || !result || typeof result !== 'object' || Array.isArray(result)) {
+      return response({ error: 'Operation unavailable' }, 403);
+    }
+    if (input.action === 'read' && portal === 'hospital') return response({ ...result, syntheticCheckout: fixture });
+    if (input.action === 'arrival_identifier' && input.lowData !== true && typeof result.identifier === 'string') {
+      const qr = await QRCode.toDataURL(result.identifier, { width: 240, margin: 4 });
+      return response({ ...result, qr });
+    }
+    return response(result);
+  } catch {
+    return response({ error: 'Service unavailable' }, 503);
+  }
+}
+
+export async function phase7eRequest(request: Request, portal: 'patient' | 'hospital') {
+  try {
+    const { origin, transport, store, db } = runtime(portal);
+    const input = await readAuthRequest(request, origin);
+    if (!input || typeof input.action !== 'string') return response({ error: 'Invalid request' }, 400);
+    const token = readSessionToken(request.headers.get('cookie') ?? '', portal, transport);
+    const actor = hashToken(token);
+    const current = token && await store.get(token, portal);
+    if (!actor || !current) return response({ error: 'Sign in again' }, 401);
+    if (current === 'refreshing') return response({ error: 'Retry shortly' }, 503);
+    const actions = portal === 'patient' ? ['read', 'quote', 'reserve', 'cancel', 'release']
+      : ['reservation_policy', 'disrupt'];
+    if (!actions.includes(input.action)) return response({ error: 'Unavailable' }, 403);
+    const fixture = process.env.OCAIS_7E_SYNTHETIC_KEY;
+    const checkout = process.env.NODE_ENV === 'development' && portal === 'patient'
+      && /^http:\/\/127\.0\.0\.1:\d+$/u.test(origin)
+      && /^http:\/\/127\.0\.0\.1:\d+$/u.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '')
+      && /^[a-f0-9]{64}$/u.test(fixture ?? '');
+    const { action } = input;
+    const result = await db.rpc('phase7e_booking', {
+      p_actor: actor,
+      p_input: { ...input, fixtureKey: undefined },
+    });
+    if (result.error || !result.data) return response({ error: 'Booking unavailable' }, 409);
+    return response(action === 'read' ? { ...result.data, syntheticCheckout: checkout } : result.data);
+  } catch {
+    return response({ error: 'Booking service unavailable' }, 503);
   }
 }
 
@@ -350,7 +606,7 @@ export async function portalAuthPost(request: Request, portal: HumanPortal) {
         }
         return response({ verified: true });
       }
-      if (input.action === 'request-otp') return await patient.requestOtp(input.phone, ip)
+      if (input.action === 'request-otp') return await patient.requestOtp(input.phone, ip, input.channel ?? "whatsapp")
         ? response({ next: 'otp' })
         : response({ error: 'Enter a valid mobile number.' }, 400);
       if (input.action === 'verify-otp') {
@@ -371,8 +627,9 @@ export async function portalAuthPost(request: Request, portal: HumanPortal) {
       if (input.action === 'register' && typeof input.name === 'string' && input.name.trim().length >= 2 &&
           input.name.trim().length <= 100 && !/[\p{Cc}\p{Cs}]/u.test(input.name) &&
           typeof input.age === 'number' && Number.isInteger(input.age) && input.age >= 0 && input.age <= 125 &&
-          (input.gender === 'MALE' || input.gender === 'FEMALE' || input.gender === 'OTHER')) {
-        const result = await patient.complete(token, { name: input.name, age: input.age, gender: input.gender });
+          input.acknowledged === true &&
+          (input.gender === 'MALE' || input.gender === 'FEMALE' || input.gender === 'OTHER' || input.gender === 'PREFER_NOT_TO_SAY')) {
+        const result = await patient.complete(token, { name: input.name, age: input.age, gender: input.gender, acknowledged: true });
         if (result?.next === 'dashboard') return signedIn(result);
         return response({ error: 'We could not create this profile. Contact the hospital if you have an existing record.' }, 409);
       }
@@ -412,5 +669,67 @@ export async function portalAuthPost(request: Request, portal: HumanPortal) {
   } catch {
     logAuthFailure(portal, 'request_failed');
     return response({ error: 'Authentication is temporarily unavailable.' }, 503);
+  }
+}
+
+export async function phase7kRequest(request: Request, portal: HumanPortal) {
+  try {
+    const { origin, transport, store, db } = runtime(portal);
+    const input = await readAuthRequest(request, origin, 8192);
+    if (!input || typeof input.action !== 'string') return response({ error: 'Invalid request' }, 400);
+    const token = readSessionToken(request.headers.get('cookie') ?? '', portal, transport);
+    const actor = hashToken(token);
+    const current = token && await store.get(token, portal);
+    if (!actor || !current || current === 'refreshing') return response({ error: 'Unavailable' }, 401);
+    if (input.action === 'read') {
+      const { data, error } = await db.rpc('phase7k_report', { p_actor: actor, p_portal: portal, p_input: input });
+      return data && !error ? response(data as object) : response({ error: 'Report unavailable' }, 403);
+    }
+    if (input.action === 'notice') {
+      if (!input.notice || typeof input.notice !== 'object' || Array.isArray(input.notice)) return response({ error: 'Invalid request' }, 400);
+      const { data, error } = await db.rpc('phase7k_notices', { p_actor: actor, p_portal: portal, p_input: input.notice });
+      return data && !error ? response({ notice: data }) : response({ error: 'Notice unavailable' }, 403);
+    }
+    if (!['request', 'generate', 'download'].includes(input.action)) return response({ error: 'Invalid request' }, 400);
+    const localFixture = process.env.NODE_ENV === 'development' &&
+      /^http:\/\/127\.0\.0\.1:\d+$/u.test(process.env.NEXT_PUBLIC_SUPABASE_URL ?? '') &&
+      /^[a-f0-9]{64}$/u.test(process.env.OCAIS_7E_SYNTHETIC_KEY ?? '');
+    const { data, error } = await db.rpc('phase7k_export', { p_actor: actor, p_portal: portal, p_input: { ...input, localFixture } });
+    if (!data || error) return response({ error: 'Export unavailable' }, 403);
+    if (input.action !== 'download') return response(data as object);
+    const { snapshot, format, language, generatedAt } = data as unknown as {
+      snapshot: import('./report-copy').ReportData; format: 'pdf' | 'csv' | 'xlsx';
+      language: import('./report-copy').ReportLanguage; generatedAt: string;
+    };
+    const { reportRows } = await import('./report-copy');
+    const rows = reportRows(snapshot, language, generatedAt);
+    const { csvReport, xlsxReport } = await import('./report-files');
+    const { unicodePdf } = await import('./payment-receipt');
+    const content = format === 'csv' ? csvReport(rows) : format === 'xlsx' ? xlsxReport(rows)
+      : await unicodePdf(String(rows[0][0]), language, rows.map(row => row.join(' · ')));
+    const contentTypes = {
+      csv: 'text/csv; charset=utf-8', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      pdf: 'application/pdf',
+    } as const;
+    return new Response(typeof content === 'string' ? content : new Uint8Array(content), {
+      headers: { ...noStore, 'X-Content-Type-Options': 'nosniff', 'Content-Type': contentTypes[format],
+        'Content-Disposition': 'attachment; filename="ocais-report.' + format + '"' },
+    });
+  } catch {
+    return response({ error: 'Unavailable' }, 503);
+  }
+}
+
+export async function phase7kStationNotices(request: Request, portal: 'scan' | 'display') {
+  try {
+    const language = new URL(request.url).searchParams.get('language') ?? 'en';
+    const device = request.headers.get('x-ocais-device');
+    const credential = /^Bearer ([0-9a-f]{64})$/u.exec(request.headers.get('authorization') ?? '')?.[1];
+    const db = getServerClient();
+    const { data, error } = await db.rpc('phase7k_notices', { p_actor: '', p_portal: portal, p_input: {action:'active', language,
+      ...(isId(device) && credential ? {device, credential} : {})} });
+    return error || !data ? response({ notice: [] }, 503) : response({ notice: data });
+  } catch {
+    return response({ notice: [] }, 503);
   }
 }

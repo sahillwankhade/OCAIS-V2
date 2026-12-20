@@ -5,6 +5,8 @@ const rules = {
   pin: { account: 5, ip: 30, seconds: 900 },
   password: { account: 5, ip: 20, seconds: 900 },
   mfa: { account: 5, ip: 30, seconds: 300 },
+  branchEnrollment: { account: 10, ip: 30, seconds: 300 },
+  staffEnrollment: { account: 10, ip: 30, seconds: 300 },
   platformEnrollment: { account: 5, ip: 30, seconds: 300 },
   staffSwitch: { account: 8, ip: 30, seconds: 300 },
   patientMfaSettings: { account: 5, ip: 30, seconds: 300 },

@@ -1,8 +1,6 @@
 import { isIP } from 'node:net';
 
-const maxBytes = 4096;
-
-export async function readAuthRequest(request: Request, origin: string): Promise<Record<string, unknown> | null> {
+export async function readAuthRequest(request: Request, origin: string, maxBytes = 4096): Promise<Record<string, unknown> | null> {
   if (request.method !== 'POST' || request.headers.get('origin') !== origin ||
       request.headers.get('x-ocais-request') !== '1' ||
       request.headers.get('content-type')?.split(';')[0]?.trim() !== 'application/json' ||

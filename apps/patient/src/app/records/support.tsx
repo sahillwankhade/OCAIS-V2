@@ -1,7 +1,7 @@
 import { Button, type Locale } from "@ocaise/ui";
 import { localize } from "../copy";
 
-export function Support({ locale }: { locale: Locale }) {
+export function Support({ locale, preview }: { locale: Locale; preview: boolean }) {
   const t = localize(locale);
   return (
     <>
@@ -99,10 +99,14 @@ export function Support({ locale }: { locale: Locale }) {
           {t("Request support", "सहायता का अनुरोध करें", "मदत मागा")}
         </Button>
         <small>
-          {t(
+          {preview ? t(
             "Requests are unavailable in this preview.",
             "इस नमूने में अनुरोध नहीं भेज सकते।",
             "या नमुन्यात विनंती पाठवता येत नाही.",
+          ) : t(
+            "Online support requests are unavailable. For visit or payment assistance, ask hospital reception.",
+            "ऑनलाइन सहायता अनुरोध उपलब्ध नहीं हैं। भेंट या भुगतान की सहायता के लिए अस्पताल के रिसेप्शन से पूछें।",
+            "ऑनलाइन मदत विनंती उपलब्ध नाही. भेट किंवा देयकाच्या मदतीसाठी रुग्णालयाच्या स्वागत कक्षाशी संपर्क साधा.",
           )}
         </small>
       </div>

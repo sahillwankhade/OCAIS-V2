@@ -1,3 +1,9 @@
+import { NotificationOverview } from './notification-ui';
+import { ReportingDashboard } from './report-ui';
+import { MaintenanceEditor, MaintenanceNotices } from './maintenance-ui';
+import { FinancialReview } from './financial-review';
+import { BranchRegister, BranchSetup } from './branch-forms';
+import { localBranches } from './branch-api';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { loadPortalSession, loadStaffContexts, staffContextVersion, type HumanPortal } from './portal-auth';
@@ -15,7 +21,7 @@ const headings = {
 export async function PortalDashboard({ portal, patientContent, hospitalContent }: {
   portal: HumanPortal;
   patientContent?: React.ReactNode;
-  hospitalContent?: (active: Pick<StaffContextOption, 'role' | 'hospitalName'>, switcher: React.ReactNode) => React.ReactNode;
+  hospitalContent?: (active: Pick<StaffContextOption, 'role' | 'hospitalName' | 'hospitalId'>, switcher: React.ReactNode) => React.ReactNode;
 }) {
   const cookie = (await headers()).get('cookie') ?? '';
   const current = await loadPortalSession(portal, cookie);
@@ -26,7 +32,7 @@ export async function PortalDashboard({ portal, patientContent, hospitalContent 
     </main>
   );
   if (!current) redirect('/login?expired=1');
-  if (portal === 'patient' && current.session.identity.role === 'patient' && patientContent) return patientContent;
+  if (portal === 'patient' && current.session.identity.role === 'patient' && patientContent) return <><MaintenanceNotices />{patientContent}</>;
   if (portal === 'hospital') {
     const identity = current.session.identity;
     if (!('staffId' in identity)) redirect('/login?expired=1');
@@ -36,14 +42,17 @@ export async function PortalDashboard({ portal, patientContent, hospitalContent 
       active[0].hospitalId === identity.hospitalId;
     const version = staffContextVersion(current.nativeId);
     return <StaffSession key={version} version={version}>
+      <MaintenanceNotices />
       {match && hospitalContent
-        ? hospitalContent({ role: active[0].role, hospitalName: active[0].hospitalName }, <StaffContextSwitcher contexts={contexts} />)
+        ? hospitalContent({ role: active[0].role, hospitalName: active[0].hospitalName, hospitalId: active[0].hospitalId }, <><StaffContextSwitcher contexts={contexts} />{localBranches() && identity.role==='admin' && <BranchSetup key={identity.hospitalId} branch={identity.hospitalId}/>}</>)
         : <main><LocalizedText value="This request could not be completed. Try again." /> <a href="/dashboard"><LocalizedText value="Try again" /></a></main>}
     </StaffSession>;
   }
   const content = <>
     <h1 className="mt-5 text-2xl font-semibold tracking-tight"><LocalizedText value={headings[current.session.identity.role]} /></h1>
     {current.session.identity.role === 'patient' && <PatientMfaSettings />}
+    {portal==='admin' && localBranches() && <BranchRegister/>}
+    {portal==='admin' && <><MaintenanceNotices/><ReportingDashboard platform/><FinancialReview/><NotificationOverview/><MaintenanceEditor/></>}
   </>;
   return (
     <main className="min-h-screen bg-slate-50 px-4 py-4 text-[0.9375rem] text-slate-950 sm:px-6 sm:py-5">

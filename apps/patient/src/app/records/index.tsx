@@ -4,7 +4,7 @@ import { visitCopy } from "../visit/copy";
 import { Icon } from "../icons";
 import { Support } from "./support";
 
-type Props = { page: string; locale: Locale };
+type Props = { page: string; locale: Locale; preview: boolean };
 
 export function recordTitles(locale: Locale) {
   const t = localize(locale);
@@ -27,7 +27,7 @@ export function recordTitles(locale: Locale) {
   };
 }
 
-export function RecordsPages({ page, locale }: Props) {
+export function RecordsPages({ page, locale, preview }: Props) {
   const visit = visitCopy(locale);
   const { t, doctor, hospital, specialty, date: today, fee } = visit;
   const titles: Record<string, string> = recordTitles(locale);
@@ -365,7 +365,7 @@ export function RecordsPages({ page, locale }: Props) {
           </div>
         );
       case "support":
-        return <Support locale={locale} />;
+        return <Support locale={locale} preview={preview} />;
     }
   }
   return (

@@ -356,3 +356,8 @@ These 11 ADRs cover the critical architecture decisions for OCAIS V2. All are ma
 ---
 
 *Architecture Decision Records complete. All 11 ADRs accepted. These decision records will guide OCAIS V2 implementation and provide audit trail for architectural choices.*
+## Phase 7L decision amendment — planned business email
+
+Owner-approved planning adds business email to the planned external services inventory (Supabase, Hostinger VPS, domain registration, MSG91, Razorpay and business email). Existing official hospital/staff contact fields remain contact and verification evidence. Business email does not replace the approved patient OTP, staff MFA or operational notification architecture.
+
+Plan responsibilities for founder, general information, support, onboarding, accounts, security, privacy and restricted automation in Phase 10B. Phase 10C compares providers and obtains approval for domain, mailbox count, alias design, access and pricing. Phase 10D requires approved acquisition and SPF/DKIM/DMARC/MFA configuration; Phase 10E verifies authorized communication, and Phase 11 permits approved pilot use. External backup storage, maps/routing and monitoring remain conditional. No email address, domain, provider, mailbox, DNS record or delivery channel has been activated by this amendment.

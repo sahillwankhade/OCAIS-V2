@@ -8,6 +8,12 @@ import {
   useAuthLanguage,
   type AuthLanguage,
 } from "@ocaise/apps-shared/auth-localization";
+import { ReceptionDesk } from "./reception-desk";
+import { HospitalAuthority } from "./hospital-authority";
+import { NotificationOverview } from "@ocaise/apps-shared/notification-ui";
+import { PaymentHistory } from "@ocaise/apps-shared/payment-ui";
+import { ConsultationDesk } from "./consultation-desk";
+import { ReportingDashboard } from "@ocaise/apps-shared/report-ui";
 
 const headings = {
   admin: "Hospital administration",
@@ -33,6 +39,7 @@ const destinations = {
   attendance: ["clock", "Attendance & leave", "उपस्थिति और छुट्टी", "हजेरी व रजा"],
   devices: ["card", "Cabins & devices", "कक्ष और उपकरण", "कक्ष व उपकरणे"],
   reports: ["receipt", "Operational reports", "संचालन रिपोर्ट", "कामकाज अहवाल"],
+  linkage: ["ticket", "Walk-in linkage", "वॉक-इन लिंक", "प्रत्यक्ष भेट जोडणी"],
   settings: ["settings", "Settings", "सेटिंग्स", "सेटिंग्ज"],
   booking: ["ticket", "New booking", "नई बुकिंग", "नवीन नोंदणी"],
   lookup: ["search", "Patient lookup", "रोगी खोजें", "रुग्ण शोधा"],
@@ -61,6 +68,7 @@ const routes: Record<Role, Destination[]> = {
     "attendance",
     "devices",
     "reports",
+    "linkage",
     "settings",
   ],
   receptionist: ["booking", "lookup", "queue", "visits", "slips", "activity"],
@@ -95,12 +103,16 @@ export function Workspace({
   controls,
   children,
   showCollections = false,
+  authority = false,
+  hospitalId,
 }: {
   role: Role;
   hospital: string;
   controls: ReactNode;
   children?: ReactNode | ((page: string) => ReactNode);
   showCollections?: boolean;
+  authority?: boolean;
+  hospitalId?: string;
 }) {
   const { language, t } = useAuthLanguage(),
     say = words(language);
@@ -121,9 +133,10 @@ export function Workspace({
   const arrival =
     role === "receptionist" &&
     hash === "#arrival" &&
-    typeof children === "function";
+    (authority || typeof children === "function");
   const current =
     items.find((i) => i.href === (arrival ? "#visits" : hash)) ?? items[0];
+  const pageKey = arrival ? "arrival" : current.href.slice(1);
   const overview = current === items[0];
   useEffect(() => {
     const change = () => {
@@ -206,8 +219,15 @@ export function Workspace({
               ? t(headings[role])
               : current.label}
         </h1>
-        {typeof children === "function" ? (
-          children(arrival ? "arrival" : current.href.slice(1))
+        {authority ? (
+          hospitalId && (role === "doctor" && (pageKey === "assigned" || pageKey === "consultation")
+            || role === "receptionist" && pageKey === "queue" || role === "admin" && pageKey === "operations")
+            ? <ConsultationDesk role={role} hospitalId={hospitalId} />
+            : role === "receptionist" || (role === "admin" && pageKey === "linkage")
+              ? <ReceptionDesk role={role} page={pageKey} />
+              : <><HospitalAuthority role={role} page={pageKey} />{role === "admin" && pageKey === "reports" && <><ReportingDashboard /><PaymentHistory /><NotificationOverview /></>}{role === "doctor" && pageKey === "personal" && <ReportingDashboard finance={false} />}</>
+        ) : typeof children === "function" ? (
+          children(pageKey)
         ) : overview && children ? (
           children
         ) : (

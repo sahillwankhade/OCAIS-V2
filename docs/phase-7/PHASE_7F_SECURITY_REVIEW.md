@@ -1,0 +1,16 @@
+# Phase 7F security review
+
+Used the installed Cloudflare security-audit skill in focused defensive threat-model and diff-review mode. ECC informed migration safety and privilege review. Ponytail guided reuse of the allocator, signed principal resolvers and station lease. Supabase guidance informed explicit grants, private table restrictions and local advisor review. Superpowers systematic debugging and TDD traced the signed browser failures and verified each fix. Chrome DevTools MCP and the signed Playwright accessibility tree confirmed the actual `combobox "Doctor"` and its options. Impeccable was used only for the evidence-backed UI refresh defect; no unrelated redesign was made.
+
+| Surface | Trust boundary and enforcement |
+| --- | --- |
+| Reception searches and writes | The signed Hospital route resolves the current scoped principal. The database checks current staff, role and tenant before reads and replays. Lookup requires a scoped reference. Patient authorization and medical access remain independent. The Phase 7E desk shortcut is retired. |
+| Booking and recovery | All lanes enter the same allocator under its existing lock. Subject and appointment constraints distinguish patient accounts and local desk subjects. A durable request fingerprint binds the command, actor and result to its hospital. Connected callers can replay an interrupted command. |
+| Cash and online evidence | Production has no fixture credential and the database requires a current isolated fixture key. Online ambiguity blocks cash. Cash needs two current grants and explicit confirmation. Late evidence enters reconciliation. A tracking upgrade has one intent per existing visit. |
+| Visit linkage | A slip is a locator. Generic submission avoids a tenant existence signal. Independent evidence and review precede separately privileged association. Conflicts stop association. The original appointment, patient account and historical state stay intact. |
+| Arrival | A station must hold a current lease for the exact hospital and Doctor. A signed arrival identifier expires and is consumed once. Issuer authorization is checked at use. The unique arrival record serializes manual and QR evidence. Arrival never transitions consultation state. |
+| Data and print | The additive tables are private with RLS and explicit revokes. The slip returns an allowlist of operational fields. Payment and medical data are excluded from routine desk and public print projections. |
+
+The focused review confirmed that the Hospital portal route no longer exposes the Phase 7E desk shortcut, the shared allocator rejects non-desk `walkin_reserve` and `walkin_confirm` calls, and every alternate desk write still resolves a current scoped session before database authority. It also checked evidence denial for unmatched linkage submissions and issuer authority at QR use. `verify_station_identifier` retains its accepted response shape; arrival time remains internal to Phase 7F evidence. Local Supabase advisors reported only existing `app_sessions` multiple-permissive-policy performance warnings, with no Phase 7F security finding.
+
+Provider verification, ledger, entitlement, physical printers and real station hardware remain externally gated. [Supabase function privileges](https://supabase.com/docs/guides/database/functions#function-privileges)

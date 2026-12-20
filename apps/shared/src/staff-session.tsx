@@ -16,27 +16,32 @@ export function StaffSession({ version, children }: { version: string; children:
     let stream: AbortController | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let freshness: ReturnType<typeof setTimeout> | undefined;
+    let authorizedUntil = 0;
 
     function pause() {
       stream?.abort();
       clearTimeout(retry);
       clearTimeout(freshness);
+      authorizedUntil = 0;
       setLive(false);
     }
 
-    async function connect() {
-      pause();
-      if (document.hidden || !navigator.onLine) return;
+    async function connect(continuing = false) {
+      if (!continuing) pause();
+      if (document.hidden || !navigator.onLine) { pause(); return; }
       const active = new AbortController();
       stream = active;
       let retryAfter = 10_000;
-      freshness = setTimeout(() => active.abort(), 10_000);
+      const remaining = continuing ? authorizedUntil - Date.now() : 0;
+      if (remaining <= 0) { authorizedUntil = 0; setLive(false); }
+      freshness = setTimeout(() => { setLive(false); active.abort(); }, remaining > 0 ? remaining : 10_000);
       try {
         const response = await fetch('/api/live', { signal: active.signal, cache: 'no-store',
           headers: { 'X-OCAIS-Request': '1' } });
         if (active !== stream || active.signal.aborted) return;
         if (response.status === 403) {
-          window.location.replace('/dashboard');
+          setLive(false);
+          window.location.reload();
           return;
         }
         if (!response.ok || !response.body) return;
@@ -62,12 +67,14 @@ export function StaffSession({ version, children }: { version: string; children:
                 setLive(false);
                 // A fresh server render distinguishes a changed context from a
                 // terminated login, including when BroadcastChannel was asleep.
-                window.location.replace('/dashboard');
+                if (frame.kind === 'changed') window.location.replace('/dashboard');
+                else window.location.reload();
                 return;
               }
               if (frame.kind !== 'snapshot') continue;
               sequence = frame.sequence;
               clearTimeout(freshness);
+              authorizedUntil = Date.now() + frame.freshFor;
               freshness = setTimeout(() => { setLive(false); active.abort(); }, frame.freshFor);
               setLive(true);
             }
@@ -80,8 +87,14 @@ export function StaffSession({ version, children }: { version: string; children:
       } finally {
         if (active === stream) {
           clearTimeout(freshness);
-          setLive(false);
-          if (!document.hidden && navigator.onLine) retry = setTimeout(connect, retryAfter);
+          if (retryAfter === 0 && !document.hidden && navigator.onLine) {
+            // A planned rotation can reuse only the unexpired, already authorized lease.
+            void connect(authorizedUntil > Date.now());
+          } else {
+            authorizedUntil = 0;
+            setLive(false);
+            if (!document.hidden && navigator.onLine) retry = setTimeout(() => void connect(), retryAfter);
+          }
         }
       }
     }

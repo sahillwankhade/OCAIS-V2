@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, codex/phase-5-authentication-security]
+    branches: [main, codex/phase-5-authentication-security, codex/phase-6-ui-ux]
 
 concurrency:
   # Only superseded runs of this CI workflow on the same PR may be cancelled.
@@ -91,7 +91,7 @@ jobs:
 
       - name: Install Supabase CLI
         run: |
-          curl -fsSL https://github.com/supabase/cli/releases/download/v${{ env.SUPABASE_VERSION }}/supabase_linux_amd64.tar.gz | tar -xz -C /usr/local/bin
+          curl --retry 3 --retry-all-errors -fsSL https://github.com/supabase/cli/releases/download/v${{ env.SUPABASE_VERSION }}/supabase_linux_amd64.tar.gz | tar -xz -C /usr/local/bin
           supabase --version
 
       - name: Configure synthetic local SMS OTP
@@ -100,7 +100,7 @@ jobs:
             import { readFileSync, writeFileSync } from "node:fs";
             const path = "supabase/config.jsonc";
             const config = readFileSync(path, "utf8");
-            const fixture = config.replace(/("sms"\s*:\s*\{\s*(?:\/\/[^\r\n]*\r?\n\s*)*)"enabled": false,/, "$1\"enabled\": true, \"test_otp\": {\"15550100123\": \"709214\", \"15550100124\": \"968214\"},");
+            const fixture = config.replace(/("sms"\s*:\s*\{\s*(?:\/\/[^\r\n]*\r?\n\s*)*)"enabled": false,/, "$1\"enabled\": true, \"test_otp\": {\"15550100123\": \"709214\", \"15550100124\": \"968214\", \"15550100125\": \"451392\"},");
             if (config === fixture) throw new Error("Could not configure synthetic SMS OTP");
             const provider = fixture.replace(/"twilio"\s*:\s*\{[^}]*\}/, "\"twilio\": {\"enabled\": true, \"account_sid\": \"placeholder\", \"message_service_sid\": \"placeholder\", \"auth_token\": \"placeholder\"}");
             if (provider === fixture) throw new Error("Could not enable the local-only test provider");
@@ -124,7 +124,7 @@ jobs:
 
       - name: Run database integration tests
         working-directory: ./packages/database
-        run: pnpm vitest run tests/database.test.ts tests/database-security.test.ts tests/auth-integration.test.ts tests/access-rpc-security.test.ts tests/access-rpc-transport.test.ts tests/residual-acl.test.ts
+        run: pnpm vitest run tests/database.test.ts tests/database-security.test.ts tests/auth-integration.test.ts tests/access-rpc-security.test.ts tests/access-rpc-transport.test.ts tests/residual-acl.test.ts tests/onboarding.test.ts
 
       - name: Generate TypeScript types
         working-directory: ./packages/database
@@ -147,10 +147,15 @@ jobs:
       - name: Exercise portal authentication in a browser
         run: pnpm run test:auth-browser
 
+      - name: Verify Phase 7C–7J staffing, patient, operational, financial and notification authority
+        working-directory: ./packages/database
+        run: pnpm vitest run tests/phase7c.test.ts tests/phase7d.test.ts tests/phase7e.test.ts
+
       - name: Stop Supabase
         if: always()
         run: |
           supabase stop --no-backup || true
+          git restore --worktree -- supabase/config.jsonc
           echo "Supabase stopped"
 
   build:

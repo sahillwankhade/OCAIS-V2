@@ -1,0 +1,79 @@
+.branch {
+  max-width: 64rem;
+  margin: 1rem auto;
+  background: white;
+  color: #123b32;
+  padding: 1rem;
+  border: 1px solid #c3d6cd;
+  border-radius: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.branch h1,
+.branch h2 {
+  font-weight: 700;
+  font-size: 1.25em;
+}
+.branch form,
+.branch label,
+.branch output {
+  display: block;
+  margin-block: 0.75rem;
+  min-width: 0;
+}
+.branch-grid legend {
+  font-size: 1.1em;
+  font-weight: 650;
+  padding-top: 1em;
+}
+.branch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr));
+  gap: 0 1rem;
+  min-width: 0;
+}
+.branch input:not([type="checkbox"]),
+.branch select,
+.branch textarea {
+  display: block;
+  width: 100%;
+  padding: 0.5rem;
+  min-height: 48px;
+  background: #f8fbf9;
+  border: 1px solid #708b82;
+  border-radius: 0.4rem;
+  color: #102e28;
+}
+.branch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 0.75rem;
+}
+.branch button {
+  min-height: 48px;
+  background: #155942;
+  color: white;
+  padding: 0.6rem 0.9rem;
+  border-radius: 0.45rem;
+  margin: 0.2rem;
+}
+.branch button:disabled {
+  opacity: 0.65;
+}
+.branch a {
+  text-decoration: underline;
+  color: #155942;
+}
+.branch :focus-visible {
+  outline: 3px solid #007967;
+  outline-offset: 2px;
+}
+html[data-reading="125"] .branch {
+  font-size: 1.25rem;
+}
+html[data-reading="150"] .branch {
+  font-size: 1.5rem;
+}
+html[data-economy="true"] .branch {
+  font-family: system-ui, sans-serif;
+}

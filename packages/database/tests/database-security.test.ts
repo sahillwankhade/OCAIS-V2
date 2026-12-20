@@ -312,31 +312,37 @@ describe('Authenticated hospital isolation', () => {
         AND deleted_at IS NULL AND disabled_at IS NULL;
     `)).toBe('1');
 
+    // Reserve a fixture-only slot. The seed time can already fall on the hospital's current date.
     // This policy-level regression complements the signed native bearer integration test.
     const authUser = randomUUID();
     const authSession = randomUUID();
     const tokenHash = randomBytes(32).toString('hex');
+    const ownToday = randomUUID();
+    const otherToday = randomUUID();
     const visible = await query(`
       BEGIN;
       INSERT INTO auth.users(id, email, raw_app_meta_data) VALUES ('${authUser}', 'hospital-${own.adminId}@staff.ocais.invalid', '{"ocais_reserved":"v1"}');
       INSERT INTO auth.sessions(id, user_id) VALUES ('${authSession}', '${authUser}');
       UPDATE public.staff_accounts SET auth_user_id = '${authUser}' WHERE id = '${own.adminId}';
-      UPDATE public.appointments a SET slot_date = (now() AT TIME ZONE h.timezone)::date
-      FROM public.hospitals h WHERE h.id = a.hospital_id AND a.id IN (${ids});
+      INSERT INTO public.appointments(id, hospital_id, doctor_id, patient_id, token_number, slot_date, slot_start_time, slot_end_time, state)
+      SELECT CASE WHEN a.id = '${own.appointmentId}' THEN '${ownToday}'::uuid ELSE '${otherToday}'::uuid END,
+             a.hospital_id, a.doctor_id, a.patient_id, 3998, (now() AT TIME ZONE h.timezone)::date,
+             '13:07', '13:22', a.state
+      FROM public.appointments a JOIN public.hospitals h ON h.id = a.hospital_id WHERE a.id IN (${ids});
       INSERT INTO public.app_sessions (token_hash, identity, expires_at, staff_id, staff_version, auth_session_id, assurance, portal)
       SELECT '${tokenHash}', '{}', now() + interval '5 minutes', id, credential_version, '${authSession}', 'mfa', 'hospital'
       FROM public.staff_accounts WHERE id = '${own.adminId}';
       SET LOCAL ROLE authenticated;
       SET LOCAL request.jwt.claims = '{"sub":"${authUser}","session_id":"${authSession}","role":"authenticated","aud":"authenticated"}';
       SELECT current_user, row_security_active('public.appointments'::regclass);
-      SELECT count(*) FROM public.appointments WHERE id IN (${ids});
+      SELECT count(*) FROM public.appointments WHERE id IN ('${ownToday}', '${otherToday}');
       SELECT count(*) FROM public.patients WHERE id IN ('${own.patientId}', '${other.patientId}');
-      SELECT public.read_appointment_operations('${own.appointmentId}')->>'id',
-             public.read_appointment_operations('${other.appointmentId}') IS NULL;
+      SELECT public.read_appointment_operations('${ownToday}')->>'id',
+             public.read_appointment_operations('${otherToday}') IS NULL;
       ROLLBACK;
     `);
     expect(visible.split(/\r?\n/)).toEqual([
-      'authenticated|t', '0', '0', `${own.appointmentId}|t`,
+      'authenticated|t', '0', '0', `${ownToday}|t`,
     ]);
   });
 });

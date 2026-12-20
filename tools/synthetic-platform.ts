@@ -4,13 +4,32 @@ import { promisify } from 'node:util';
 import type { SupabaseClient } from '../packages/database/src';
 import { isId } from '../packages/auth/src';
 
+export function localAuthorityFixture() {
+  const api = process.env.OCAIS_TEST_SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anon = process.env.OCAIS_TEST_ANON_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const service = process.env.OCAIS_TEST_SERVICE_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const keys: { API_URL: string; ANON_KEY: string; SERVICE_ROLE_KEY: string } =
+    api && anon && service ? { API_URL: api, ANON_KEY: anon, SERVICE_ROLE_KEY: service } :
+      JSON.parse(execFileSync("supabase", ["status", "-o", "json"], {
+        encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+      }));
+  if (keys.API_URL !== "http://127.0.0.1:54321" &&
+      !(keys.API_URL === "http://127.0.0.1:55321" && process.env.OCAIS_TEST_PSQL_CONTAINER === "supabase_db_ocais7lrehearsal")) {
+    throw new Error("Expected isolated local authority stack");
+  }
+  return keys;
+}
+
 export function fixtureLiteral(value: string) {
   return "'" + value.replaceAll("'", "''") + "'";
 }
 
 function syntheticSqlCommand(api: string, sql: string) {
   const container = process.env.OCAIS_TEST_PSQL_CONTAINER;
-  const localFixture = (api === 'http://127.0.0.1:57321' && container === 'supabase_db_ocais-phase5c2-proof-17af2c3d')
+  const localFixture = (api === 'http://127.0.0.1:54321' && container === 'supabase_db_OCAIS-V2')
+    || (api === 'http://127.0.0.1:54321' && container === 'supabase_db_ocais7baf2b404')
+    || (api === 'http://127.0.0.1:55321' && container === 'supabase_db_ocais7lrehearsal')
+    || (api === 'http://127.0.0.1:57321' && container === 'supabase_db_ocais-phase5c2-proof-17af2c3d')
     || (api === 'http://127.0.0.1:59321' && container === 'supabase_db_ocais-phase5d5-proof-7e48b0c')
     || (api === 'http://127.0.0.1:59421' && container === 'supabase_db_ocais-phase5d5-final-7e48b0c')
     || (api === 'http://127.0.0.1:59521' && container === 'supabase_db_ocais-phase5d6-5be311c');

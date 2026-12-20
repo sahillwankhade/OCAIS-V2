@@ -5,6 +5,9 @@ import { useEffect, useState } from "react";
 export type AuthLanguage = "en" | "hi" | "mr";
 const translations: Record<"hi" | "mr", Record<string, string>> = {
   hi: {
+    "OTP delivery preference": "OTP वितरण प्राथमिकता",
+    "WhatsApp preferred (local SMS fixture)": "WhatsApp प्राथमिक (स्थानीय SMS परीक्षण)",
+    "SMS alternative": "SMS विकल्प",
     "Keep session active": "सत्र सक्रिय रखें",
     "Lock session": "सत्र लॉक करें",
     "Checking session. Protected access is paused.":
@@ -166,6 +169,9 @@ const translations: Record<"hi" | "mr", Record<string, string>> = {
     "Sign-in was interrupted. Start again.": "साइन इन बाधित हुआ। फिर से शुरू करें।",
   },
   mr: {
+    "OTP delivery preference": "OTP वितरण प्राधान्य",
+    "WhatsApp preferred (local SMS fixture)": "WhatsApp प्राधान्य (स्थानिक SMS चाचणी)",
+    "SMS alternative": "SMS पर्याय",
     "Keep session active": "सत्र सक्रिय ठेवा",
     "Lock session": "सत्र लॉक करा",
     "Checking session. Protected access is paused.":

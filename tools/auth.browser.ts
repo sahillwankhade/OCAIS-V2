@@ -9,7 +9,7 @@ import { deliverPatientRecoveryInvitation } from '../packages/auth/src/patient-r
 import { openEnvelope, sealEnvelope } from '../packages/auth/src/token-storage';
 import { hashPassword } from '../packages/auth/src/credentials';
 import {
-  removeSyntheticHospitalFactor, removeSyntheticPlatformOperator, seedSyntheticHospitalFactor,
+  fixtureLiteral, removeSyntheticHospitalFactor, removeSyntheticPlatformOperator, seedSyntheticHospitalFactor,
   syntheticAuthSql, syntheticPlatformOperator,
 } from './synthetic-platform';
 
@@ -183,10 +183,16 @@ test.afterAll(async () => {
   await database.from('staff_accounts').delete().eq('id', foreignStaffId);
   await database.from('hospitals').delete().eq('id', foreignHospitalId);
   await database.from('hospitals').delete().eq('id', hospitalId);
-  await database.from('patients').delete().in('phone', [phone, ' +1 555-010-0124 ']);
+  // A retained canonical recovery record must not roll back cleanup of the separate historical fixture.
+  await ok(database.from('patients').delete().eq('phone', ' +1 555-010-0124 '));
+  syntheticAuthSql(browserApi, `DELETE FROM ocais_private.patient_profiles WHERE patient_id IN
+    (SELECT id FROM public.patients WHERE phone=${fixtureLiteral(phone)})`);
+  const { error: retainedPatient } = await database.from('patients').delete().eq('phone', phone);
   const authUsers = await database.auth.admin.listUsers({ page: 1, perPage: 100 });
   for (const user of authUsers.data?.users ?? []) {
-    if ([phone, blockedPhone].includes('+' + user.phone?.replace(/^\+/u, ''))) await database.auth.admin.deleteUser(user.id);
+    const mobile = '+' + user.phone?.replace(/^\+/u, '');
+    if (mobile === blockedPhone || (mobile === phone && !retainedPatient))
+      await database.auth.admin.deleteUser(user.id);
   }
 });
 
@@ -228,6 +234,7 @@ test('registers a patient using SMS, refreshes once across requests and clears t
   await page.getByLabel('Full name').fill('Synthetic portal patient');
   await page.getByLabel('Age', { exact: true }).fill('28');
   await page.getByLabel('Gender').selectOption('OTHER');
+  await page.getByRole('checkbox', { name: 'I have read the privacy notice.' }).check();
   await page.getByRole('button', { name: 'Create profile' }).click();
   await expect(page.getByRole('heading', { name: 'Patient dashboard' })).toBeVisible();
   await expect(page.locator('.demo-label, .specialties, .today-visit')).toHaveCount(0);
@@ -334,6 +341,7 @@ test('fences patient refresh leases and revokes failed provider refresh without 
       await page.getByLabel('Full name').fill('Synthetic portal patient');
       await page.getByLabel('Age', { exact: true }).fill('28');
       await page.getByLabel('Gender').selectOption('OTHER');
+      await page.getByRole('checkbox', { name: 'I have read the privacy notice.' }).check();
       await page.getByRole('button', { name: 'Create profile' }).click();
     }
     await expect(page.getByRole('heading', { name: 'Patient dashboard' })).toBeVisible();
@@ -382,6 +390,7 @@ test('denies automatic claims of a historical patient record with the same canon
   await page.getByLabel('Full name').fill('Synthetic unlinked applicant');
   await page.getByLabel('Age', { exact: true }).fill('28');
   await page.getByLabel('Gender').selectOption('OTHER');
+  await page.getByRole('checkbox', { name: 'I have read the privacy notice.' }).check();
   await page.getByRole('button', { name: 'Create profile' }).click();
   await expect(page.locator('p[role=alert]')).toContainText('existing record');
   const { data } = await database.from('patients').select('user_id').eq('phone', ' +1 555-010-0124 ').single();
@@ -411,7 +420,12 @@ for (const account of staff) {
     await expect(page.getByRole('heading', { name: account.heading })).toBeVisible();
     await expect(page.locator('.staff-context')).toContainText('Batch B synthetic hospital');
     await expect(page.locator('.sample-tools,.metrics,a[href="#collections"]')).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Operational data unavailable' })).toBeVisible();
+    if (account.role === 'receptionist') {
+      await expect(page.getByText('Patient lookup or registration', { exact: true })).toBeVisible();
+    } else {
+      await expect(page.getByRole('heading', { name: 'Hospital authority' })).toBeVisible();
+      await expect(page.getByText('Booking, queue and financial operations remain closed', { exact: false })).toBeVisible();
+    }
     expect((await page.request.get(admin + '/api/auth')).status()).toBe(401);
     const headers = { Origin: hospital, 'X-OCAIS-Request': '1' };
     const recovery = { action: 'reset-pin', target: staff[1].id, confirmation: credential, newPin: '63819527' };
@@ -480,7 +494,7 @@ for (const account of staff) {
       const old = await openLive(liveUrl, stationHeaders);
       try {
         expect(await old.next()).toMatchObject({ type: 'snapshot', sequence: 1, data: {
-          doctorName: 'Synthetic doctor', cabin: 'B-01', currentToken: null, upcomingTokens: [], delayMinutes: 0,
+          doctorName: 'Synthetic doctor', cabin: 'B-01', currentToken: null, upcomingTokens: [], delayMinutes: 0, breakState: 'none', calledToken: null, missedToken: null, recalledToken: null,
         } });
         const renewed = await station('renew');
         await expectLiveCutoff(old);
@@ -488,7 +502,7 @@ for (const account of staff) {
         const current = await openLive(liveUrl, { ...stationHeaders, Authorization: 'Bearer ' + renewed.credential });
         try {
           const active = await current.next();
-          expect(Object.keys(active.data).sort()).toEqual(['cabin', 'currentToken', 'delayMinutes', 'doctorName', 'upcomingTokens']);
+          expect(Object.keys(active.data).sort()).toEqual(['breakState', 'cabin', 'calledToken', 'currentToken', 'delayMinutes', 'doctorName', 'missedToken', 'recalledToken', 'upcomingTokens']);
           expireSyntheticDisplay(device);
           await expectLiveCutoff(current);
         } finally {
@@ -573,7 +587,8 @@ for (const account of staff) {
         }
       }
       await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-      await expect(page).toHaveURL(hospital + '/login');
+      await expect(page).toHaveURL(/^http:\/\/127\.0\.0\.1:4391\/login(?:\?expired=1)?$/u);
+      expect((await page.request.get(hospital + '/api/auth')).status()).toBe(401);
       await expectLiveCutoff(live);
     } finally {
       live.close();
@@ -617,6 +632,13 @@ test('switches the approved hospital context across browser tabs without restori
       id: assignment, hospital_id: hospitalId, full_name: 'Synthetic shared staff',
       specialization: 'Fixture', qualifications: 'Fixture', cabin_number: 'B-02',
     }));
+    syntheticAuthSql(browserApi, `
+      INSERT INTO ocais_private.staff_professional_verifications
+        (doctor_id,hospital_id,staff_id,version,state,professional,evidence_hash,maker_text,checker_text,decided_at)
+      VALUES ('${assignment}','${hospitalId}','${id}',1,'verified',
+        '{"professionalTitle":"Dr","primarySpecialty":"Fixture","qualifications":"MBBS","registrationNumber":"SYN-BROWSER","registrationAuthority":"Synthetic Council","experienceYears":0,"languages":["English"]}',
+        repeat('a',64),'fixture:maker','fixture:reviewer',clock_timestamp());
+    `);
     for (const [branch, role] of [[hospitalId, 'receptionist'], [foreignHospitalId, 'admin']]) {
       const membership = randomUUID();
       const grant = randomUUID();
@@ -724,9 +746,8 @@ test('switches the approved hospital context across browser tabs without restori
       try {
         expect(await newLive.next()).toMatchObject({ type: 'snapshot', sequence: 1 });
         const revocation = await evidence('staff_role_revoked', foreignGrant!, foreignHospitalId);
-        await ok(database.from('staff_role_grants').update({
-          revoked_at: new Date().toISOString(), revocation_audit_id: revocation,
-        }).eq('id', foreignGrant!));
+        syntheticAuthSql(browserApi, `UPDATE public.staff_role_grants
+          SET revoked_at=clock_timestamp(), revocation_audit_id='${revocation}' WHERE id='${foreignGrant}'`);
         await expectLiveCutoff(newLive);
       } finally {
         newLive.close();
@@ -742,7 +763,8 @@ test('switches the approved hospital context across browser tabs without restori
   } finally {
     await database.from('appointments').delete().eq('id', appointment);
     await database.from('patients').delete().eq('id', patientId);
-    await database.from('staff_identities').update({ revoked_at: new Date().toISOString() }).eq('staff_id', id);
+    syntheticAuthSql(browserApi, `UPDATE public.staff_identities
+      SET revoked_at=clock_timestamp() WHERE staff_id='${id}' AND revoked_at IS NULL`);
     await database.rpc('invalidate_operator_sessions', { p_account_id: id, p_portal: 'hospital', p_reset_mfa: false });
     removeSyntheticHospitalFactor(browserApi, id);
   }
@@ -835,7 +857,7 @@ for (const reason of ['account', 'membership', 'expiration', 'authorized contain
         expect(admitted).toMatchObject({ type: 'snapshot', sequence: 1 });
         const now = new Date().toISOString();
         if (reason === 'account') {
-          await ok(database.from('staff_identities').update({ revoked_at: now }).eq('staff_id', id));
+          syntheticAuthSql(browserApi, `UPDATE public.staff_identities SET revoked_at=clock_timestamp() WHERE staff_id='${id}'`);
         } else if (reason === 'membership') {
           await ok(database.from('staff_memberships').update({ revoked_at: now }).eq('id', membership));
         } else if (reason === 'expiration') {
@@ -878,7 +900,8 @@ for (const reason of ['account', 'membership', 'expiration', 'authorized contain
         removeSyntheticPlatformOperator(browserApi, responder);
         if (actor.data?.auth_user_id) await database.auth.admin.deleteUser(actor.data.auth_user_id);
       }
-      await database.from('staff_identities').update({ revoked_at: new Date().toISOString() }).eq('staff_id', id);
+      syntheticAuthSql(browserApi, `UPDATE public.staff_identities
+      SET revoked_at=clock_timestamp() WHERE staff_id='${id}' AND revoked_at IS NULL`);
       await database.rpc('invalidate_operator_sessions', { p_account_id: id, p_portal: 'hospital', p_reset_mfa: false });
       removeSyntheticHospitalFactor(browserApi, id);
     }
@@ -893,8 +916,12 @@ test('platform operator signs in with password and mandatory MFA', async ({ page
   await confirm(page, secrets.get(adminId)!);
   await expect(page.getByRole('heading', { name: 'Platform administration' })).toBeVisible();
   expect((await page.request.get(hospital + '/api/auth')).status()).toBe(401);
+  const logout = page.waitForResponse(response => response.url() === admin + '/api/auth' &&
+    response.request().method() === 'POST' && response.request().postDataJSON()?.action === 'logout');
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  expect((await logout).status()).toBe(200);
   await expect(page).toHaveURL(admin + '/login');
+  expect((await page.request.get(admin + '/api/auth')).status()).toBe(401);
 });
 
 test('independently appoints a platform operator and requires a fresh password and TOTP login', async ({ page, browser }) => {

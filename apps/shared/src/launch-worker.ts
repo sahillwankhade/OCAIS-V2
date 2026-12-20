@@ -7,6 +7,14 @@ export function GET() {
 const r=event.request;
 if(r.mode!=="navigate"||r.method!=="GET"||r.url!==self.registration.scope)return;
 event.respondWith(fetch(r,{cache:"no-store"}).catch(()=>new Response(${JSON.stringify(fallback)},{status:503,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Content-Security-Policy":"default-src 'none'; frame-ancestors 'none'"}})));
+});
+self.addEventListener("push",event=>{
+  // The lock screen carries only a generic prompt, never a patient or visit identifier.
+  event.waitUntil(self.registration.showNotification("OCAIS",{body:"Open OCAIS to check an update.",tag:"ocais-update"}));
+});
+self.addEventListener("notificationclick",event=>{
+  event.notification.close();
+  event.waitUntil(clients.openWindow("/dashboard#notifications"));
 });`;
   return new Response(script, {
     headers: {

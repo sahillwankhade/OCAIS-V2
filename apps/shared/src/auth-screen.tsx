@@ -33,7 +33,7 @@ export function AuthScreen({ portal, expired, patientBrand, patientIntent }: {
   patientBrand?: ReactNode;
   patientIntent?: 'find' | 'doctors' | 'hospitals';
 }) {
-  const { t, ready } = useAuthLanguage();
+  const { t, ready, language } = useAuthLanguage();
   const patient = portal === 'patient';
   const [step, setStep] = useState<Step>(portal === 'patient' ? 'phone' : 'begin');
   const heading = useRef<HTMLHeadingElement>(null);
@@ -52,8 +52,10 @@ export function AuthScreen({ portal, expired, patientBrand, patientIntent }: {
   const [recoveryReference, setRecoveryReference] = useState('');
   const [recoveryProof, setRecoveryProof] = useState('');
   const [hospitals, setHospitals] = useState<Hospital[] | null>(null);
+  const [setupId, setSetupId] = useState('');
   const [directoryError, setDirectoryError] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [otpChannel,setOtpChannel]=useState<'whatsapp'|'sms'>('whatsapp');
 
   useEffect(() => {
     if (patient && previous.current !== step) heading.current?.focus();
@@ -153,7 +155,7 @@ export function AuthScreen({ portal, expired, patientBrand, patientIntent }: {
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    if (step === 'phone') void submit({ action: 'request-otp', phone });
+    if (step === 'phone') void submit({ action: 'request-otp', phone, channel: otpChannel });
     if (step === 'otp') void submit({ action: 'verify-otp', code: form.get('code'), phone, remember });
     if (step === 'mfa' || step === 'enrollment') void submit({ action: 'verify-mfa', code: form.get('code') });
     if (step === 'appointment') void submit({ action: 'prepare-appointment-enrollment', appointment: form.get('appointment'),
@@ -165,9 +167,9 @@ export function AuthScreen({ portal, expired, patientBrand, patientIntent }: {
       invitation: recoveryProof, code: form.get('code') });
     if (step === 'recovery-mfa') void submit({ action: 'recovery-confirm', reference: recoveryReference,
       enrollment: recoveryProof, code: form.get('code') });
-    if (step === 'profile') void submit({ action: 'register', name: form.get('name'), age: Number(form.get('age')), gender: form.get('gender') });
+    if (step === 'profile') void submit({ action: 'register', name: form.get('name'), age: Number(form.get('age')), gender: form.get('gender'), acknowledged: form.has('privacy') });
     if (step === 'begin') void submit({ action: 'begin', account: form.get('account'), credential: form.get('credential'),
-      role: form.get('role'), hospital: form.get('hospital'), invitation: form.get('invitation') });
+      role: form.get('role'), hospital: setupId || form.get('hospital'), invitation: form.get('invitation') });
   }
 
   const portalName = { patient: 'Patient portal', hospital: 'Hospital portal', admin: 'Platform administration' }[portal];
@@ -208,11 +210,17 @@ export function AuthScreen({ portal, expired, patientBrand, patientIntent }: {
           {(step === 'begin' || step === 'appointment') && <>
             {portal === 'hospital' && <>
               <div className={label}><label htmlFor="auth-hospital">{t('Hospital')}</label>
-                <select id="auth-hospital" name="hospital" required defaultValue="" className={field} disabled={!hospitals}>
+                <select id="auth-hospital" name="hospital" required={!setupId} defaultValue="" className={field} disabled={!hospitals}>
                   <option value="">{hospitals ? t('Select your hospital') : t('Loading hospitals')}</option>
                   {hospitals?.map((hospital) => <option key={hospital.id} value={hospital.id}>{hospital.name} · {hospital.city}</option>)}
                 </select>
               </div>
+              {process.env.NODE_ENV === 'development' && <>
+                <label className={label}>{language==='hi'?'सेटअप शाखा आईडी':language==='mr'?'सेटअप शाखा क्रमांक':'Setup branch ID'}
+                  <input className={field} value={setupId} onChange={event=>setSetupId(event.target.value.trim())} maxLength={36}/>
+                </label>
+                <a href="/enroll" className={link}>{language==='hi'?'प्रशासक निमंत्रण':language==='mr'?'प्रशासक निमंत्रण':'Administrator invitation'}</a>
+              </>}
               {directoryError && <button className={link} type="button" onClick={() => setRetry(retry + 1)}>{t('Retry hospital directory')}</button>}
               <div className={label}><label htmlFor="auth-role">{t('Role')}</label>
                 <select id="auth-role" className={field} name="role" defaultValue="doctor">
@@ -273,14 +281,18 @@ export function AuthScreen({ portal, expired, patientBrand, patientIntent }: {
           {step === 'profile' && <>
             <label className={label}>{t('Full name')}<input className={field} name="name" disabled={pending} autoComplete="name" minLength={2} maxLength={100} required /></label>
             <label className={label}>{t('Age')}<input className={field} name="age" disabled={pending} inputMode="numeric" type="number" min={0} max={125} step={1} required /></label>
-            <label className={label}>{t('Gender')}<select className={field} name="gender" disabled={pending} defaultValue="" aria-describedby="gender-note" required>
+            <label className={label}>{t('Gender')}<select className={field} name="gender" disabled={pending} defaultValue="" required>
               <option value="" disabled>{t('Select an option')}</option><option value="FEMALE">{t('Female')}</option><option value="MALE">{t('Male')}</option><option value="OTHER">{t('Other')}</option>
-              <option disabled>{t('Prefer not to say')}</option>
+              <option value="PREFER_NOT_TO_SAY">{t('Prefer not to say')}</option>
             </select></label>
             <small id="gender-note">{t('“Prefer not to say” is not available yet. You can ask for help at the hospital.')}</small>
             <p>{t('OCAIS uses these details and your verified mobile number to create your profile.')} <a href="/#privacy" target="_blank" rel="noopener">{t('Privacy')}</a></p>
+            <label className={label}><span>
+              {language === 'hi' ? '\u092e\u0948\u0902\u0928\u0947 \u0917\u094b\u092a\u0928\u0940\u092f\u0924\u093e \u0938\u0942\u091a\u0928\u093e \u092a\u0922\u093c \u0932\u0940 \u0939\u0948\u0964' :
+                language === 'mr' ? '\u092e\u0940 \u0917\u094b\u092a\u0928\u0940\u092f\u0924\u093e \u0938\u0942\u091a\u0928\u093e \u0935\u093e\u091a\u0932\u0940 \u0906\u0939\u0947.' : 'I have read the privacy notice.'}
+            </span><input type="checkbox" name="privacy" required disabled={pending} /></label>
           </>}
-          <button className={primary} type="submit" disabled={pending || (patient && !ready) || (portal === 'hospital' && step === 'begin' && !hospitals?.length)}>
+          <button className={primary} type="submit" disabled={pending || (patient && !ready) || (portal === 'hospital' && step === 'begin' && !setupId && !hospitals?.length)}>
             {t(pending ? 'Please wait…' : step === 'phone' || step === 'recovery' ? 'Send code' : step === 'profile' ? 'Create profile'
               : step === 'begin' || step === 'appointment' ? 'Continue' : 'Verify code')}
           </button>
@@ -299,9 +311,16 @@ export function AuthScreen({ portal, expired, patientBrand, patientIntent }: {
         </div>}
         {(step === 'recovery' || step === 'recovery-code' || step === 'recovery-mfa') &&
           <a href="/login" className={link + ' mt-3 inline-flex items-center'}>{t('Back to sign in')}</a>}
+        {patient && (step === 'phone' || step === 'otp') && <label className="mt-3 block">
+          {t('OTP delivery preference')}
+          <select aria-label={t('OTP delivery preference')} value={otpChannel} disabled={!ready||pending} onChange={event=>setOtpChannel(event.target.value==='sms'?'sms':'whatsapp')}>
+            <option value="whatsapp">{t('WhatsApp preferred (local SMS fixture)')}</option>
+            <option value="sms">{t('SMS alternative')}</option>
+          </select>
+        </label>}
         {step === 'otp' && <div className="mt-3 flex flex-wrap justify-between gap-2">
           <button className={link + ' disabled:text-slate-600'} type="button" disabled={pending || seconds > 0}
-            onClick={() => void submit({ action: 'request-otp', phone })}>{seconds > 0 ? t('Resend in {seconds}s', { seconds }) : t('Resend code')}</button>
+            onClick={() => void submit({ action: 'request-otp', phone, channel: otpChannel })}>{seconds > 0 ? t('Resend in {seconds}s', { seconds }) : t('Resend code')}</button>
           <button className={link} type="button" disabled={pending} onClick={() => { setStep('phone'); setMessage(''); }}>{t('Change mobile number')}</button>
         </div>}
         <details className="mt-8 border-t border-slate-300 pt-4 text-sm leading-relaxed text-slate-800">

@@ -1,0 +1,35 @@
+.table {
+  overflow-x: auto;
+  max-inline-size: 100%;
+}
+
+.table table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.table th,
+.table td {
+  padding: .65rem .75rem;
+  border-block-end: 1px solid var(--border, #cbd5e1);
+  text-align: start;
+  vertical-align: top;
+}
+
+.table th {
+  font-weight: 650;
+}
+
+.reference,
+.receipt {
+  overflow-wrap: anywhere;
+}
+
+.receipt {
+  padding: 0;
+  list-style: none;
+}
+
+.receipt li + li {
+  margin-block-start: .25rem;
+}

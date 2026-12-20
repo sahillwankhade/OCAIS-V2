@@ -178,3 +178,39 @@ describe('restricted authentication audit RPC', () => {
     })).rejects.toThrow('Authentication audit write failed');
   });
 });
+
+
+describe("Phase 7J authentication delivery choice", () => {
+  it("retains the same request and cooldown buckets across WhatsApp and SMS", async () => {
+    const counts=new Map<string,number>();
+    const windows=new Map<string,number>();
+    const rpc=vi.fn(async (_name:string, args:{p_bucket:string;p_max_attempts:number;p_window_seconds:number})=>{
+      const count=(counts.get(args.p_bucket)??0)+1;
+      counts.set(args.p_bucket,count);
+      windows.set(args.p_bucket,args.p_window_seconds);
+      return {data:count<=args.p_max_attempts,error:null};
+    });
+    const signInWithOtp=vi.fn(async ()=>({data:{},error:null}));
+    const verifyOtp=vi.fn(async ()=>({data:{session:null},error:{}}));
+    const key=randomBytes(32);
+    const portal=createPatientPortal({
+      service:{rpc} as never,createAuthClient:()=>({auth:{signInWithOtp,verifyOtp}} as never),
+      issuer,rateLimitKey:key,keyId:"v1",keys:{v1:key},
+    },{} as never,key);
+    const phone="+15550100123";
+    await portal.requestOtp(phone,"127.0.0.1","whatsapp");
+    await portal.requestOtp(phone,"127.0.0.1","sms");
+    expect(signInWithOtp).toHaveBeenCalledTimes(1);
+    // Simulate expiration of only the existing 30-second buckets.
+    for(const [bucket,seconds] of windows) if(seconds===30) counts.delete(bucket);
+    await portal.requestOtp(phone,"127.0.0.1","sms");
+    for(const [bucket,seconds] of windows) if(seconds===30) counts.delete(bucket);
+    await portal.requestOtp(phone,"127.0.0.1","whatsapp");
+    for(const [bucket,seconds] of windows) if(seconds===30) counts.delete(bucket);
+    await portal.requestOtp(phone,"127.0.0.1","sms");
+    expect(signInWithOtp).toHaveBeenCalledTimes(3);
+    expect(signInWithOtp).toHaveBeenCalledWith({phone});
+    for(let attempt=0;attempt<9;attempt++) await portal.verifyOtp(phone,"123456",false,"127.0.0.1");
+    expect(verifyOtp).toHaveBeenCalledTimes(8);
+  });
+});

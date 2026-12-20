@@ -10,12 +10,15 @@ test.describe("Patient sign-in with intercepted responses only", () => {
     page,
   }) => {
     const actions: string[] = [];
+    let registration: unknown;
     let release!: () => void;
     const waiting = new Promise<void>((resolve) => {
       release = resolve;
     });
     await page.route("**/api/auth**", async (route) => {
-      const { action } = route.request().postDataJSON();
+      const body = route.request().postDataJSON();
+      const { action } = body;
+      if (action === "register") registration = body;
       actions.push(action);
       if (action === "request-otp") {
         await waiting;
@@ -64,19 +67,23 @@ test.describe("Patient sign-in with intercepted responses only", () => {
     );
     await expect(
       page.locator("option").filter({ hasText: "Prefer not to say" }),
-    ).toBeDisabled();
+    ).toBeEnabled();
     await page.getByLabel("Full name").fill("Synthetic patient");
     await page.getByLabel("Age", { exact: true }).fill("126");
-    await page.getByLabel("Gender").selectOption("OTHER");
+    await page.getByLabel("Gender").selectOption("PREFER_NOT_TO_SAY");
     await page.getByRole("button", { name: "Create profile" }).click();
     expect(actions).toEqual(["request-otp", "verify-otp"]);
     await page.getByLabel("Age", { exact: true }).fill("65");
+    await page.getByRole("button", { name: "Create profile" }).click();
+    expect(actions).toEqual(["request-otp", "verify-otp"]);
+    await page.getByRole("checkbox", { name: "I have read the privacy notice." }).check();
     await page.getByRole("button", { name: "Create profile" }).click();
     await expect(page.getByRole("main").getByRole("alert")).toContainText(
       "Contact the hospital",
     );
     await expect(page.getByLabel("Full name")).toHaveValue("Synthetic patient");
     expect(actions).toEqual(["request-otp", "verify-otp", "register"]);
+    expect(registration).toMatchObject({ gender: "PREFER_NOT_TO_SAY", acknowledged: true });
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth,
