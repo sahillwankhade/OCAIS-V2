@@ -837,6 +837,31 @@ test("signed branch review, private enrollment, setup and activation fences", as
   await patientView.goto(patient + "/dashboard#live");
   await expect(patientView.getByText("Arrival verified", { exact: true })).toBeVisible({ timeout: 15000 });
   await expect(patientView.getByLabel("Journey minutes")).toHaveCount(0);
+  await test.step("One paid arrival has consistent Patient, Hospital and Display projections", async () => {
+    await expect(patientView.getByText(/Token 001/)).toBeVisible();
+    await desk.goto(hospital + "/dashboard#queue");
+    const receivedVisit = desk.getByRole("article", { name: "Token 001" });
+    await expect(receivedVisit.getByText(/Arrival recorded at/)).toBeVisible();
+    const displayDeviceId = randomUUID(), displayCredential = randomBytes(32).toString("hex");
+    sql(`insert into public.hospital_devices(device_id,hospital_id,doctor_id,device_type)
+      select '${displayDeviceId}',hospital_id,doctor_id,'DISPLAY' from public.hospital_devices where device_id='${device}';
+      insert into ocais_private.station_leases(device_id,hospital_id,doctor_id,device_type,enrolled_by,enrolled_at,credential_hash,expires_at)
+      select device_id,hospital_id,doctor_id,device_type,'${receptionEnrollment.account}',now(),
+        extensions.digest('${displayCredential}','sha256'),now()+interval '5 minutes'
+      from public.hospital_devices where device_id='${displayDeviceId}'`);
+    const display = await browser.newPage();
+    try {
+      await display.goto("http://127.0.0.1:4393/");
+      await display.getByLabel("Station ID").fill(displayDeviceId);
+      await display.getByLabel("Station credential").fill(displayCredential);
+      await display.getByRole("button", { name: "Connect display" }).click();
+      await expect(display.getByRole("region", { name: "Anonymous queue" })).toBeVisible();
+      await expect(display.getByText("001", { exact: true })).toBeVisible();
+      await expect(display.getByText("Synthetic directory patient updated", { exact: false })).toHaveCount(0);
+    } finally {
+      await display.close();
+    }
+  });
   await patientView.goto(confirmationUrl);
   await patientView.getByRole("button", { name: "Cancel visit" }).click();
   await expect(patientView.getByText(/Voluntary cancellation and no-show/u)).toBeVisible();
